@@ -598,6 +598,9 @@ then `mermaid.parse`), and check every `](#anchor)` link against the headings.
   error 7 "Out of memory" (it is no memory error): subtract through `CDbl` (`modFlow.DaysBetween`). A `Const` (or any module-level declaration) written
   after a procedure is COMPILE_FAILED (`--bisect` then blames an early module): declarations go at the top. A test cell that held a date keeps the date format:
   a number written there later (20261120) makes `.Value` fail before the code under test runs; set `NumberFormat = "General"` first.
+  `Format$(d, "hh:nn:ss")`: ":" is the time separator of Windows, "/" the date separator: write `"yyyy\-mm\-dd hh\:nn\:ss"` for a text read back.
+  `ReDim x(1 To n) As String` on a variable declared `As Variant` does not compile: declare `Dim x() As String`. `Str$(0.00005)` = "0.00005"
+  (no exponent; Python `format(.15g)` gives "5e-05"); `Val(CStr(x))` of a Double reads "46355,5" as 46355 on the French PC: test `VarType` instead.
 - **VBA speed traps** (measured on the dev machine, 2026-11-07: the full extraction of the fake Jira, 1 244 issues, went from
   245 s to 24 s). `TypeName(object)` costs about 0.3 ms: use `TypeOf x Is Collection` or an `On Error` probe, never in a loop
   (`JGet` was 300 us, now 2 us). The first call on a fresh `Scripting.Dictionary` costs about 0.65 ms, even `Exists`
@@ -756,6 +759,11 @@ then `mermaid.parse`), and check every `](#anchor)` link against the headings.
   pick one that changes a result without raising). `Check` takes (area, label, input, expected, actual); the log cuts a line at 300 characters.
   Copy the module to `$TEMP`, mutate it with a Python script (`assert count == 1`), run, restore with `cp` in the same command (skill `vba-mutation`).
 - pywin32: `Range.Address` is a property (`cell.Address.replace("$", "")`), not a call with arguments; `ws.Cells(1, n).Value` reads a one-cell range as a scalar.
+  `app.International` is a tuple, not a call: `app.International[XL_LIST_SEPARATOR - 1]`.
+- Feeding a hook JSON from Git Bash: `echo '{"p":"C:\\x"}'` turns `\\` into `\` (invalid JSON, the hook says nothing): send it from Python (`subprocess.run(input=json.dumps(...))`).
+- pytest-bdd `{n:d}` does not match "100 000": write numbers without a space in a step.
+- A `timeout` that kills `run.ps1 test-excel -n 4` leaves its xdist workers running: they start Excel (`/automation -Embedding`, no window) after the
+  command has ended. `triage.py excel --since` names them; stop them by PID.
 - `tests/steps/test_build_workbook.py` holds only `@pipeline` scenarios: with `-k "not pipeline"` it selects none (exit 5): expected.
 - `test-network` runs ONE scenario (`build_workbook.feature`, `@network @pipeline`, about 45 s); `test-excel tests/steps/test_build_workbook.py` runs
   the other `@pipeline` one: together they are the `@pipeline` part of a release pass.
