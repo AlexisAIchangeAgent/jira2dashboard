@@ -42,7 +42,7 @@ scenarios("../features/jira_config.feature")             # same workbook and fak
 scenarios("../features/first_use.feature")
 scenarios("../features/rovo_prompt.feature")
 scenarios("../features/config_controls.feature")          # the controls of the sheet Config, AsOf empty = the clock of Jira
-scenarios("../features/vba_code.feature")                # the button VBA code for Rovo: the code of the workbook in one text file
+scenarios("../features/rovo_figures.feature")            # the button Figures for Rovo: every table the charts read, in one text file
 
 WORKER = os.environ.get("PYTEST_XDIST_WORKER", "")       # gw0, gw1... when the module runs under pytest-xdist (`-n 3`), "" otherwise
 # Each worker builds and opens its OWN workbook, in its own folder: the VBA log (folder logs next to the workbook) and the files of the scenarios are then never shared.
@@ -2571,10 +2571,10 @@ def _art_chart_values(world):
     sheets.export_charts_to_look_at(world["wb"], "art_metrics", report)  # SVG, PNG, index.html in out/manual_test/charts/art_metrics
 
 
-# --- vba_code.feature: the button VBA code for Rovo (AL, 2026-11-27) -----------------------------------------------------------------------
-# The file is read as the user uploads it (UTF-8 bytes) and compared with vba_code.file_text, made from the same vba\*.bas and formula plan.
+# --- rovo_figures.feature: the button Figures for Rovo (AL, 2026-11-29) ------------------------------------------------------------------
+# The file is read as the user uploads it (UTF-8 bytes) and compared with rovo_figures.file_text, made from the values of the same tables read here.
 
-ROVO_ANSWER = "rovo-answer.md"                       # a file the user saved there: the button deletes the NN.md of the earlier button only
+ROVO_ANSWER = "rovo-answer.md"                       # a file the user saved there: the button deletes vba-code.txt of the earlier button only
 
 
 def rovo_folder(world) -> Path:
@@ -2584,18 +2584,18 @@ def rovo_folder(world) -> Path:
     return world["rovo_folder"]
 
 
-@given("un ancien fichier 07.md et une réponse de Rovo enregistrée dans le dossier rovo-debug")
+@given("un ancien fichier vba-code.txt et une réponse de Rovo enregistrée dans le dossier rovo-debug")
 def _rovo_old_files(world):
     folder = rovo_folder(world)
     folder.mkdir(exist_ok=True)
     for path in folder.iterdir():
         path.unlink()
-    (folder / "07.md").write_text("an old file of the Debug prompt for Rovo", encoding="utf-8")
+    (folder / "vba-code.txt").write_text("the code of the button VBA code for Rovo", encoding="utf-8")
     (folder / ROVO_ANSWER).write_text("the answer of Rovo, saved by the user", encoding="utf-8")
 
 
-@when("je clique sur le bouton VBA code for Rovo")
-def _rovo_code_click(world):
+@when("je clique sur le bouton Figures for Rovo")
+def _rovo_figures_click(world):
     wb = world["wb"]
     buttons = {shape.TextFrame.Characters().Text: (shape.OnAction, shape.TopLeftCell.Address)
                for shape in wb.Worksheets(S.of("Dashboard")).Shapes if shape.Type == MSO_FORM_CONTROL}
@@ -2608,49 +2608,61 @@ def _rovo_code_click(world):
     rovo_folder(world)
 
 
-@then("le fichier vba-code.txt du dossier rovo-debug est le code des modules livrés et les formules des tables, caractère par caractère")
-def _rovo_code_file(world):
-    from jira2dashboard import vba_code as VC
-    from jira2dashboard.flow import blueprint as B
-    from jira2dashboard.paths import VBA_DIR
-    got = (rovo_folder(world) / VC.FILE_NAME).read_bytes()
+def figure_value(value):
+    """A cell read through COM as rovo_figures.cell_text takes it: an Excel error as its text (pywin32 gives a negative integer)."""
+    if isinstance(value, int) and value in sheets.EXCEL_ERRORS:
+        return sheets.EXCEL_ERRORS[value]
+    return value
+
+
+@then("le fichier figures.txt du dossier rovo-debug reproduit chaque table du classeur, caractère par caractère")
+def _rovo_figures_file(world):
+    from jira2dashboard import rovo_figures as RF
+    got = (rovo_folder(world) / RF.FILE_NAME).read_bytes()
     assert not got.startswith(b"\xef\xbb\xbf") and b"\r\n" not in got                     # UTF-8 without BOM, LF
     wb = world["wb"]
     version = retry(lambda: wb.Application.Run(f"'{wb.Name}'!modLog.WorkbookVersion", wb))
-    want = VC.file_text(VC.rows(VC.delivered(VBA_DIR, VC.MODULES)), B.formula_rows(), version)
+    tables = []
+    for name in RF.TABLES:
+        table = wb.Worksheets(S.of(name)).ListObjects(name)
+        header = tuple(table.HeaderRowRange.Value[0])
+        body = table.DataBodyRange.Value if table.DataBodyRange is not None else ()
+        tables.append((S.of(name), header, [tuple(figure_value(v) for v in row) for row in body]))
+    want = RF.file_text(version, tables)
     text = got.decode("utf-8")
-    if text != want:                                                                        # the first line that differs, not 400 kB
+    if text != want:                                                                        # the first line that differs, not the whole file
         bad = next(n for n, (a, b) in enumerate(zip(text.split("\n"), want.split("\n"))) if a != b)
         raise AssertionError((bad, text.split("\n")[bad], want.split("\n")[bad], len(text), len(want)))
-    assert "Sub BtnExtract()" in text and "ItemFlow | StartUtc | =" in text and "modTests" not in text
+    world["figures"] = text
+    assert "===== Metrics_from_excel (" in text and "===== Reconciliation_from_excel (" in text and "ART" in text
+    assert "tok-" not in text and "me@example.com" not in text and "127.0.0.1" not in text                # nothing of the connection
 
 
-@then("l'ancien fichier 07.md est effacé et la réponse de Rovo est gardée")
-def _rovo_code_old_files(world):
+@then(parsers.parse("le fichier tient en moins de {limit:d} caractères"))
+def _rovo_figures_size(world, limit):
+    assert len(world["figures"]) < limit, len(world["figures"])
+
+
+@then("l'ancien fichier vba-code.txt est effacé et la réponse de Rovo est gardée")
+def _rovo_figures_old_files(world):
     folder = rovo_folder(world)
-    assert not (folder / "07.md").exists() and (folder / ROVO_ANSWER).exists()
+    assert not (folder / "vba-code.txt").exists() and (folder / ROVO_ANSWER).exists()
 
 
-@then("la feuille VbaCode est cachée")
-def _rovo_code_hidden(world):
-    assert retry(lambda: world["wb"].Worksheets(S.of("VbaCode")).Visible) == 0          # xlSheetHidden
-
-
-@then("l'état du tableau de bord donne le fichier, ses modules, ses lignes et le dossier")
-def _rovo_code_status(world):
-    from jira2dashboard import vba_code as VC
-    from jira2dashboard.paths import VBA_DIR
-    status, lines = world["status"], len(VC.rows(VC.delivered(VBA_DIR, VC.MODULES)))
-    assert status.startswith(f"VBA code for Rovo | File: vba-code.txt, {len(VC.MODULES)} modules, {lines} lines of code, "), status
+@then("l'état du tableau de bord donne le fichier, ses tables, ses lignes et le dossier")
+def _rovo_figures_status(world):
+    from jira2dashboard import rovo_figures as RF
+    status = world["status"]
+    assert status.startswith(f"{D.ROVO_DEBUG_CAPTION} | File: {RF.FILE_NAME}, {len(RF.TABLES)} tables, "), status
     assert f"Folder: {rovo_folder(world)}" in status and "Next: in Rovo Chat" in status
 
 
-@then('le journal local décrit le run du bouton "VBA code for Rovo", sans aucun chemin')
-def _rovo_code_log(world):
-    from jira2dashboard import vba_code as VC
+@then('le journal local décrit le run du bouton "Figures for Rovo", sans aucun chemin')
+def _rovo_figures_log(world):
+    from jira2dashboard import rovo_figures as RF
     lines, text = logged_run(world, "button " + D.ROVO_DEBUG_CAPTION)
     ends = [rest[0] for kind, *rest in lines if kind == "END"]
-    assert any(end.startswith(f"VBA code for Rovo: {len(VC.MODULES)} modules, ") for end in ends), ends
+    assert any(end.startswith(f"figures for Rovo: {len(RF.TABLES)} tables, ") for end in ends), ends
     assert str(rovo_folder(world)) not in text                                              # no path (the home folder)
 
 

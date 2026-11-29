@@ -18,7 +18,7 @@ SELECTOR_CELL = "B2"                          # on the sheet Charts
 STATUS = "dashStatus"                          # name of the cell where the extraction tells what it does (its headline)
 # Top left, one under the other (AL's order): the progress bar, Prompt for Rovo, Load settings CSV, Read the Jira
 # configuration, Propose values from Jira, then the three steps (AL, 2026-11-22: correct and compute again without reading Jira):
-# 1. Extract from Jira, 2. Compute the metrics, 3. Draw the charts, Cancel, and last VBA code for Rovo (AL, 2026-11-27; the Debug prompt for Rovo before); then the status,
+# 1. Extract from Jira, 2. Compute the metrics, 3. Draw the charts, Cancel, and last Figures for Rovo (AL, 2026-11-29; VBA code for Rovo before, then the Debug prompt for Rovo); then the status,
 # so that no text of the status runs under a button.
 BAR_CELL = "A2"                               # the progress bar (rectangles pbBack, pbFill)
 ROVO_CELL = "A3"                              # the button that writes the prompt for Rovo
@@ -71,7 +71,7 @@ CONFIG_CAPTION = "Read the Jira configuration"
 PROPOSE_CAPTION = "Propose values from Jira"
 ROVO_CAPTION = "Prompt for Rovo"
 ROVO_LOAD_CAPTION = "Load settings CSV"
-ROVO_DEBUG_CAPTION = "VBA code for Rovo"
+ROVO_DEBUG_CAPTION = "Figures for Rovo"
 STEPS_CELL = "T1"           # the first steps (manual.first_steps), right of the status rows
 
 # AL, 2026-11-17: an iteration where nothing was done (every Feature deferred, say) has Velocity 0 (no bar) and no Flow Time or Flow

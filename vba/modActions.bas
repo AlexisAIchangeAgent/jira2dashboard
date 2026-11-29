@@ -4,7 +4,7 @@ Option Explicit
 '   1. Extract from Jira     (BtnExtract)          reads Jira into the raw sheets; the results of the previous computation are deleted
 '   2. Compute the metrics   (BtnComputeMetrics)   the status rules again (modExtract.RefreshRules), then the tables and formulas; no call to Jira
 '   3. Draw the charts       (BtnDrawCharts)       the charts from the tables; no call to Jira
-' then VBA code for Rovo (BtnRovoDebug, last): the code of the workbook in one text file for Rovo (modRovoDebug); no call to Jira
+' then Figures for Rovo (BtnRovoDebug, last): every table the charts read in one text file for Rovo (modRovoDebug); no call to Jira
 ' Trivial entry points (like modButtons): the scenarios of flow_excel.feature run them against the fake Jira.
 ' A button macro must be a Public Sub without arguments.
 '
@@ -26,7 +26,7 @@ Private Const CHARTS_SHEET As String = "Charts"    ' the sheet of the charts (fl
 Private Const EXTRACT_CAPTION As String = "1. Extract from Jira"        ' the captions of the buttons (flow/dashboard_spec)
 Private Const COMPUTE_CAPTION As String = "2. Compute the metrics"
 Private Const DRAW_CAPTION As String = "3. Draw the charts"
-Private Const ROVO_DEBUG_CAPTION As String = "VBA code for Rovo"
+Private Const ROVO_DEBUG_CAPTION As String = "Figures for Rovo"
 ' The mandatory parameters the metrics need (the extraction checks its own: modExtract.EXTRACT_PARAMETERS)
 Private Const COMPUTE_PARAMETERS As String = "FlowLoadMode,PredictabilityMode,FeatureTypes,FillRateThreshold"
 Private mNextProc As String                ' the string given to OnTime: Schedule:=False needs the same one
@@ -287,9 +287,9 @@ Failed:
 End Sub
 
 Public Sub BtnRovoDebug()
-    ' VBA code for Rovo (AL, 2026-11-27: Rovo reads an xlsx, not the macros of an xlsm): writes vba-code.txt into the folder rovo-debug next to the
-    ' workbook (modRovoDebug.WriteVbaCode): the code of the delivered modules and the formulas of the tables, read from the sheets VbaCode and
-    ' FlowFormulas (never from the VBA project). The workbook sends nothing: the user uploads the file into Rovo Chat. The log gets counts only.
+    ' Figures for Rovo (AL, 2026-11-29: the code of v0.21.0 was too big a file for Rovo): writes figures.txt into the folder rovo-debug next to the
+    ' workbook (modRovoDebug.WriteFigures): every table the charts are drawn from, and the tables that count each metric again. The workbook sends
+    ' nothing: the user uploads the file into Rovo Chat. The log gets counts only.
     Dim num As Long, desc As String, folder As String, parts() As String
     If mBusy Then Beep: Exit Sub
     On Error GoTo Failed
@@ -297,11 +297,11 @@ Public Sub BtnRovoDebug()
     LogParameters ThisWorkbook
     RequireEditable
     folder = RovoDebugFolder(ThisWorkbook.Path, Environ$("LOCALAPPDATA"), Environ$("TEMP"))
-    LogBegin "VBA code for Rovo"
-    parts = Split(WriteVbaCode(ThisWorkbook, folder), "|")
-    LogEnd "VBA code for Rovo: " & parts(0) & " modules, " & parts(1) & " lines, " & parts(3) & " formulas, " & parts(2) & " characters"
-    ShowProgress -1, "VBA code for Rovo | File: " & VBA_CODE_FILE & ", " & parts(0) & " modules, " & parts(1) & " lines of code, " & parts(3) & _
-                     " formulas, " & parts(2) & " characters | Folder: " & folder & " | Next: in Rovo Chat, + then Upload a file, then ask why a figure is what it is"
+    LogBegin "figures for Rovo"
+    parts = Split(WriteFigures(ThisWorkbook, folder), "|")
+    LogEnd "figures for Rovo: " & parts(0) & " tables, " & parts(1) & " rows, " & parts(2) & " characters"
+    ShowProgress -1, ROVO_DEBUG_CAPTION & " | File: " & FIGURES_FILE & ", " & parts(0) & " tables, " & parts(1) & " rows, " & parts(2) & _
+                     " characters | Folder: " & folder & " | Next: in Rovo Chat, + then Upload a file, then ask why a figure is what it is"
     LogRunEnd "ok"
     Exit Sub
 Failed:

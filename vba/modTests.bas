@@ -53,7 +53,7 @@ Private Function TestNames() As Variant
         "T_HttpNetworkAndCancel", "T_RetryExhausted", "T_ChangelogChunks", "T_IssueRows", "T_WriteTable", "T_StatusIntervals", "T_IntervalsUnreadableDate", "T_StatusChangesUnreadableDate", "T_ChangelogRows", "T_UserFieldIds", "T_DateShape", "T_ParseJiraDateEpoch", "T_DateKind", "T_IsPlausibleDate", "T_FindDateKey", "T_ChangelogDateKey", "T_SkippedDatesWarning", "T_SheetName", "T_ProposeFromSheets", "T_ProposeIterations", "T_ReadSprints", "T_TeamNames", "T_ReadStatusCatalog", "T_ReadWorkflowRules", "T_ReadLinkTypes", "T_ProposeTypes", "T_ProposeValuesNotAdmin", "T_HealthFields", "T_StatusRules", "T_JiraWorkflowNames", "T_RefreshRules", "T_WorkflowExceptions", "T_NotFeatures", "T_ReconciliationFindings", "T_CellKind", "T_FitsType", "T_ShapeOfCell", "T_TypeHints", "T_TypeProblems", "T_TypeEmptyTable", "T_TypeBlocks", "T_TypeFillLines", "T_WireTypes", _
         "T_StatusChanges", "T_RetryDelay", "T_SafeAccess", "T_FilesUtf8", "T_StringifyBadObject", _
         "T_TooManyPages", "T_BackgroundExport", "T_TextNotConverted", "T_ParamsTables", "T_ParamsOnWorkbook", _
-        "T_TrimWhite", "T_ConfigSheet", "T_RequireLogin", "T_MandatoryConfig", "T_Locked", "T_PiIntervals", "T_ProxyDetect", "T_ProxyScript", "T_ProjectsSheet", "T_StatusNames", "T_ParseMoment", "T_ParseHttpDate", "T_SpinAsOf", "T_ExtractFlowData", "T_ExtractJob", "T_ExtractCheckFields", "T_FlowBuild", "T_VbaCode", "T_PiSortKey", "T_BaseUrlHttps", "T_Log", "T_LogInputsAndTimes", "T_StatusParts", "T_ErrorCodes", "T_LogHintAndOpen", "T_StepsSheet", "T_RovoPrompt", "T_RovoCsv", _
+        "T_TrimWhite", "T_ConfigSheet", "T_RequireLogin", "T_MandatoryConfig", "T_Locked", "T_PiIntervals", "T_ProxyDetect", "T_ProxyScript", "T_ProjectsSheet", "T_StatusNames", "T_ParseMoment", "T_ParseHttpDate", "T_SpinAsOf", "T_ExtractFlowData", "T_ExtractJob", "T_ExtractCheckFields", "T_FlowBuild", "T_RovoFigures", "T_PiSortKey", "T_BaseUrlHttps", "T_Log", "T_LogInputsAndTimes", "T_StatusParts", "T_ErrorCodes", "T_LogHintAndOpen", "T_StepsSheet", "T_RovoPrompt", "T_RovoCsv", _
         "T_JiraConfig", "T_AbortExtraction", "T_Utf8Oracle", "T_Utf8Invalid", "T_Base64Oracle")
 End Function
 
@@ -841,46 +841,53 @@ Private Function FindRowOf(ByVal ws As Object, ByVal name As String) As Long
     Next r
 End Function
 
-Public Sub T_VbaCode()
-    ' The button VBA code for Rovo (AL, 2026-11-27): its folder, the UTF-8 file, then the text of a small sheet VbaCode and of FlowFormulas, the files of the
-    ' earlier button deleted, and the stop without the code. The real code of the delivered workbook is compared with vba_code.file_text by the
-    ' scenario vba_code.feature. No check here can raise (a raise opens the VB dialog): the calls go through helpers.
-    Dim wb As Object, folder As String, parts() As String, text As String, want As String
-    Check "rovocode", "the folder is next to the workbook", "C:\work", "C:\work\rovo-debug", RovoDebugFolder("C:\work", "C:\L", "C:\T")
-    Check "rovocode", "a workbook on SharePoint (an http path) or never saved writes under the folder of the user", "https / empty", _
+Public Sub T_RovoFigures()
+    ' The button Figures for Rovo (AL, 2026-11-29): its folder, the UTF-8 file, each kind of cell, then the text of a small table, the code file of
+    ' the earlier button deleted, and the stop without the tables. The real tables are compared with rovo_figures.file_text by the scenario
+    ' rovo_figures.feature. No check here can raise (a raise opens the VB dialog): the calls go through helpers.
+    Dim wb As Object, ws As Object, folder As String, parts() As String, text As String, want As String
+    Check "rovofig", "the folder is next to the workbook", "C:\work", "C:\work\rovo-debug", RovoDebugFolder("C:\work", "C:\L", "C:\T")
+    Check "rovofig", "a workbook on SharePoint (an http path) or never saved writes under the folder of the user", "https / empty", _
           "C:\L\jira2dashboard\rovo-debug|C:\T\jira2dashboard\rovo-debug", _
           RovoDebugFolder("https://x.sharepoint.com/sites/a", "C:\L", "C:\T") & "|" & RovoDebugFolder("", "", "C:\T")
     folder = Environ$("TEMP") & "\j2d_rovo_test_" & Format$(Now, "hhnnss") & Int(Rnd() * 1000)
     MkDir folder
     WriteUtf8File folder & "\x.md", String$(50, "x")
     WriteUtf8File folder & "\x.md", "Termin" & ChrW(233)
-    Check "rovocode", "a file is UTF-8 without BOM, and an older longer file leaves nothing behind", "Termine (e acute) over 50 x", "8|195|169", _
+    Check "rovofig", "a file is UTF-8 without BOM, and an older longer file leaves nothing behind", "Termine (e acute) over 50 x", "8|195|169", _
           Utf8Probe(FileTextSafe(folder & "\x.md"))
-    Check "rovocode", "a write that fails closes its file and says why; the next write works", "a folder that does not exist", "76|yes", _
+    Check "rovofig", "a write that fails closes its file and says why; the next write works", "a folder that does not exist", "76|yes", _
           Utf8WriteError(folder & "\missing\x.md") & "|" & IIf(Utf8WriteError(folder & "\y.md") = 0, "yes", "no")
+    ' each kind of cell, as rovo_figures.cell_text writes it (never CStr: "0,25" on a French PC)
+    Check "rovofig", "empty, booleans, whole numbers", "Empty True 12 -3", "|True|False|12|-3", _
+          FigureCell(Empty) & "|" & FigureCell(True) & "|" & FigureCell(False) & "|" & FigureCell(12#) & "|" & FigureCell(CLng(-3))
+    Check "rovofig", "decimals: a dot, 6 at most, a 0 before, no exponent", "0.25 1/3 -0.5 0.00005", "0.25|0.333333|-0.5|0.00005|0", _
+          FigureCell(0.25) & "|" & FigureCell(1 / 3) & "|" & FigureCell(-0.5) & "|" & FigureCell(0.00005) & "|" & FigureCell(0.0000004)
+    Check "rovofig", "dates in ISO, a time to the nearest second", "2026-11-03, 18:00:05, 17:59:59.6", "2026-11-03|2026-11-03 18:00:05|2026-11-03 18:00:00", _
+          FigureCell(DateSerial(2026, 11, 3)) & "|" & FigureCell(DateSerial(2026, 11, 3) + TimeSerial(18, 0, 5)) & "|" & _
+          FigureCell(CDate(CDbl(DateSerial(2026, 11, 3) + TimeSerial(17, 59, 59)) + 0.6 / 86400#))
+    Check "rovofig", "errors as Excel shows them, a text with its line breaks as spaces", "#N/A #DIV/0! a<LF>b", "#N/A|#DIV/0!|a b|Termin" & ChrW(233), _
+          FigureCell(CVErr(2042)) & "|" & FigureCell(CVErr(2007)) & "|" & FigureCell("a" & vbLf & "b") & "|" & FigureCell("Termin" & ChrW(233))
+    ' a small table, written as the file of the button
     Set wb = Workbooks.Add
-    Check "rovocode", "without the sheet VbaCode: error 635 (J2D-ROVO-006)", "no sheet", 635, VbaCodeError(wb, folder)
-    PutRows wb, "VbaCode", Array(Array("Module", "Line", "Text"), Array("modA", 1, "Option Explicit"), Array("modA", 2, ""), _
-                                 Array("modA", 3, "    ' a comment"), Array("modB", 1, "Sub X()"))
-    PutRows wb, "FlowFormulas", Array(Array("Table", "Column", "Formula"), Array("ItemFlow", "Key", ""), Array("ItemFlow", "IsDone", "'=1"))      ' ' keeps the formula as text, as the build writes it
-    WriteUtf8File folder & "\07.md", "an old file of the earlier button"
-    parts = Split(VbaCodeRun(wb, folder), "|")
-    text = FileTextSafe(folder & "\vba-code.txt")
-    want = "# jira2dashboard - the code of the workbook, for Rovo" & vbLf & "Version: " & WorkbookVersion(wb) & vbLf
-    Check "rovocode", "the title and the version first", "head", "yes", IIf(Left$(text, Len(want)) = want, "yes", "no")
-    Check "rovocode", "the modules with their line counts", "modA 3, modB 1", "yes", IIf(InStr(text, vbLf & "Modules: modA (3 lines), modB (1 lines)" & vbLf) > 0, "yes", "no")
-    want = vbLf & vbLf & "===== VBA module modA (3 lines) =====" & vbLf & "Option Explicit" & vbLf & vbLf & "    ' a comment" & vbLf & vbLf & _
-           "===== VBA module modB (1 lines) =====" & vbLf & "Sub X()" & vbLf & vbLf & _
-           "===== Formulas of the tables (sheet FlowFormulas_from_excel): Table | Column | Formula =====" & vbLf & "ItemFlow | Key | " & vbLf & _
-           "ItemFlow | IsDone | =1" & vbLf
-    Check "rovocode", "each module under its head, an empty line kept, a comment kept, then the formulas; the file ends with LF", "modA modB formulas", "yes", _
+    Check "rovofig", "without the table: error 712 (J2D-FLOW-007), nothing written", "no table", "712|no", _
+          FiguresError(wb, folder, "Metrics") & "|" & IIf(Len(Dir$(folder & "\figures.txt")) > 0, "yes", "no")
+    PutRows wb, "Metrics", Array(Array("Iteration-label", "Velocity", "FlowEfficiency"), Array("It1", 3, 0.25), Array("It2", 0, "not computable"))
+    Set ws = wb.Worksheets(SheetName("Metrics"))
+    ws.ListObjects.Add(1, ws.Range("A1:C3"), , 1).Name = "Metrics"                ' xlSrcRange, xlYes: as modFlowBuild.CreateTable makes a table
+    WriteUtf8File folder & "\vba-code.txt", "the code file of the earlier button"
+    parts = Split(FiguresRun(wb, folder, "Metrics"), "|")
+    text = FileTextSafe(folder & "\figures.txt")
+    want = "# jira2dashboard - the figures of the workbook, for Rovo" & vbLf & "Version: " & WorkbookVersion(wb) & vbLf
+    Check "rovofig", "the title and the version first", "head", "yes", IIf(Left$(text, Len(want)) = want, "yes", "no")
+    want = vbLf & vbLf & "===== Metrics_from_excel (2 rows) =====" & vbLf & "Iteration-label | Velocity | FlowEfficiency" & vbLf & _
+           "It1 | 3 | 0.25" & vbLf & "It2 | 0 | not computable" & vbLf
+    Check "rovofig", "a section per table: its sheet and rows, the header, one line per row; the file ends with LF", "Metrics", "yes", _
           IIf(Right$(text, Len(want)) = want, "yes", "no")
-    Check "rovocode", "the counts: modules, lines, characters, formulas", "2 4 ? 2", "2|4|yes|2", _
-          parts(0) & "|" & parts(1) & "|" & IIf(Val(parts(2)) = Len(text), "yes", "no") & "|" & parts(3)
-    Check "rovocode", "the files of the earlier button are deleted: 07.md, not x.md (a wildcard ??.md would take it)", "07.md x.md", "no|yes", _
-          IIf(Len(Dir$(folder & "\07.md")) > 0, "yes", "no") & "|" & IIf(Len(Dir$(folder & "\x.md")) > 0, "yes", "no")
-    wb.Worksheets(SheetName("VbaCode")).Range("A2:C9").ClearContents
-    Check "rovocode", "a sheet VbaCode with its header only: error 635", "header only", 635, VbaCodeError(wb, folder)
+    Check "rovofig", "the counts: tables, rows, characters", "1 2 ?", "1|2|yes", parts(0) & "|" & parts(1) & "|" & IIf(Val(parts(2)) = Len(text), "yes", "no")
+    Check "rovofig", "the code file of the earlier button is deleted, another file stays", "vba-code.txt x.md", "no|yes", _
+          IIf(Len(Dir$(folder & "\vba-code.txt")) > 0, "yes", "no") & "|" & IIf(Len(Dir$(folder & "\x.md")) > 0, "yes", "no")
+    Check "rovofig", "one table missing of two: error 712", "Metrics,PIMetrics", 712, FiguresError(wb, folder, "Metrics,PIMetrics")
     Application.DisplayAlerts = False
     wb.Close False
     Application.DisplayAlerts = True
@@ -890,18 +897,18 @@ Public Sub T_VbaCode()
     On Error GoTo 0
 End Sub
 
-Private Function VbaCodeRun(ByVal wb As Object, ByVal folder As String) As String
-    ' WriteVbaCode, or "0|0|0|0" when it raises (the checks then fail, they do not stop the run).
+Private Function FiguresRun(ByVal wb As Object, ByVal folder As String, ByVal tables As String) As String
+    ' WriteFigures, or "0|0|0" when it raises (the checks then fail, they do not stop the run).
     On Error Resume Next
-    VbaCodeRun = "0|0|0|0"
-    VbaCodeRun = WriteVbaCode(wb, folder)
+    FiguresRun = "0|0|0"
+    FiguresRun = WriteFigures(wb, folder, tables)
     Err.Clear
 End Function
 
-Private Function VbaCodeError(ByVal wb As Object, ByVal folder As String) As Long
+Private Function FiguresError(ByVal wb As Object, ByVal folder As String, ByVal tables As String) As Long
     On Error Resume Next
-    WriteVbaCode wb, folder
-    VbaCodeError = Err.Number - vbObjectError
+    WriteFigures wb, folder, tables
+    FiguresError = Err.Number - vbObjectError
     Err.Clear
 End Function
 

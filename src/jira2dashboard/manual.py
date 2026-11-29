@@ -55,7 +55,7 @@ def manual(mandatory: tuple[str, ...]) -> list[tuple[str, str]]:
         ("The sheets", [
             LEGEND,
             f"Do not edit {S.of('FlowFormulas')}, {S.of('ChartSpec')}, {S.of('ChecksSpec')}, {S.of('RawTypesSpec')} and "
-            f"{S.of('RovoPromptSpec')}: they are the plan the workbook builds from. {S.of('VbaCode')} (hidden) holds the code of the macros.",
+            f"{S.of('RovoPromptSpec')}: they are the plan the workbook builds from.",
         ]),
         ("Set up (once)", [
             f"{CONFIG}: one row per parameter. Only Value is read: tick its box, pick in its list, or move AsOf by its arrows (year, day, hour).",
@@ -117,9 +117,9 @@ def manual(mandatory: tuple[str, ...]) -> list[tuple[str, str]]:
             "The note under a chart counts its gaps (not computable points) and gives their most frequent cause, read in the check tables.",
         ]),
         (f'Button "{ROVO_DEBUG_CAPTION}"', [
-            "It writes vba-code.txt in the folder rovo-debug next to the workbook: the code of the macros and the formula of every column of "
-            "the tables (Rovo reads an xlsx, not the macros of an xlsm). No value of Jira.",
-            "In Rovo Chat: +, Upload a file, then ask why a figure is what it is; give it a copy of the workbook saved as .xlsx for the figures.",
+            "It writes figures.txt in the folder rovo-debug next to the workbook: every table the charts are drawn from and the check tables "
+            "(names of teams, PIs and statuses; no ticket, no setting). Click it after 2. Compute the metrics.",
+            "In Rovo Chat: +, Upload a file, then ask why a figure is what it is.",
         ]),
         ("Which button after a change", [
             f'The connection, the proxy, Filter, the projects of {PROJECTS}, a field id (...Field, WorkTypeField) or BlocksLinkType: '

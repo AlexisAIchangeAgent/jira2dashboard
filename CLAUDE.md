@@ -304,7 +304,7 @@ python.log). `tests/unit/test_claude_hooks.py` and `test_claude_skills.py` test 
   (";" here): keep the bounds whole serials. Scenarios: `config_controls.feature`.
 - **Dashboard and Charts.** Top left, one under the other (AL's order): the progress bar `A2`, the buttons Prompt for Rovo
   `A3`, Load settings CSV `A5`, Read the Jira configuration `A7`, Propose values from Jira `A9`, then the three steps `1. Extract from Jira` `A11`,
-  `2. Compute the metrics` `A13`, `3. Draw the charts` `A15`, Cancel `A17`, and last VBA code for Rovo `A19` (AL, 2026-11-27) (cells and captions in
+  `2. Compute the metrics` `A13`, `3. Draw the charts` `A15`, Cancel `A17`, and last Figures for Rovo `A19` (AL, 2026-11-29) (cells and captions in
   `dashboard_spec`, the captions also in `modActions`: a test). A
   final status is `Title | Name: value | ...`: `A22` (name `dashStatus`) shows the title and `A23:B42` one row per field (`modText.StatusParts`, `modActions.ShowProgress`; `ProgressSnapshot` rebuilds the line from the
   cells for the tests). The 10 charts, their notes and the team selector `B2` (name `dashTeam`) are on the sheet `Charts`, made
@@ -498,18 +498,17 @@ python.log). `tests/unit/test_claude_hooks.py` and `test_claude_skills.py` test 
   (`modParams.ParseCsv`, `RovoCsvRead`, `RovoCsvApply`: comma, semicolon or tab, UTF-8 with or without BOM): Config gets the Value
   of each parameter named, every other sheet of the file has all its rows replaced; UNKNOWN, empty and the token placeholder are
   not loaded.
-- **VBA code for Rovo (button, VBA, AL 2026-11-27: "Rovo cannot read the macros of an xlsm, it reads an xlsx: all the VBA code in one text file").**
-  It REPLACES the Debug prompt for Rovo of v0.20.0 (01.md, 02.md... with JQL per iteration: `git show 2abdac5:src/jira2dashboard/rovo_debug.py`; its codes
-  J2D-ROVO-004/005 are retired). At build `flow/sheets.py` writes the HIDDEN sheet `VbaCode` (Module | Line | Text) from `vba/*.bas` of the delivered modules
-  (`vba_code.MODULES` = `build_workbook.MODULES`, the line `Attribute VB_Name` left out, each line a text cell). The button (`modActions.BtnRovoDebug`, cell `A19`,
-  caption `VBA code for Rovo`) runs `modRovoDebug.WriteVbaCode`: the title, the version, the list of the modules with their line counts, each module under
-  `===== VBA module name (n lines) =====`, then the sheet FlowFormulas as `Table | Column | Formula`, into `rovo-debug\vba-code.txt` next to the workbook
-  (`RovoDebugFolder`; UTF-8 without BOM by `WriteUtf8File`, LF; the lines in an array joined once, never `&` in a loop; the `01.md`..`99.md` of the old button
-  deleted). **The workbook never reads its own VBA project** (AL's choice: no "Trust access to the VBA project object model", which an endpoint protection reads as
-  malware). Error 635 `J2D-ROVO-006` without the sheet or its code. The log gets counts only (no path). Python twin `vba_code.file_text`: `vba_code.feature` compares
-  the file of the real workbook with it character by character; `T_VbaCode` (in place of `T_RovoDebug`, right after `T_FlowBuild`) the small cases. The figures
-  themselves reach Rovo as a copy of the workbook saved as .xlsx. The file is about 505 000 characters (v0.21.0): how much of one file Rovo reads is
-  not documented (Verify in UI at the client).
+- **Figures for Rovo (button, VBA, AL 2026-11-29: the code file of v0.21.0 was about 505 000 characters; "the simplest: give every table of computed
+  metrics the charts are made from").** It REPLACES VBA code for Rovo (v0.21.0: the hidden sheet `VbaCode` and `vba_code.py` are gone, `git show cfa2e6d:src/jira2dashboard/vba_code.py`;
+  its error 635 `J2D-ROVO-006` is retired), which replaced the Debug prompt for Rovo of v0.20.0. The button (`modActions.BtnRovoDebug`, cell `A19`, caption
+  `Figures for Rovo`) runs `modRovoDebug.WriteFigures`: the title, the version, what the file holds (which chart reads which table), then one section per
+  table of `FIGURE_TABLES` = `rovo_figures.TABLES` (Metrics, PIMetrics, IterationFeatures, PIStatusTime, DailyLoad, the five check tables, Reconciliation):
+  `===== <sheet> (n rows) =====`, the header, one line per row (a blank row left out), cells joined by " | ", into `rovo-debug\figures.txt` next to the
+  workbook (`RovoDebugFolder`; UTF-8 without BOM by `WriteUtf8File`, LF; the lines joined once; `vba-code.txt` of the old button deleted). A cell by
+  `FigureCell` = `rovo_figures.cell_text`, the same in every language: a number rounded to 6 decimals with a dot, no exponent (`Str$`, never `CStr`), a
+  date ISO to the nearest second, True/False, an error as Excel shows it. A missing table = error 712 `J2D-FLOW-007` (2. Compute first), before anything is
+  written. The log gets counts only (no path). `rovo_figures.feature` compares the file of the real workbook (art-metrics, about 43 000 characters) with
+  `file_text` of the same tables read through COM, character by character; `T_RovoFigures` (right after `T_FlowBuild`) the small cases.
 - **Rovo side (md only, no code).** `rovo/` holds the master copies of the Rovo Studio agents. `rovo/rovo-guide.md` is
   the current guide; `docs/rovo-guide.md` is frozen. Steering is hybrid: the workbook computes, and the RTE publishes
   the figures on the page `rovo/confluence_flow_metrics_page.md`. The agent `rovo/rovo_train_steering.md` reads that

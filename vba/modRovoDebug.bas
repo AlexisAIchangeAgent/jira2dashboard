@@ -1,19 +1,25 @@
 Attribute VB_Name = "modRovoDebug"
 Option Explicit
-' The button VBA code for Rovo (AL, 2026-11-27: "Rovo cannot read the macros of an xlsm"): ONE text file with the code of the delivered modules and
-' the formula of every column of the tables, for Rovo to read the code behind a figure. The code is the hidden sheet VbaCode (Module | Line | Text),
-' written at build from vba\*.bas (src/jira2dashboard/vba_code.py): the workbook never reads its own VBA project (that needs "Trust access to the VBA
-' project object model", and an endpoint protection reads a macro that reads macros as malware). The formulas are the sheet FlowFormulas. The file
-' vba-code.txt goes into the folder rovo-debug next to the workbook, UTF-8 without BOM (WriteUtf8File: plain VBA, no ADODB.Stream), lines ended by LF.
-' It replaces the files 01.md, 02.md... of the button Debug prompt for Rovo (v0.20.0), deleted at each click. The log gets counts only, no path.
-' Twin: vba_code.file_text (the Excel scenario compares the file with it, character by character).
+' The button Figures for Rovo (AL, 2026-11-29: the code of the workbook made a file of about 505 000 characters, too big for Rovo; "the simplest:
+' give every table of computed metrics the charts are made from"). ONE text file with every table of FIGURE_TABLES (the tables the charts read,
+' then the tables that count each metric again and the controls): a section per table, its header, then one line per row, cells joined by " | ".
+' The file figures.txt goes into the folder rovo-debug next to the workbook, UTF-8 without BOM (WriteUtf8File: plain VBA, no ADODB.Stream), lines
+' ended by LF. It replaces vba-code.txt of the button VBA code for Rovo (v0.21.0), deleted at each click. The log gets counts only, no path.
+' A cell is written the same in every language of Windows (FigureCell: never CStr, which gives a comma on a French PC).
+' Twin: rovo_figures.file_text (the Excel scenario compares the file with it, character by character).
 
-Public Const SHEET_VBA_CODE As String = "VbaCode"
 Public Const ROVO_DEBUG_FOLDER As String = "rovo-debug"
-Public Const VBA_CODE_FILE As String = "vba-code.txt"
-Private Const TITLE As String = "# jira2dashboard - the code of the workbook, for Rovo"
-Private Const INTRO As String = "This file holds the VBA modules of the workbook (the macros of the buttons) and the formula of every column of its tables (sheet FlowFormulas_from_excel). It holds no value of Jira and no setting. Read the code to explain a figure; quote the module and the line."
-Private Const FORMULAS_HEAD As String = "===== Formulas of the tables (sheet FlowFormulas_from_excel): Table | Column | Formula ====="
+Public Const FIGURES_FILE As String = "figures.txt"
+Private Const OLD_CODE_FILE As String = "vba-code.txt"
+Public Const FIGURE_TABLES As String = "Metrics,PIMetrics,IterationFeatures,PIStatusTime,DailyLoad,VelocityCheck,FlowTimeCheck,FlowEfficiencyCheck,FlowLoadCheck,FlowDistCheck,Reconciliation"
+Private Const TITLE As String = "# jira2dashboard - the figures of the workbook, for Rovo"
+Private Const INTRO As String = "This file holds every table the charts are drawn from, one section per table: its header, then one line per row, cells separated by " & _
+    "' | '. Charts: Velocity, Flow Time (median, 85th percentile), Flow Load, Flow Efficiency, Flow Distribution and Flow Predictability read " & _
+    "Metrics (one row per iteration and team); Feature Predictability reads PIMetrics; Cycle time by status reads PIStatusTime; the daily Flow " & _
+    "Load reads DailyLoad; the charts of the sheet IterationCharts_from_excel read IterationFeatures. VelocityCheck, FlowTimeCheck, FlowEfficiencyCheck, " & _
+    "FlowLoadCheck and FlowDistCheck count each metric again and say why a point is not computable; Reconciliation holds the controls. " & _
+    "Numbers have a dot and at most 6 decimals, dates are UTC. The names of the teams, PIs, iterations and statuses come from Jira; no ticket and " & _
+    "no setting is here. Explain a figure from these rows; quote the table and the row."
 
 Public Function RovoDebugFolder(ByVal workbookPath As String, ByVal localAppData As String, ByVal temp As String) As String
     ' rovo-debug next to the workbook; under the folder of the user when the workbook has no folder of its own (never saved, or opened from
@@ -25,78 +31,120 @@ Public Function RovoDebugFolder(ByVal workbookPath As String, ByVal localAppData
     RovoDebugFolder = localAppData & "\jira2dashboard\" & ROVO_DEBUG_FOLDER
 End Function
 
-Public Function WriteVbaCode(ByVal wb As Object, ByVal folder As String) As String
-    ' Writes vba-code.txt into `folder` (the 01.md .. 99.md of the earlier button deleted) and returns "modules|lines|characters|formulas". Error 635
-    ' (J2D-ROVO-006) when the sheet VbaCode is missing or holds no code.
+Public Function WriteFigures(ByVal wb As Object, ByVal folder As String, Optional ByVal tables As String = FIGURE_TABLES) As String
+    ' Writes figures.txt into `folder` (vba-code.txt of the earlier button deleted) and returns "tables|rows|characters". Error 712 (J2D-FLOW-007)
+    ' before anything is written when a table is missing: 2. Compute the metrics makes them.
     Cov "RVD03"
-    Dim code As Variant, formulas As Variant, nCode As Long, nFormulas As Long, out() As String, i As Long, k As Long, list As String
-    Dim names As New Collection, counts As Object, nm As Variant, current As String, text As String, n As Long
-    code = SheetBlock(wb, SHEET_VBA_CODE, nCode)
-    If nCode = 0 Then
-        Cov "RVD04"
-        Err.Raise vbObjectError + 635, "WriteVbaCode", "The sheet " & SheetName(SHEET_VBA_CODE) & " holds no code: use a fresh copy of the delivered workbook."
-    End If
-    formulas = SheetBlock(wb, "FlowFormulas", nFormulas)
-    Set counts = CreateObject("Scripting.Dictionary")
-    For i = 1 To nCode
-        nm = CStr(code(i, 1) & "")
-        If Not counts.Exists(nm) Then counts(nm) = 0: names.Add nm
-        counts(nm) = counts(nm) + 1
-    Next i
-    For Each nm In names
-        list = list & IIf(Len(list) > 0, ", ", "") & nm & " (" & counts(nm) & " lines)"
-    Next nm
-    ReDim out(1 To 4 + 2 * names.Count + nCode + 2 + nFormulas)          ' the lines in an array, joined once: a long text made by & would cost minutes
-    AddLine out, k, TITLE
-    AddLine out, k, "Version: " & WorkbookVersion(wb)
-    AddLine out, k, INTRO
-    AddLine out, k, "Modules: " & list
-    For i = 1 To nCode
-        If CStr(code(i, 1) & "") <> current Then
-            current = CStr(code(i, 1) & "")
-            AddLine out, k, ""
-            AddLine out, k, "===== VBA module " & current & " (" & counts(current) & " lines) ====="
+    Dim names As Variant, i As Long, lo As Object, lines As New Collection, total As Long, text As String, out() As String, k As Long, item As Variant
+    names = Split(tables, ",")
+    For i = 0 To UBound(names)
+        If FigureTable(wb, CStr(names(i))) Is Nothing Then
+            Cov "RVD04"
+            Err.Raise vbObjectError + 712, "WriteFigures", "The table " & names(i) & " is not in the sheet " & SheetName(CStr(names(i))) & _
+                                                           ": click 2. Compute the metrics first."
         End If
-        AddLine out, k, CellString(code(i, 3))
     Next i
-    AddLine out, k, ""
-    AddLine out, k, FORMULAS_HEAD
-    For i = 1 To nFormulas
-        AddLine out, k, CellString(formulas(i, 1)) & " | " & CellString(formulas(i, 2)) & " | " & CellString(formulas(i, 3))
+    lines.Add TITLE
+    lines.Add "Version: " & WorkbookVersion(wb)
+    lines.Add INTRO
+    For i = 0 To UBound(names)
+        total = total + AddTable(lines, FigureTable(wb, CStr(names(i))), SheetName(CStr(names(i))))
     Next i
+    ReDim out(1 To lines.Count)                                         ' the lines in an array, joined once: a long text made by & costs minutes
+    For Each item In lines
+        k = k + 1
+        out(k) = item
+    Next item
     text = Join(out, vbLf) & vbLf
     MakeFolder folder
     On Error Resume Next
-    For n = 1 To 99                                                     ' the files of the earlier button only (a wildcard ??.md also takes x.md)
-        Kill folder & "\" & Format$(n, "00") & ".md"
-    Next n
+    Kill folder & "\" & OLD_CODE_FILE                                   ' the code of v0.21.0: no figure, and 500 000 characters
     Err.Clear
     On Error GoTo 0
-    WriteUtf8File folder & "\" & VBA_CODE_FILE, text
-    WriteVbaCode = names.Count & "|" & nCode & "|" & Len(text) & "|" & nFormulas
+    WriteUtf8File folder & "\" & FIGURES_FILE, text
+    WriteFigures = (UBound(names) + 1) & "|" & total & "|" & Len(text)
 End Function
 
-Private Sub AddLine(ByRef out() As String, ByRef k As Long, ByVal text As String)
-    k = k + 1
-    out(k) = text
-End Sub
-
-Private Function CellString(ByVal v As Variant) As String
-    ' The text of a cell: "" for an empty one or an error (a line of code is never an error: written as text at build).
-    If IsError(v) Then Exit Function
-    CellString = CStr(v & "")
-End Function
-
-Private Function SheetBlock(ByVal wb As Object, ByVal name As String, ByRef n As Long) As Variant
-    ' The cells of columns A to C under the header of a sheet, in one read; n = their rows (column A is filled on every row). 0 without the sheet.
-    Dim ws As Object, last As Long
-    n = 0
+Private Function FigureTable(ByVal wb As Object, ByVal name As String) As Object
+    ' The Excel table `name` on its sheet, Nothing when the sheet or the table is missing.
     If Not SheetExists(wb, name) Then Exit Function
-    Set ws = wb.Worksheets(SheetName(name))
-    last = ws.Cells(ws.Rows.Count, 1).End(-4162).Row                    ' xlUp
-    If last < 2 Then Exit Function
-    n = last - 1
-    SheetBlock = ws.Range(ws.Cells(2, 1), ws.Cells(last, 3)).Value       ' 3 columns: always an array, even for one row
+    On Error Resume Next
+    Set FigureTable = wb.Worksheets(SheetName(name)).ListObjects(name)
+    Err.Clear
+End Function
+
+Private Function AddTable(ByVal lines As Collection, ByVal lo As Object, ByVal heading As String) As Long
+    ' The section of one table: a blank line, "===== <sheet> (n rows) =====", the header, one line per row that is not blank (an empty Excel table
+    ' keeps one blank row). Returns n.
+    Dim head As Variant, body As Variant, r As Long, c As Long, cells() As String, rows As New Collection, row As Variant, blank As Boolean, vals() As String
+    head = lo.HeaderRowRange.Value
+    ReDim cells(1 To UBound(head, 2))
+    For c = 1 To UBound(head, 2)
+        cells(c) = FigureCell(head(1, c))
+    Next c
+    If Not lo.DataBodyRange Is Nothing Then
+        body = lo.DataBodyRange.Value                                   ' every table here has several columns: always an array
+        For r = 1 To UBound(body, 1)
+            ReDim vals(1 To UBound(body, 2))
+            blank = True
+            For c = 1 To UBound(body, 2)
+                vals(c) = FigureCell(body(r, c))
+                If Len(vals(c)) > 0 Then blank = False
+            Next c
+            If Not blank Then rows.Add Join(vals, " | ")
+        Next r
+    End If
+    lines.Add ""
+    lines.Add "===== " & heading & " (" & rows.Count & " rows) ====="
+    lines.Add Join(cells, " | ")
+    For Each row In rows
+        lines.Add row
+    Next row
+    AddTable = rows.Count
+End Function
+
+Public Function FigureCell(ByVal v As Variant) As String
+    ' One cell as rovo_figures.cell_text writes it, in every language of Windows: "" empty, True / False, a number with a dot rounded to 6 decimals,
+    ' a date yyyy-mm-dd (with hh:mm:ss when it has a time, to the nearest second), an error as Excel shows it, a text with its line breaks as spaces.
+    Dim d As Double, codes As Variant, labels As Variant, i As Long
+    If IsError(v) Then
+        Cov "RVD07"
+        codes = Array(2000, 2007, 2015, 2023, 2029, 2036, 2042)
+        labels = Array("#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A")
+        FigureCell = "#ERROR"
+        For i = 0 To UBound(codes)
+            If v = CVErr(codes(i)) Then FigureCell = labels(i)
+        Next i
+        Exit Function
+    End If
+    Select Case VarType(v)
+        Case vbEmpty, vbNull
+            FigureCell = ""
+        Case vbBoolean
+            Cov "RVD08"
+            FigureCell = IIf(v, "True", "False")
+        Case vbDate
+            Cov "RVD09"
+            d = Int(CDbl(v) * 86400# + 0.5) / 86400#
+            If d = Int(d) Then FigureCell = Format$(CDate(d), "yyyy\-mm\-dd") Else FigureCell = Format$(CDate(d), "yyyy\-mm\-dd hh\:nn\:ss")
+        Case vbDouble, vbSingle, vbInteger, vbLong, vbCurrency, vbDecimal, vbByte
+            Cov "RVD10"
+            FigureCell = NumberText(CDbl(v))
+        Case Else
+            Cov "RVD11"
+            FigureCell = Replace(Replace(Replace(CStr(v), vbCrLf, " "), vbLf, " "), vbCr, " ")
+    End Select
+End Function
+
+Private Function NumberText(ByVal d As Double) As String
+    ' rovo_figures.number_text: whole numbers in full, else 6 decimals at most, a dot and a 0 before it (Str$ always writes a dot).
+    Dim s As String
+    d = Round(d, 6)
+    If d = Int(d) Then NumberText = Format$(d, "0"): Exit Function
+    s = Trim$(Str$(d))
+    If Left$(s, 1) = "." Then s = "0" & s
+    If Left$(s, 2) = "-." Then s = "-0" & Mid$(s, 2)
+    NumberText = s
 End Function
 
 Public Sub WriteUtf8File(ByVal path As String, ByVal text As String)

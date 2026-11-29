@@ -141,11 +141,11 @@ workbook parameters, filled at the client only):
 | DC21 | `issuetype in (<FeatureTypes>) AND "<BusinessValueField>" IS NOT EMPTY` |
 | DC26 | `issuetype in (<FeatureTypes>) AND fixVersion IS EMPTY` |
 
-**The figures, not the data (2026-11-27, Decided).** To find why a figure of the workbook differs from Jira, give Rovo the
-code and the figures: the button *VBA code for Rovo* writes `rovo-debug/vba-code.txt` next to the workbook (the code of the macros
-and the formula of every column of the tables, `src/jira2dashboard/vba_code.py`), and a copy of the workbook saved as .xlsx holds
-the figures (Rovo reads an xlsx, not the macros of an xlsm). Rovo does not count reliably (Community: ROVO-535, ROVO-287, ROVO-249):
-ask it for keys and causes, never a total. The size Rovo reads of one file is not documented: Verify in UI (the code file is large).
+**The figures, not the data (2026-11-27, Decided; the file changed 2026-11-29).** To find why a figure of the workbook differs
+from Jira, give Rovo the figures: the button *Figures for Rovo* writes `rovo-debug/figures.txt` next to the workbook, every table
+the charts are drawn from and the tables that count each metric again (`src/jira2dashboard/rovo_figures.py`; about 43 000
+characters on the fake data, the code file of v0.21.0 was about 505 000). Rovo does not count reliably (Community: ROVO-535,
+ROVO-287, ROVO-249): ask it for keys and causes, never a total. The size Rovo reads of one file is not documented: Verify in UI.
 
 The prompts below predate this table: where they differ (P03 uses Story instead of `PointsRequiredTypes`; P04 limits
 DC13 to some types; P05 DC19 names one status), the table wins.
