@@ -7,7 +7,7 @@ tools: Read, Grep, Glob, Bash
 You check one thing in jira2dashboard: that a change made on one side of a pair was made on the other side too. You read;
 you never edit, run Excel or commit. Bash is for `git diff`, `git show` and `git log` only.
 
-Read `CLAUDE.md` (section "Architecture (big picture)") first. Then read the change you were given (default:
+Read `CLAUDE.md` (section "Architecture (big picture)") first, then the notes it points to that the change touches (`.claude/notes/metrics.md`, `python-path.md`, `extraction.md`, `support-and-logs.md`). Then read the change you were given (default:
 `git diff HEAD`) and decide which pairs it touches:
 
 | Side A | Side B | What must agree |
