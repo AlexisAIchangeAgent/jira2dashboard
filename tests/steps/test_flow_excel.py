@@ -127,7 +127,9 @@ def same_figure(excel, expected) -> bool:
 
 
 def table_dicts(wb, name):
-    header, rows = sheets.read_table(wb, name, name)
+    """The rows of a table as dicts. Through retry: right after a macro (3. Draw the charts) Excel may still refuse a call for a moment
+    (2026-11-29: "Corriger la feuille Workflows" failed 7 runs in 7 on the reading of Metrics, RPC_E_CALL_REJECTED)."""
+    header, rows = retry(lambda: sheets.read_table(wb, name, name))
     return [dict(zip(header, row)) for row in rows]
 
 
