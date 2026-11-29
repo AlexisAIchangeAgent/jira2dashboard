@@ -12,8 +12,8 @@ empty here, and **`ApiToken` must stay empty** (a test refuses a token in this f
 as **Example**) counts as not chosen: Jira's answer replaces it, in yellow with a note. A value you typed is never changed.
 
 **Mandatory** says whether the macros work while the value is empty:
-- `True`: a button stops while a value it needs is empty and names it: **1. Extract from Jira** (BaseUrl, Email, ApiToken, AsOf,
-  BlocksLinkType) before any call to Jira, **2. Compute the metrics** (FlowLoadMode, PredictabilityMode, AsOf, FeatureTypes,
+- `True`: a button stops while a value it needs is empty and names it: **1. Extract from Jira** (BaseUrl, Email, ApiToken,
+  BlocksLinkType) before any call to Jira, **2. Compute the metrics** (FlowLoadMode, PredictabilityMode, FeatureTypes,
   FillRateThreshold) before computing. The
   button **Read the Jira configuration** checks only `BaseUrl`, `Email` and `ApiToken`. Without the value, a request
   would fail or a figure or a data check would be wrong.
@@ -35,7 +35,7 @@ as **Example**) counts as not chosen: Jira's answer replaces it, in yellow with 
 | FeatureStartStatuses |  | En développement | False | Statuses where the flow time of a Feature starts, separated by commas, for example En développement. Empty = the first status in progress after the last To Do one (Jira category In Progress, or Active / Wait in the sheet Workflows_from_user), whatever the workflow and its changes. Filled = only these statuses start the flow of the Features (a name is compared without case; one that Jira does not know is named by the status field Statuses unknown to Jira) |
 | TeamStartStatuses |  | En développement | False | Statuses where the flow time of a ticket of a Team project starts, separated by commas. Empty = the first status in progress after the last To Do one (Jira category In Progress, or Active / Wait in the sheet Workflows_from_user). Filled = only these statuses start the flow of the Team tickets |
 | PredictabilityMode | A | A | True | Feature Predictability of a PI. A = the Features released in the PI among those engaged in it at its start (the commitment: a Feature added later is outside the ratio). B = also the Features added to the PI after its start and released (the ratio can pass 100 %) |
-| AsOf |  | 2026-11-03 18:00 | True | UTC date and time of the extraction, for example 2026-11-03 18:00. Open statuses run up to it. Required to extract: the macro stops with a message if it is empty |
+| AsOf |  | 2026-11-03 18:00 | False | UTC date and time up to which the open statuses run, for example 2026-11-03 18:00. Empty = the clock of Jira when the button 1. Extract from Jira runs: the workbook keeps that moment for 2. Compute the metrics and 3. Draw the charts |
 | TimeoutSeconds | 60 | 60 | False | Connect, send and receive time limit of one request, in seconds |
 | MaxRetries | 4 | 4 | False | Retries after a 429 or a server error (5xx), so 5 attempts at most |
 | ParentRequiredTypes | Story,Task | Story,Task | False | Issue types of the team projects that must have a parent (data check "Story or task without parent"), separated by commas |

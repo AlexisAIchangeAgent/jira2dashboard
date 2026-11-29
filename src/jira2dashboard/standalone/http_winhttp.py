@@ -25,11 +25,14 @@ def took(since: float) -> str:
 
 
 class WinHttp:
-    """One request through the COM object WinHttp.WinHttpRequest.5.1 (synchronous: no Excel to keep alive here)."""
+    """One request through the COM object WinHttp.WinHttpRequest.5.1 (synchronous: no Excel to keep alive here). `date` is the Date header of the
+    last answer: the clock of Jira, the AsOf of a run whose Config leaves it empty."""
+    DATE_HEADER = "Date"
 
     def __init__(self, timeout_s: int, proxy_server: str, proxy_bypass: str, windows_auth: bool):
         self.timeout_ms = timeout_s * 1000
         self.proxy_server, self.proxy_bypass, self.windows_auth = proxy_server, proxy_bypass, windows_auth
+        self.date = ""
 
     def send(self, method: str, url: str, headers: dict[str, str], body: bytes | None):
         """(status, answer bytes, Retry-After, error). Status 0 = no answer (the error says why)."""
@@ -58,6 +61,10 @@ class WinHttp:
                 retry_after = str(request.GetResponseHeader("Retry-After"))
             except pywintypes.com_error:
                 retry_after = ""
+            try:
+                self.date = str(request.GetResponseHeader(self.DATE_HEADER))
+            except pywintypes.com_error:
+                self.date = ""
             return status, data, retry_after, ""
         except pywintypes.com_error as err:
             info = err.excepinfo or (None,) * 6                 # the WinHTTP error is inside DISP_E_EXCEPTION
@@ -112,6 +119,10 @@ class JiraClient:
         """The account first, before any other call (modJira.RequireLogin, AL 2026-11-26): a wrong Email or ApiToken would read empty
         lists, never an error. The account read is never logged (a person)."""
         J.require_account(self.call("GET", "/rest/api/3/myself", "login"))
+
+    def jira_clock(self):
+        """The Date header of the last answer (myself, right after require_login) as a naive UTC datetime, None when it cannot be read."""
+        return J.parse_http_date(getattr(self.transport, "date", ""))
 
     def search_all(self, jql: str, fields: list[str]) -> list[dict]:
         """Every issue of the JQL, page after page (nextPageToken until isLast)."""

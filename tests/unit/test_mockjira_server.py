@@ -1,11 +1,13 @@
 """The fake Jira over real HTTP (loopback)."""
 import base64
+import datetime as dt
 import json
 import urllib.parse
 
 import pytest
 
 from jira2dashboard.mockjira.server import MockJira
+from jira2dashboard.standalone import jira_api as J
 
 SEARCH = "/rest/api/3/search/jql"
 
@@ -234,3 +236,13 @@ def test_delay_slows_every_call_down(small_dataset, call):
         started = time.perf_counter()
         assert call(slow, "GET", get_search_path("project = TA")).status == 200
         assert time.perf_counter() - started >= 0.15
+
+
+def test_the_date_header_is_the_clock_of_this_jira_fixed_when_asked(small_dataset, call):
+    """An empty AsOf takes the clock of Jira (the Date header of myself): a test fixes it to compare with a typed AsOf."""
+    with MockJira(small_dataset, server_date=dt.datetime(2026, 11, 3, 18, 0)) as jira:
+        assert call(jira, "GET", "/rest/api/3/myself").headers["Date"] == "Tue, 03 Nov 2026 18:00:00 GMT"
+        assert call(jira, "GET", "/rest/api/3/nothing").headers["Date"] == "Tue, 03 Nov 2026 18:00:00 GMT"   # every answer, an error too
+    with MockJira(small_dataset) as jira:
+        real = J.parse_http_date(call(jira, "GET", "/rest/api/3/myself").headers["Date"])
+    assert abs((real - dt.datetime.now(dt.UTC).replace(tzinfo=None)).total_seconds()) < 60

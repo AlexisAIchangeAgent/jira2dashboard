@@ -89,6 +89,16 @@ def test_a_wrong_account_stops_before_the_search_although_jira_cloud_would_answe
     assert not (tmp_path / "out.xlsx").exists()
 
 
+def test_an_empty_as_of_needs_the_date_of_jira(tmp_path, jira, monkeypatch):
+    """No Date header that can be read (a proxy that drops it): the run stops with its code, nothing is written."""
+    from jira2dashboard.standalone import http_winhttp
+    monkeypatch.setattr(http_winhttp.WinHttp, "DATE_HEADER", "X-Not-Sent")
+    book = M.write_params_book(tmp_path / "params.xlsx", jira.base_url, {"ProxyServer": "DIRECT", "MaxRetries": "1", "AsOf": ""})
+    code, log = run(tmp_path, book)
+    assert code == 1 and "J2D-JIRA-021" in log and "type AsOf in the sheet Config_from_user" in log
+    assert not (tmp_path / "out.xlsx").exists()
+
+
 def test_parameter_lines_never_show_the_token():
     config = xlsx_write.Sheet("Config", ("Parameter", "Value"), [("ApiToken", "secret"), ("Email", "a@b.c"), ("Filter", None)])
     lines = X.parameter_lines([config, xlsx_write.Sheet("Projects", ("Key",), [("A",), ("B",)]),

@@ -182,11 +182,20 @@ STYLES = (f'{XML_HEAD}<styleSheet xmlns="{NS_MAIN}">'
           '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>')
 
 
-def xlsx_parts(sheets: list[Sheet]) -> dict[str, bytes]:
-    """{part name: content} of the package (pure: tests read it without writing a file)."""
-    names = [s.name for s in sheets]
-    if len(set(names)) != len(names) or any(len(n) > 31 or re.search(r"[\[\]:*?/\\]", n) for n in names):
-        raise ValueError(f"sheet names must be unique, 31 characters at most, without []:*?/\\ : {names}")
+def _defined_names(names: dict[str, str]) -> str:
+    """Hidden workbook names that hold a text constant (="..."), as Excel writes J2D_Version: the AsOf a run used (J2D_AsOfUsed)."""
+    if not names:
+        return ""
+    items = "".join(f'<definedName name="{_attr(name)}" hidden="1">"{_attr(text.replace(chr(34), chr(34) * 2))}"</definedName>'
+                    for name, text in names.items())
+    return f"<definedNames>{items}</definedNames>"
+
+
+def xlsx_parts(sheets: list[Sheet], names: dict[str, str] | None = None) -> dict[str, bytes]:
+    """{part name: content} of the package (pure: tests read it without writing a file). `names`: hidden text names of the workbook."""
+    titles = [s.name for s in sheets]
+    if len(set(titles)) != len(titles) or any(len(n) > 31 or re.search(r"[\[\]:*?/\\]", n) for n in titles):
+        raise ValueError(f"sheet names must be unique, 31 characters at most, without []:*?/\\ : {titles}")
     parts: dict[str, bytes] = {}
     overrides = ['<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.'
                  'spreadsheetml.sheet.main+xml"/>',
@@ -217,7 +226,7 @@ def xlsx_parts(sheets: list[Sheet]) -> dict[str, bytes]:
     sheet_list = "".join(f'<sheet name="{_attr(s.name)}" sheetId="{n}" r:id="rId{n}"/>'
                          for n, s in enumerate(sheets, start=1))
     parts["xl/workbook.xml"] = (f'{XML_HEAD}<workbook xmlns="{NS_MAIN}" xmlns:r="{NS_R}"><sheets>{sheet_list}</sheets>'
-                                "</workbook>").encode("utf-8")
+                                f"{_defined_names(names or {})}</workbook>").encode("utf-8")
     parts["xl/_rels/workbook.xml.rels"] = _rels(
         [("worksheet", f"worksheets/sheet{n}.xml") for n in range(1, len(sheets) + 1)]
         + [("styles", "styles.xml")]).encode("utf-8")
@@ -232,12 +241,12 @@ def xlsx_parts(sheets: list[Sheet]) -> dict[str, bytes]:
     return parts
 
 
-def write_xlsx(path: Path, sheets: list[Sheet]) -> Path:
+def write_xlsx(path: Path, sheets: list[Sheet], names: dict[str, str] | None = None) -> Path:
     """Write the workbook at `path`. Raises XlsxLocked when the old file is open in Excel (it stays as it was)."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + ".tmp")
-    parts = xlsx_parts(sheets)
+    parts = xlsx_parts(sheets, names)
     with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as package:
         for name in ("[Content_Types].xml", "_rels/.rels"):
             package.writestr(name, parts.pop(name))

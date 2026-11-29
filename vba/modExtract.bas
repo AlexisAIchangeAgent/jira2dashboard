@@ -23,37 +23,52 @@ Public gRowBatch As Long                ' issues per step of phase 3 (0: ROW_BAT
 Private Const ROW_BATCH As Long = 100   ' about 20 ms per batch on the development machine: a step stays short
 ' The mandatory parameters the extraction needs (AL, 2026-11-22: the other ones are checked by 2. Compute the metrics, so that a client can extract first
 ' and fill Iterations and PIs afterwards)
-Private Const EXTRACT_PARAMETERS As String = "BaseUrl,Email,ApiToken,AsOf,BlocksLinkType"
+Private Const EXTRACT_PARAMETERS As String = "BaseUrl,Email,ApiToken,BlocksLinkType"
 
-Private Sub ExtractParameters(ByRef cfg As Object, ByRef jql As String, ByRef settings As Object)
-    Dim wsConfig As Object
+Private Sub ExtractParameters(ByRef cfg As Object, ByRef jql As String, ByRef settings As Object, ByRef asOf As Date)
+    Dim wsConfig As Object, typed As Variant
     Set wsConfig = ThisWorkbook.Worksheets(SheetName("Config"))
     RequireMandatory wsConfig, EXTRACT_PARAMETERS    ' first: an empty value the extraction needs would fail a request; the inputs of
                                                      ' the metrics (Iterations, PIs, the modes) are checked by 2. Compute the metrics
     Set cfg = JiraConfigFromSheet(wsConfig)
     jql = ExtractionJql(ThisWorkbook.Worksheets(SheetName("Projects")), wsConfig)
     Set settings = FieldSettings(wsConfig)
-    AsOfFromConfig wsConfig                          ' its check (604) before the call; the caller reads it again
+    typed = AsOfTyped(wsConfig)                      ' its check (604) before the call
     RequireLogin cfg                                 ' last, after the checks that need no call: a wrong account would read 0 tickets and
                                                      ' clear the previous results (Jira Cloud answers it as an unknown visitor)
+    asOf = ExtractionAsOf(typed, JiraClock())
 End Sub
+
+Public Function ExtractionAsOf(ByVal typed As Variant, ByVal clock As Variant) As Date
+    ' The AsOf of an extraction (AL, 2026-11-29): the one typed in Config, else the clock of Jira (the Date header of its answer to myself), named
+    ' in the log. Error 609 when AsOf is empty and Jira sent no date that can be read. The raw sheets keep it (KeepAsOf) for the buttons 2 and 3.
+    If Not IsEmpty(typed) Then Cov "MEX25": ExtractionAsOf = typed: Exit Function
+    If IsEmpty(clock) Then
+        Cov "MEX26"
+        Err.Raise vbObjectError + 609, "ExtractionAsOf", "AsOf is empty in the sheet " & SheetName("Config") & " and the answer of Jira has no Date " & _
+                  "header that can be read (a proxy that drops it?): type AsOf in the sheet " & SheetName("Config") & ", a UTC date and time such as 2026-11-03 18:00"
+    End If
+    Cov "MEX27"
+    LogLine "INFO", "AsOf " & Format$(clock, "yyyy-mm-dd hh\:nn\:ss") & " UTC from the clock of Jira (Config empty)"
+    ExtractionAsOf = clock
+End Function
 
 Public Sub ExtractFlowData()
     ' Everything comes from the workbook: Config (connection, proxy, Filter, field ids, AsOf), Projects, Workflows.
-    Dim cfg As Object, jql As String, settings As Object
-    ExtractParameters cfg, jql, settings
+    Dim cfg As Object, jql As String, settings As Object, asOf As Date
+    ExtractParameters cfg, jql, settings, asOf
     ExtractFlowDataTo cfg, jql, ConfigValue(ThisWorkbook.Worksheets(SheetName("Config")), "WorkTypeField"), _
-                      AsOfFromConfig(ThisWorkbook.Worksheets(SheetName("Config"))), ThisWorkbook.Worksheets(SheetName("Projects")), _
+                      asOf, ThisWorkbook.Worksheets(SheetName("Projects")), _
                       ThisWorkbook.Worksheets(SheetName("Workflows")), SheetNamed("Issues"), SheetNamed("StatusIntervals"), True, settings, _
                       SheetNamed("IssueLinks"), SheetNamed("Changelog")
 End Sub
 
 Public Sub ExtractFlowDataStart()
     ' Starts the same extraction as a job: call ExtractJobStep until it returns True.
-    Dim cfg As Object, jql As String, settings As Object
-    ExtractParameters cfg, jql, settings
+    Dim cfg As Object, jql As String, settings As Object, asOf As Date
+    ExtractParameters cfg, jql, settings, asOf
     ExtractJobStart cfg, jql, ConfigValue(ThisWorkbook.Worksheets(SheetName("Config")), "WorkTypeField"), _
-                    AsOfFromConfig(ThisWorkbook.Worksheets(SheetName("Config"))), ThisWorkbook.Worksheets(SheetName("Projects")), _
+                    asOf, ThisWorkbook.Worksheets(SheetName("Projects")), _
                     ThisWorkbook.Worksheets(SheetName("Workflows")), SheetNamed("Issues"), SheetNamed("StatusIntervals"), True, settings, _
                     SheetNamed("IssueLinks"), SheetNamed("Changelog")
 End Sub
@@ -737,4 +752,5 @@ Private Sub WriteRawSheetsCore()
         Set mChangelog = Nothing
         LogEnd "raw sheets: write Changelog"
     End If
+    KeepAsOf ThisWorkbook, mAsOf                                            ' with the raw sheets it dates: AsOfUtc and 2. Compute read it while AsOf stays empty
 End Sub

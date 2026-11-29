@@ -53,7 +53,7 @@ Private Function TestNames() As Variant
         "T_HttpNetworkAndCancel", "T_RetryExhausted", "T_ChangelogChunks", "T_IssueRows", "T_WriteTable", "T_StatusIntervals", "T_IntervalsUnreadableDate", "T_StatusChangesUnreadableDate", "T_ChangelogRows", "T_UserFieldIds", "T_DateShape", "T_ParseJiraDateEpoch", "T_DateKind", "T_IsPlausibleDate", "T_FindDateKey", "T_ChangelogDateKey", "T_SkippedDatesWarning", "T_SheetName", "T_ProposeFromSheets", "T_ProposeIterations", "T_ReadSprints", "T_TeamNames", "T_ReadStatusCatalog", "T_ReadWorkflowRules", "T_ReadLinkTypes", "T_ProposeTypes", "T_ProposeValuesNotAdmin", "T_HealthFields", "T_StatusRules", "T_JiraWorkflowNames", "T_RefreshRules", "T_WorkflowExceptions", "T_NotFeatures", "T_ReconciliationFindings", "T_CellKind", "T_FitsType", "T_ShapeOfCell", "T_TypeHints", "T_TypeProblems", "T_TypeEmptyTable", "T_TypeBlocks", "T_TypeFillLines", "T_WireTypes", _
         "T_StatusChanges", "T_RetryDelay", "T_SafeAccess", "T_FilesUtf8", "T_StringifyBadObject", _
         "T_TooManyPages", "T_BackgroundExport", "T_TextNotConverted", "T_ParamsTables", "T_ParamsOnWorkbook", _
-        "T_TrimWhite", "T_ConfigSheet", "T_RequireLogin", "T_MandatoryConfig", "T_Locked", "T_PiIntervals", "T_ProxyDetect", "T_ProxyScript", "T_ProjectsSheet", "T_StatusNames", "T_ParseMoment", "T_ExtractFlowData", "T_ExtractJob", "T_ExtractCheckFields", "T_FlowBuild", "T_VbaCode", "T_PiSortKey", "T_BaseUrlHttps", "T_Log", "T_LogInputsAndTimes", "T_StatusParts", "T_ErrorCodes", "T_LogHintAndOpen", "T_StepsSheet", "T_RovoPrompt", "T_RovoCsv", _
+        "T_TrimWhite", "T_ConfigSheet", "T_RequireLogin", "T_MandatoryConfig", "T_Locked", "T_PiIntervals", "T_ProxyDetect", "T_ProxyScript", "T_ProjectsSheet", "T_StatusNames", "T_ParseMoment", "T_ParseHttpDate", "T_SpinAsOf", "T_ExtractFlowData", "T_ExtractJob", "T_ExtractCheckFields", "T_FlowBuild", "T_VbaCode", "T_PiSortKey", "T_BaseUrlHttps", "T_Log", "T_LogInputsAndTimes", "T_StatusParts", "T_ErrorCodes", "T_LogHintAndOpen", "T_StepsSheet", "T_RovoPrompt", "T_RovoCsv", _
         "T_JiraConfig", "T_AbortExtraction", "T_Utf8Oracle", "T_Utf8Invalid", "T_Base64Oracle")
 End Function
 
@@ -296,7 +296,7 @@ Public Sub T_MandatoryConfig()
     ConfigRows ws, Array("BaseUrl", "", "AsOf", "")
     Check "mandatory", "a sheet without the column has nothing to check", "3 columns", "", MissingMandatory(ws)
     Check "mandatory", "the real Config sheet: the client values are mandatory and empty", "Config", _
-          "BaseUrl, Email, ApiToken, AsOf", MissingMandatory(ThisWorkbook.Worksheets(SheetName("Config")))
+          "BaseUrl, Email, ApiToken", MissingMandatory(ThisWorkbook.Worksheets(SheetName("Config")))   ' AsOf empty = the clock of Jira (AL, 2026-11-29)
 End Sub
 
 Public Sub T_Locked()
@@ -435,8 +435,13 @@ Public Sub T_RequireLogin()
     Set cfg = TestConfig()
     url = cfg("BaseUrl") & "/rest/api/3/myself"
     FakeReset
-    FakeAdd "GET", url, 200, J("{'accountId':'acc-1','displayName':'x'}")
+    FakeAdd "GET", url, 200, J("{'accountId':'acc-1','displayName':'x'}"), "", "Tue, 03 Nov 2026 18:00:00 GMT"
     Check "login", "an account: the run goes on", "200 with accountId", "ok", LoginResult(cfg)
+    Check "login", "the clock of Jira is the Date header of myself", "Tue, 03 Nov 2026 18:00:00 GMT", CDbl(DateSerial(2026, 11, 3)) + 0.75, CDbl(JiraClock())
+    FakeReset
+    FakeAdd "GET", url, 200, J("{'accountId':'acc-1','displayName':'x'}")
+    Check "login", "no Date header: the login goes on", "no Date", "ok", LoginResult(cfg)
+    Check "login", "no Date header: no clock (not the one of the login before)", "no Date", True, IsEmpty(JiraClock())
     FakeReset
     FakeAdd "GET", url, 401, J("{'errorMessages':['Client must be authenticated to access this resource.'],'errors':{}}")
     Check "login", "a wrong account stops with J2D-JIRA-401 and the hint names the real sheet", "401", "J2D-JIRA-401|yes", LoginResult(cfg)
@@ -786,6 +791,11 @@ Public Sub T_RovoCsv()
     res("items").Add Array("Config", 0, "Email", "me@evil.example")           ' an item that got past the reader: the writer refuses it
     RovoCsvApply ThisWorkbook, res
     Check "csv", "the writer refuses a connection parameter by the name of the row it found", "Email", True, Len(CStr(wsC.Cells(FindRowOf(wsC, "Email"), 2).Value & "")) = 0
+    wsC.Cells(FindRowOf(wsC, "OpenLogOnError"), 2).Value = True                  ' a check box of the delivered workbook (params/controls.CHECKBOXES)
+    RovoCsvApply ThisWorkbook, RovoCsvRead(ThisWorkbook, "Sheet,Row,Column,Value" & vbLf & "Config,,OpenLogOnError,No")
+    Check "csv", "a check box gets a boolean, never the text No that would hide it", "No", "boolean|no", _
+          IIf(VarType(wsC.Cells(FindRowOf(wsC, "OpenLogOnError"), 2).Value) = vbBoolean, "boolean", "text") & "|" & _
+          IIf(wsC.Cells(FindRowOf(wsC, "OpenLogOnError"), 2).Value = True, "yes", "no")
     Check "csv", "and says so", "problem", True, InStr(res("problems")(1), "Email says where the credentials go") > 0
     summary = ImportRovoCsv(ThisWorkbook, file)
     Check "csv", "Config: the Value of the parameter is written", "FillRateThreshold", "85", CStr(wsC.Cells(rowProxy, 2).Value)
@@ -1131,6 +1141,7 @@ Public Sub T_LogInputsAndTimes()
     Check "logparam", "a date typed in a cell reads in ISO", "AsOf date", "2026-11-03 18:00:00", _
           ParameterText(DateSerial(2026, 11, 3) + TimeSerial(18, 0, 0))
     Check "logparam", "a number reads as typed", "60", "60", ParameterText(60)
+    Check "logparam", "a check box reads True or False, never Vrai", "TRUE, FALSE", "True|False", ParameterText(True) & "|" & ParameterText(False)
     LogRunStart "inputs and times"
     LogParameters ThisWorkbook
     LogBegin "outer"
@@ -1215,11 +1226,29 @@ Public Sub T_ParseMoment()
     ConfigRows ws, Array("AsOf", "2026-11-03 18:00")
     Check "asof", "AsOf read from the Config sheet", "2026-11-03 18:00", CDbl(DateSerial(2026, 11, 3)) + 0.75, CDbl(AsOfFromConfig(ws))
     ConfigRows ws, Array("AsOf", "")
+    DropKeptAsOf
     On Error Resume Next
-    Check "asof", "an empty AsOf raises", "", 0, CDbl(AsOfFromConfig(ws))
-    raised = (Err.Number <> 0): Err.Clear
+    Check "asof", "an empty AsOf with no moment kept raises", "", 0, CDbl(AsOfFromConfig(ws))
+    raised = (Err.Number = vbObjectError + 604): Err.Clear
     On Error GoTo 0
-    Check "asof", "the error asks to type AsOf", "empty AsOf", True, raised
+    Check "asof", "the error asks to extract or to type AsOf", "empty AsOf, no extraction", True, raised
+    Check "asof", "an empty AsOf is no typed AsOf", "", True, IsEmpty(AsOfTyped(ws))
+    KeepAsOf ThisWorkbook, DateSerial(2026, 11, 3) + TimeSerial(18, 0, 5)
+    Check "asof", "the moment is kept as ISO text, whatever the language of Windows", "18:00:05", "=""2026-11-03 18:00:05""", KeptName()
+    Check "asof", "an empty AsOf takes the moment the extraction kept", "kept 18:00:05", CDbl(DateSerial(2026, 11, 3) + TimeSerial(18, 0, 5)), _
+          AsOfNumber(ws)
+    ConfigRows ws, Array("AsOf", "2026-11-01 08:00")
+    Check "asof", "a typed AsOf wins over the moment kept", "2026-11-01 08:00", CDbl(DateSerial(2026, 11, 1)) + 8 / 24, CDbl(AsOfFromConfig(ws))
+    ThisWorkbook.Names.Add AS_OF_USED, "=""""", False
+    Check "asof", "the name of a workbook never extracted holds no moment", "=""""", True, IsEmpty(KeptAsOf(ThisWorkbook))
+    DropKeptAsOf
+    ConfigRows ws, Array("AsOf", "not a date")
+    raised = False
+    On Error Resume Next
+    Call AsOfFromConfig(ws)
+    raised = (Err.Number = vbObjectError + 604): Err.Clear
+    On Error GoTo 0
+    Check "asof", "a text that is no date is refused", "not a date", True, raised
     ConfigRows ws, Array("AsOf", "x")
     ws.Cells(2, 2).Value = DateSerial(2026, 11, 3) + TimeSerial(18, 0, 0)        ' typed as a date: the cell holds a date, not text
     Check "asof", "AsOf typed as a date in the cell", "2026-11-03 18:00 as a date", CDbl(DateSerial(2026, 11, 3)) + 0.75, CDbl(AsOfFromConfig(ws))
@@ -1245,6 +1274,106 @@ Public Sub T_ParseMoment()
     raised = (Err.Number = vbObjectError + 604): Err.Clear
     On Error GoTo 0
     Check "asof", "a year from 2100 on is refused", "2126", True, raised
+End Sub
+
+Private Function KeptName() As String
+    ' The text of the name J2D_AsOfUsed, "?" when it is missing (a check must never raise).
+    On Error Resume Next
+    KeptName = "?"
+    KeptName = ThisWorkbook.Names(AS_OF_USED).RefersTo
+End Function
+
+Private Function AsOfNumber(ByVal ws As Object) As Variant
+    ' AsOfFromConfig as a number, "?" when it raises (a check must never raise).
+    On Error GoTo Failed
+    AsOfNumber = CDbl(AsOfFromConfig(ws))
+    Exit Function
+Failed:
+    AsOfNumber = "?"
+End Function
+
+Private Function CellNumber(ByVal cell As Object) As Variant
+    ' A cell as a number, "?" when it holds something else (a check must never raise).
+    On Error GoTo Failed
+    CellNumber = CDbl(cell.Value)
+    Exit Function
+Failed:
+    CellNumber = "?"
+End Function
+
+Private Sub DropKeptAsOf()
+    ' The test workbook holds no moment of an extraction (the name J2D_AsOfUsed), whatever a test before left.
+    On Error Resume Next
+    ThisWorkbook.Names(AS_OF_USED).Delete
+    Err.Clear
+End Sub
+
+Public Sub T_SpinAsOf()
+    ' The arrows right of AsOf (AL, 2026-11-29): a year, a day or an hour up or down; a spinner holds at most 30 000, so it has no linked cell and
+    ' goes back to the middle after each click (params/controls.SPINNERS).
+    Dim d As Date, ws As Object, spinner As Object, start As Date, got As Variant, near As Boolean
+    d = DateSerial(2026, 11, 3) + TimeSerial(18, 0, 0)
+    Check "spin", "a year up keeps the day and the time", "+1 year", CDbl(DateSerial(2027, 11, 3) + TimeSerial(18, 0, 0)), CDbl(ShiftMoment(d, "year", 1))
+    Check "spin", "29 February a year later is 28 February", "2028-02-29 +1 year", CDbl(DateSerial(2029, 2, 28)), CDbl(ShiftMoment(DateSerial(2028, 2, 29), "year", 1))
+    Check "spin", "a day down", "-1 day", CDbl(DateSerial(2026, 11, 2) + TimeSerial(18, 0, 0)), CDbl(ShiftMoment(d, "day", -1))
+    Check "spin", "an hour up crosses midnight", "23:00 +1 hour", CDbl(DateSerial(2026, 11, 4)), CDbl(ShiftMoment(DateSerial(2026, 11, 3) + TimeSerial(23, 0, 0), "hour", 1))
+    Check "spin", "outside 2000 to 2099 the moment stays", "2099-12-31 +1 day", CDbl(DateSerial(2099, 12, 31)), CDbl(ShiftMoment(DateSerial(2099, 12, 31), "day", 1))
+    Check "spin", "a year far away never raises, the moment stays", "+9000 years", CDbl(d), CDbl(ShiftMoment(d, "year", 9000))
+    Set ws = ThisWorkbook.Worksheets("TestScratch")
+    ws.Cells.Clear
+    ConfigRows ws, Array("AsOf", "2026-11-03 18:00")
+    Set spinner = ws.Shapes.AddFormControl(9, 10, 10, 14, 20)           ' xlSpinner, as params/write.write_controls makes it
+    spinner.ControlFormat.Min = 0: spinner.ControlFormat.Max = 30000: spinner.ControlFormat.Value = SPIN_MIDDLE + 1
+    SpinAsOf ws, spinner, "day"
+    Check "spin", "a click up moves AsOf typed as text by one day", "2026-11-03 18:00, day up", CDbl(DateSerial(2026, 11, 4) + TimeSerial(18, 0, 0)), CellNumber(ws.Cells(2, 2))
+    Check "spin", "and the arrow goes back to the middle", "15001", SPIN_MIDDLE, CLng(spinner.ControlFormat.Value)
+    spinner.ControlFormat.Value = SPIN_MIDDLE - 1
+    SpinAsOf ws, spinner, "hour"
+    Check "spin", "a click down moves AsOf written as a date by one hour", "hour down", CDbl(DateSerial(2026, 11, 4) + TimeSerial(17, 0, 0)), CellNumber(ws.Cells(2, 2))
+    ws.Cells(2, 2).Value = "not a date"
+    KeepAsOf ThisWorkbook, DateSerial(2026, 11, 3) + TimeSerial(18, 0, 0)
+    spinner.ControlFormat.Value = SPIN_MIDDLE + 1
+    SpinAsOf ws, spinner, "year"
+    Check "spin", "a text that is no date starts from the moment the extraction kept", "kept, year up", CDbl(DateSerial(2027, 11, 3) + TimeSerial(18, 0, 0)), CellNumber(ws.Cells(2, 2))
+    DropKeptAsOf
+    ws.Cells(2, 2).ClearContents
+    start = CDate(Int(CDbl(Now) * 24#) / 24#)
+    spinner.ControlFormat.Value = SPIN_MIDDLE - 1
+    SpinAsOf ws, spinner, "day"
+    got = CellNumber(ws.Cells(2, 2))
+    near = False
+    If VarType(got) = vbDouble Then near = Abs(got - (CDbl(start) - 1)) < 1 / 24# + 0.00001       ' never Val(CStr(x)): "46355,5" on a French PC
+    Check "spin", "an empty AsOf, no extraction: the hour of this PC, one day down", "empty", True, near
+    spinner.Delete
+    ws.Cells.Clear
+End Sub
+
+Public Sub T_ParseHttpDate()
+    ' AL, 2026-11-29: an empty AsOf takes the clock of Jira, the Date header of its answer to myself (standalone/jira_api.parse_http_date: the same
+    ' cases in test_jira_api).
+    Check "httpdate", "RFC 1123 in UTC", "Sun, 29 Nov 2026 10:12:03 GMT", CDbl(DateSerial(2026, 11, 29) + TimeSerial(10, 12, 3)), _
+          CDbl(ParseHttpDate("Sun, 29 Nov 2026 10:12:03 GMT"))
+    Check "httpdate", "one digit, spaces, case ignored", " tue, 3 nov 2026 18:00:00 gmt ", CDbl(DateSerial(2026, 11, 3)) + 0.75, _
+          CDbl(ParseHttpDate("  tue, 3 nov 2026 18:00:00 gmt "))
+    Check "httpdate", "the last second of 2099", "Fri, 31 Dec 2099 23:59:59 GMT", CDbl(DateSerial(2099, 12, 31) + TimeSerial(23, 59, 59)), _
+          CDbl(ParseHttpDate("Fri, 31 Dec 2099 23:59:59 GMT"))
+    Check "httpdate", "empty, words, an offset, RFC 850: no date", "", True, IsEmpty(ParseHttpDate("")) And IsEmpty(ParseHttpDate("yesterday")) And _
+          IsEmpty(ParseHttpDate("Tue, 03 Nov 2026 18:00:00 +0200")) And IsEmpty(ParseHttpDate("Tuesday, 03-Nov-26 18:00:00 GMT"))
+    Check "httpdate", "a month or an hour that does not exist", "Foo, 25:00", True, IsEmpty(ParseHttpDate("Tue, 03 Foo 2026 18:00:00 GMT")) And _
+          IsEmpty(ParseHttpDate("Tue, 03 Nov 2026 25:00:00 GMT"))
+    Check "httpdate", "31 February does not roll over to March", "31 Feb", True, IsEmpty(ParseHttpDate("Tue, 31 Feb 2026 18:00:00 GMT"))
+    Check "httpdate", "2000 to 2099, as AsOf", "1999, 2100", True, IsEmpty(ParseHttpDate("Tue, 03 Nov 1999 18:00:00 GMT")) And _
+          IsEmpty(ParseHttpDate("Tue, 03 Nov 2100 18:00:00 GMT"))
+    ' the AsOf of an extraction: typed, else the clock of Jira, else error 609
+    Dim num As Long
+    Check "httpdate", "a typed AsOf is the AsOf of the extraction", "typed", CDbl(DateSerial(2026, 11, 1)), _
+          CDbl(ExtractionAsOf(DateSerial(2026, 11, 1), DateSerial(2026, 11, 29)))
+    Check "httpdate", "an empty AsOf takes the clock of Jira", "clock", CDbl(DateSerial(2026, 11, 29)), CDbl(ExtractionAsOf(Empty, DateSerial(2026, 11, 29)))
+    On Error Resume Next
+    Call ExtractionAsOf(Empty, Empty)
+    num = Err.Number: Err.Clear
+    On Error GoTo 0
+    Check "httpdate", "no AsOf and no date of Jira stops with J2D-JIRA-021", "Empty, Empty", "J2D-JIRA-021", ErrorCode(num, "")
 End Sub
 
 Public Sub T_ExtractFlowData()
@@ -1615,6 +1744,7 @@ Public Sub T_FlowBuild()
     Dim wb As Object, dash As Object, sheetCount As Long, teams As Long
     Set wb = ThisWorkbook
     Set dash = wb.Worksheets(SheetName("Charts"))                               ' the charts and the team selector (B2)
+    DropKeptAsOf                                                                 ' a workbook never extracted: the build makes the name (="")
     ClearFlowSheets wb
     FlowIterations "x", "y"
     FlowRaw True

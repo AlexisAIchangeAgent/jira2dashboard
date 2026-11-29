@@ -17,9 +17,10 @@ from jira2dashboard import sheet_names as S
 from jira2dashboard import manual, mock_workbook
 from jira2dashboard.build_workbook import build_delivery
 from jira2dashboard.excel import com
+from jira2dashboard.params import controls
 from jira2dashboard.flow import blueprint, sheets
 from jira2dashboard.flow import dashboard_spec as D
-from jira2dashboard.flow.formulas import CHANGELOG_RAW
+from jira2dashboard.flow.formulas import AS_OF_USED, CHANGELOG_RAW
 from jira2dashboard.flow.itemflow import item_flow
 from jira2dashboard.flow.load import daily_load
 from jira2dashboard.flow.metrics import BUCKETS, feature_predictability, flow_metrics
@@ -40,6 +41,7 @@ scenarios("../features/flow_excel.feature")
 scenarios("../features/jira_config.feature")             # same workbook and fake Jira steps
 scenarios("../features/first_use.feature")
 scenarios("../features/rovo_prompt.feature")
+scenarios("../features/config_controls.feature")          # the controls of the sheet Config, AsOf empty = the clock of Jira
 scenarios("../features/vba_code.feature")                # the button VBA code for Rovo: the code of the workbook in one text file
 
 WORKER = os.environ.get("PYTEST_XDIST_WORKER", "")       # gw0, gw1... when the module runs under pytest-xdist (`-n 3`), "" otherwise
@@ -97,7 +99,8 @@ def jira_server():
 def set_config(wb, name, value):
     ws = wb.Worksheets(S.of("Config"))
     row = next(r for r in range(2, 100) if ws.Cells(r, 1).Value == name)
-    ws.Cells(row, 2).Value = com.as_cell(value)
+    cell = ws.Cells(row, 2)
+    cell.Value = controls.checkbox_value(value) if isinstance(cell.Value, bool) else com.as_cell(value)      # a check box takes a boolean
 
 
 def date_or_none(value):
@@ -1582,7 +1585,7 @@ def _rovo_mock_config(world):
     expected = mock_workbook.config_values(mock_workbook.base_url(8099))
     for name in ["AsOf", "WorkTypeField", *mock_workbook.FIELD_IDS]:
         assert config[name] == expected[name], (name, config[name])
-    assert all(config[name] in ("", "Yes") for name in RP.PROTECTED), {n: config[n] for n in RP.PROTECTED}   # Yes: the repo value of ProxyWindowsAuth
+    assert all(config[name] in ("", "Yes", "True") for name in RP.PROTECTED), {n: config[n] for n in RP.PROTECTED}   # the box of ProxyWindowsAuth
 
 
 @then("les feuilles Iterations et PIs ont les itérations et le PI du faux Jira")
@@ -2649,6 +2652,117 @@ def _rovo_code_log(world):
     ends = [rest[0] for kind, *rest in lines if kind == "END"]
     assert any(end.startswith(f"VBA code for Rovo: {len(VC.MODULES)} modules, ") for end in ends), ends
     assert str(rovo_folder(world)) not in text                                              # no path (the home folder)
+
+
+# --- the controls of the sheet Config, AsOf empty = the clock of Jira (AL, 2026-11-29: config_controls.feature) ---------------------------
+
+def config_cell(wb, name):
+    ws = wb.Worksheets(S.of("Config"))
+    row = next(r for r in range(2, 100) if ws.Cells(r, 1).Value == name)
+    return ws.Cells(row, 2)
+
+
+XL_TYPE_CHECKBOX, XL_VALIDATE_LIST, XL_VALIDATE_DATE, XL_SPINNER = 2, 3, 4, 9
+
+
+@then("ProxyWindowsAuth, IsUserProjectAdmin et OpenLogOnError sont des cases cochées")
+def _boxes(world):
+    for name in controls.CHECKBOXES:
+        cell = config_cell(world["wb"], name)
+        assert (cell.Value, cell.CellControl.Type) == (True, XL_TYPE_CHECKBOX), name
+
+
+@then(parsers.parse('FlowLoadMode et PredictabilityMode ont la liste "{modes}", LogLevel la liste "{levels}"'))
+def _lists(world, modes, levels):
+    separator = world["wb"].Application.International[4]                     # xlListSeparator: ";" on a French PC
+    for name, expected in (("FlowLoadMode", modes), ("PredictabilityMode", modes), ("LogLevel", levels)):
+        rule = config_cell(world["wb"], name).Validation
+        assert (rule.Type, rule.Formula1.split(separator)) == (XL_VALIDATE_LIST, expected.split(", ")), name
+
+
+@then("AsOf et les colonnes Start et End des feuilles Iterations et PIs n'acceptent qu'une date de 2000 à 2099")
+def _date_rules(world):
+    wb = world["wb"]
+    cells = [config_cell(wb, "AsOf")] + [wb.Worksheets(S.of(sheet)).Range(f"{column}{row}") for sheet in ("Iterations", "PIs")
+                                         for column in "BC" for row in (2, controls.VALIDATED_ROWS)]
+    for cell in cells:
+        assert (cell.Validation.Type, cell.Validation.IgnoreBlank) == (XL_VALIDATE_DATE, True), cell.Address
+    probe = config_cell(wb, "AsOf")
+    for value, valid in ((46329.75, True), (20261120, False), (5, False)):          # 2026-11-03 18:00, yyyymmdd typed as a number, a number
+        probe.Value2 = value
+        assert probe.Validation.Value is valid, value
+    probe.ClearContents()
+
+
+@then("AsOf a trois flèches : année, jour, heure")
+def _arrows(world):
+    ws, as_of = world["wb"].Worksheets(S.of("Config")), config_cell(world["wb"], "AsOf")
+    for name, on_action, _unit in controls.SPINNERS:
+        shape = ws.Shapes(name)
+        assert (shape.FormControlType, shape.TopLeftCell.Row, shape.ControlFormat.Value) == (XL_SPINNER, as_of.Row, controls.SPIN_MIDDLE), name
+        assert shape.OnAction.endswith(on_action), shape.OnAction
+    assert controls.SPIN_LABEL in [ws.Cells(as_of.Row, c).Value for c in range(6, 12)]
+
+
+@when(parsers.parse('je tape "{text}" dans AsOf'))
+def _type_as_of(world, text):
+    config_cell(world["wb"], "AsOf").Value = text                                # as typed by hand: Excel reads the ISO text as a date
+
+
+@when(parsers.parse('je clique sur la flèche "{name}" {direction}'))
+def _click_arrow(world, name, direction):
+    """A click moves the spinner by one from the middle, then its macro runs (modActions.SpinAsOf* reads the shape by Application.Caller,
+    which a call from outside has not: the step gives the shape to the shared Sub)."""
+    wb = world["wb"]
+    ws = wb.Worksheets(S.of("Config"))
+    shape = ws.Shapes(name)
+    unit = next(u for n, _m, u in controls.SPINNERS if n == name)
+    shape.ControlFormat.Value = controls.SPIN_MIDDLE + (1 if direction == "vers le haut" else -1)
+    wb.Application.Run(f"'{wb.Name}'!modParams.SpinAsOf", ws, shape, unit)
+    assert shape.ControlFormat.Value == controls.SPIN_MIDDLE
+
+
+@then(parsers.parse('AsOf vaut "{text}"'))
+def _as_of_is(world, text):
+    assert same_moment(config_cell(world["wb"], "AsOf").Value2, dt.datetime.fromisoformat(text))
+
+
+@when(parsers.parse('je charge un CSV qui donne "{value}" à OpenLogOnError'))
+def _csv_box(world, value, tmp_path):
+    path = tmp_path / "settings.csv"
+    path.write_text(f"Sheet,Row,Column,Value\n{S.of('Config')},,OpenLogOnError,{value}\n", encoding="utf-8")
+    world["status"] = macro_with(world, "ImportRovoCsvFile", str(path))
+
+
+def macro_with(world, name, *args):
+    wb = world["wb"]
+    return wb.Application.Run(f"'{wb.Name}'!modActions.{name}", *args)
+
+
+@then("OpenLogOnError est une case décochée")
+def _unchecked(world):
+    cell = config_cell(world["wb"], "OpenLogOnError")
+    assert (cell.Value, cell.CellControl.Type) == (False, XL_TYPE_CHECKBOX), world.get("status")
+
+
+@given(parsers.parse("un faux Jira avec {n:d} tickets générés dont l'horloge marque la date de référence"))
+def _jira_clock(world, jira_server, n):
+    world["dataset"] = generate(seed=11, issues=n, projects=project_keys())
+    world["jira"] = jira_server(world["dataset"], credentials=("me@example.com", "tok-123"), server_date=world["dataset"].as_of)
+
+
+@then("le classeur garde la date de référence comme AsOf de l'extraction")
+def _kept_as_of(world):
+    wb, as_of = world["wb"], world["dataset"].as_of
+    assert wb.Names(AS_OF_USED).RefersTo == f'="{as_of:%Y-%m-%d %H:%M:%S}"'
+    assert same_moment(wb.Names("AsOfUtc").RefersToRange.Value2, as_of)
+    assert config_cell(wb, "AsOf").Value in ("", None)                          # Config stays empty: the next extraction takes the clock again
+
+
+@then("le journal local dit que l'AsOf vient de l'horloge de Jira")
+def _logged_clock(world):
+    text = log_file(world).read_text(encoding="ascii")
+    assert f"AsOf {world['dataset'].as_of:%Y-%m-%d %H:%M:%S} UTC from the clock of Jira (Config empty)" in text
 
 
 scenarios("../features/art_metrics_excel.feature")

@@ -7,6 +7,7 @@ Public Const CHANGELOG_CHUNK As Long = 50             ' issues per bulkfetch cal
 
 Private Const WIRE_SAMPLE As Long = 200                       ' issues (or changelog rows) read to tell what Jira sent (mapping.WIRE_SAMPLE)
 Private mDateKey As String                                 ' the key found for the date of a changelog history, for the run
+Private mLoginDate As String                               ' the Date header of the answer to myself: the clock of Jira (JiraClock)
 Public Const MAX_SEARCH_PAGES As Long = 2000                  ' a search that has not ended after this many pages is given up
 
 Public Function JiraConfig(ByVal baseUrl As String, ByVal email As String, ByVal apiToken As String, _
@@ -189,7 +190,9 @@ Public Sub RequireLogin(ByVal cfg As Object)
     Cov "JIR49"
     Dim resp As Object, parsed As Object, account As String
     LogBegin "login"
+    mLoginDate = ""
     Set resp = HttpRequest(cfg, "GET", cfg("BaseUrl") & "/rest/api/3/myself")
+    mLoginDate = resp("Date") & ""
     CheckStatus resp, "login"
     RequireJson resp, "login"
     Set parsed = JsonParse(resp("Text"))
@@ -202,6 +205,13 @@ Public Sub RequireLogin(ByVal cfg As Object)
     End If
     LogEnd "login"
 End Sub
+
+Public Function JiraClock() As Variant
+    ' The time of Jira when it answered the last RequireLogin (its Date header, UTC): the AsOf of an extraction whose Config leaves it empty
+    ' (AL, 2026-11-29). Empty when the answer had no Date header that can be read.
+    Cov "JIR51"
+    JiraClock = ParseHttpDate(mLoginDate)
+End Function
 
 Private Function StatusHint(ByVal status As Long) As String
     ' Points to the Config cells to check, for the three failures that come from the connection itself (standalone/jira_api.HINTS: the same text).

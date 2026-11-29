@@ -9,7 +9,7 @@ Option Explicit
     Private Declare Sub Sleep Lib "kernel32" (ByVal dwMilliseconds As Long)
 #End If
 
-Public gHttpFake As Object      ' Dictionary: "METHOD url" -> Collection of Array(status, body, retryAfter)
+Public gHttpFake As Object      ' Dictionary: "METHOD url" -> Collection of Array(status, body, retryAfter, date)
 Public gHttpLog As Collection   ' one Array(method, url, body) per attempt (tests only: started by FakeReset or by a test)
 Public gHttpCancel As Boolean   ' set by the Cancel button: the waits end and HttpRequest raises 610
 Public gHttpCancelInWait As Boolean   ' tests only: simulates the Cancel button pressed during a wait between two attempts
@@ -34,7 +34,7 @@ End Function
 
 Public Function HttpRequest(ByVal cfg As Object, ByVal method As String, ByVal url As String, _
                             Optional ByVal body As String = "") As Object
-    ' Returns a Dictionary: Status (0 = network error), Text, RetryAfter, Error, Attempts.
+    ' Returns a Dictionary: Status (0 = network error), Text, RetryAfter, Date (the Date header), Error, Attempts.
     Cov "HTP02"
     Dim attempt As Long, resp As Object, netFailures As Long, delayMs As Double, status As Long, problem As String, attempts As Long
     attempts = cfg("MaxRetries") + 1
@@ -131,6 +131,7 @@ Private Function HttpSendOnce(ByVal cfg As Object, ByVal method As String, ByVal
     raw = req.ResponseBody
     If IsArray(raw) Then r("Text") = Utf8Decode(raw)   ' always decode as UTF-8, whatever the header says
     r("RetryAfter") = SafeHeader(req, "Retry-After")
+    r("Date") = SafeHeader(req, "Date")                         ' the clock of Jira: the AsOf of an extraction whose Config leaves it empty
     Set HttpSendOnce = r
     Exit Function
 NetError:
@@ -167,12 +168,12 @@ Public Sub FakeReset()
 End Sub
 
 Public Sub FakeAdd(ByVal method As String, ByVal url As String, ByVal status As Long, _
-                   ByVal body As String, Optional ByVal retryAfter As String = "")
+                   ByVal body As String, Optional ByVal retryAfter As String = "", Optional ByVal dateHeader As String = "")
     Dim key As String
     key = method & " " & url
     If gHttpFake Is Nothing Then FakeReset
     If Not gHttpFake.Exists(key) Then gHttpFake.Add key, New Collection
-    gHttpFake(key).Add Array(status, body, retryAfter)
+    gHttpFake(key).Add Array(status, body, retryAfter, dateHeader)
 End Sub
 
 Public Sub FakeOff()
@@ -189,7 +190,7 @@ Private Function FakeResponse(ByVal r As Object, ByVal method As String, ByVal u
         r("Status") = 404: r("Text") = "{""fake"":""queue empty""}"
     Else
         item = q(1): q.Remove 1
-        r("Status") = item(0): r("Text") = item(1): r("RetryAfter") = item(2)
+        r("Status") = item(0): r("Text") = item(1): r("RetryAfter") = item(2): r("Date") = item(3)
     End If
     Set FakeResponse = r
 End Function

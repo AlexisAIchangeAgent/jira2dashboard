@@ -58,10 +58,10 @@ def manual(mandatory: tuple[str, ...]) -> list[tuple[str, str]]:
             f"{S.of('RovoPromptSpec')}: they are the plan the workbook builds from. {S.of('VbaCode')} (hidden) holds the code of the macros.",
         ]),
         ("Set up (once)", [
-            f"{CONFIG}: one row per parameter (Parameter, Value, Example, Mandatory, Description). Only Value is read; Example shows its form.",
+            f"{CONFIG}: one row per parameter. Only Value is read: tick its box, pick in its list, or move AsOf by its arrows (year, day, hour).",
             f"The mandatory parameters: {', '.join(mandatory)}.",
-            "A button stops, before anything else, while a value it needs is empty, and names it.",
-            "AsOf: the UTC date and time of the extraction, for example 2026-11-03 18:00. Open statuses run up to it.",
+            "A button stops first while a value it needs is empty, and names it.",
+            "AsOf (UTC, such as 2026-11-03 18:00): open statuses run up to it. Empty = the clock of Jira at 1. Extract, kept for 2 and 3.",
             "ProxyServer: empty = the proxy of Windows, DIRECT = no proxy, or host:port.",
             "ApiToken stays in clear in the sheet: empty it before you send the workbook to anyone.",
             f"{PROJECTS}: Project, Role, Team. One project is the Program (the Features); the others are Team projects (none for an ART of "

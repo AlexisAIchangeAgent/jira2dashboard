@@ -814,6 +814,7 @@ Private Sub BuildControls(ByVal wb As Object, ByVal spec As Object)
     Cov "FLB17"
     Dim ws As Object, i As Long
     Set ws = AddSheet(wb, "Controls")
+    If IsEmpty(KeptAsOf(wb)) Then Cov "FLB74": wb.Names.Add AS_OF_USED, "=""""", False   ' AsOfUtc reads it when AsOf is empty: "" = no extraction yet (#N/A)
     For i = 1 To spec("Controls").Count
         ws.Cells(i, 1).Value = spec("Controls")(i)(0)
         ws.Cells(i, 2).Formula2 = spec("Controls")(i)(1)

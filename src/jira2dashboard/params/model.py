@@ -49,7 +49,7 @@ CONFIG_PARAMETERS = ("BaseUrl", "Email", "ApiToken", "Filter", "WorkTypeField", 
                      "FillRateThreshold", "LogLevel", "OpenLogOnError")
 # Mandatory parameters typed in the workbook at the client: they stay empty in the repo. Every other mandatory
 # parameter needs a value in params/config.md, or the delivered workbook would refuse to extract.
-TYPED_AT_CLIENT = ("BaseUrl", "Email", "ApiToken", "AsOf")
+TYPED_AT_CLIENT = ("BaseUrl", "Email", "ApiToken")
 PROJECT_ROLES = ("Program", "Team")
 _PROJECT_KEY = re.compile(r"[A-Z][A-Z0-9_]+")
 

@@ -12,7 +12,9 @@ from jira2dashboard.params.model import ParamsError, project_keys
 from jira2dashboard.standalone import __main__ as X
 from jira2dashboard.standalone import recompute
 from jira2dashboard.standalone.proxy import Detected
-from jira2dashboard.standalone.xlsx_read import read_sheets
+from jira2dashboard.flow.formulas import AS_OF_USED
+from jira2dashboard.mockjira.generator import AS_OF
+from jira2dashboard.standalone.xlsx_read import defined_name, read_sheets
 from jira2dashboard.standalone.xlsx_write import Sheet, write_xlsx
 
 LEFT_OUT = {X.RUN_SHEET, X.ERRORS_SHEET}               # the time, the paths and the log of the run
@@ -94,6 +96,35 @@ def test_a_corrected_sheet_workflows_takes_effect_as_a_fresh_extraction_with_it(
     efficiency = read_sheets(computed, {S.of("Metrics")})[S.of("Metrics")]
     column = efficiency[0].index("FlowEfficiency")
     assert {r[column] for r in efficiency[1:]} == {"not computable"}                     # no Wait status: the correction took effect
+
+
+def test_an_empty_as_of_takes_the_clock_of_jira_and_compute_keeps_that_moment(tmp_path, generated):
+    """AL, 2026-11-29: AsOf empty = the Date header of Jira at the extraction. The figures are those of the same AsOf typed, and compute (later,
+    still with AsOf empty) reads the moment kept in the xlsx (J2D_AsOfUsed), never the clock of the PC."""
+    values = {"ProxyServer": "DIRECT", "MaxRetries": "1"}
+    with MockJira(generated, credentials=(MOCK_EMAIL, MOCK_TOKEN), server_date=AS_OF) as jira:
+        typed = extract(tmp_path, M.write_params_book(tmp_path / "typed.xlsx", jira.base_url, values), "typed_out.xlsx")
+        empty = extract(tmp_path, M.write_params_book(tmp_path / "empty.xlsx", jira.base_url, values | {"AsOf": ""}), "empty_out.xlsx")
+    assert defined_name(empty, AS_OF_USED) == "2026-11-03 18:00:00"
+    assert "AsOf 2026-11-03 18:00:00 UTC from the clock of Jira (Config empty)" in (tmp_path / "extract.log").read_text(encoding="utf-8")
+    left, right = read_sheets(typed), read_sheets(empty)
+    assert [n for n in sorted(set(left) - LEFT_OUT - {S.of("Config")}) if left[n] != right[n]] == []
+    code, computed, log = compute(tmp_path, empty)
+    assert code == 0, log
+    assert same_sheets(empty, computed) == [] and defined_name(computed, AS_OF_USED) == "2026-11-03 18:00:00"
+
+
+def test_compute_with_an_empty_as_of_and_no_moment_kept_says_to_extract_or_type_it(tmp_path, generated):
+    with MockJira(generated, credentials=(MOCK_EMAIL, MOCK_TOKEN)) as jira:
+        extracted = extract(tmp_path, M.write_params_book(tmp_path / "params.xlsx", jira.base_url, {"ProxyServer": "DIRECT", "MaxRetries": "1"}))
+    grids = read_sheets(extracted)
+    config = grids[S.of("Config")]
+    value = config[0].index("Value")
+    for row in config[1:]:
+        if row[0] == "AsOf":
+            row[value] = None
+    code, out, log = compute(tmp_path, write_xlsx(tmp_path / "no_as_of.xlsx", rebuilt(grids)))       # rebuilt: no name kept
+    assert code == 1 and not out.exists() and "J2D-CFG-004" in log and "AsOf is empty" in log
 
 
 def test_compute_needs_no_connection_and_the_extraction_still_does(tmp_path, generated):

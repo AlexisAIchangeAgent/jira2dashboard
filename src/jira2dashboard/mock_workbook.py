@@ -21,6 +21,7 @@ from jira2dashboard import rovo_prompt as RP
 from jira2dashboard import sheet_names as S
 from jira2dashboard.cli.args import parser
 from jira2dashboard.excel import com
+from jira2dashboard.params import controls
 from jira2dashboard.flow import dashboard_spec as D
 from jira2dashboard.flow.model import Iteration
 from jira2dashboard.mockjira.anomalies import PI, PI_WINDOW
@@ -148,10 +149,12 @@ def write_iterations(ws, iterations: list[Iteration]) -> None:
 
 
 def write_config(ws, values: dict[str, str]) -> None:
-    """Column Value of the Config rows named in column Parameter."""
+    """Column Value of the Config rows named in column Parameter. A check box (params/controls.CHECKBOXES: its cell holds a boolean) gets a
+    boolean: a text "Yes" would hide the box."""
     rows = {ws.Cells(r, 1).Value: r for r in range(2, ws.UsedRange.Rows.Count + 1)}
     for name, value in values.items():
-        ws.Cells(rows[name], 2).Value = com.as_cell(value)
+        cell = ws.Cells(rows[name], 2)
+        cell.Value = controls.checkbox_value(value) if isinstance(cell.Value, bool) else com.as_cell(value)
 
 
 def write_rows(ws, rows) -> None:

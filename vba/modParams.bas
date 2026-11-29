@@ -9,6 +9,8 @@ Public Const SHEET_WORKFLOWS As String = "Workflows"
 Public Const SHEET_TRANSITIONS As String = "Transitions"
 Public Const SHEET_ROVO_SPEC As String = "RovoPromptSpec"
 Public Const SHEET_ROVO As String = "RovoPrompt"
+Public Const AS_OF_USED As String = "J2D_AsOfUsed"     ' hidden name: the AsOf the last extraction used (formulas.AS_OF_USED, read by AsOfUtc)
+Public Const SPIN_MIDDLE As Long = 15000                ' params/controls.SPIN_MIDDLE: where an arrow of AsOf goes back after each click
 ' The warnings of RuleWarnings: the same texts as flow/status_rules.py (tests/unit/test_status_rules.py reads them here).
 Private Const NO_START_TEXT As String = " workflow: Flow Time, Flow Efficiency and Flow Load cannot be computed | the statuses in progress start the flow: check the Category of its statuses in the sheet Workflows_from_user and its start statuses in the sheet Config_from_user"
 Private Const NO_WAIT_TEXT As String = "no status is declared Wait: Flow Efficiency cannot be computed | declare Category = Wait in the sheet Workflows_from_user for the statuses where the work waits"
@@ -122,8 +124,86 @@ Invalid:
 End Function
 
 Public Function AsOfFromConfig(ByVal wsConfig As Object) As Date
-    ' The AsOf parameter of the Config sheet (UTC). The metrics need it: open statuses run up to it.
+    ' The AsOf the metrics use (UTC): the one typed in the Config sheet, else the moment the last extraction used (the hidden name J2D_AsOfUsed:
+    ' the clock of Jira when AsOf was empty, AL 2026-11-29). Open statuses run up to it. Error 604 when there is neither.
     Cov "PRM22"
+    Dim v As Variant
+    v = AsOfTyped(wsConfig)
+    If IsEmpty(v) Then v = KeptAsOf(wsConfig.Parent)
+    If IsEmpty(v) Then
+        Cov "PRM23"
+        Err.Raise vbObjectError + 604, "AsOfFromConfig", "AsOf is empty in the sheet " & SheetName("Config") & " and no extraction kept one: run " & _
+                                                         "1. Extract from Jira (it takes the clock of Jira), or type a UTC date and time such as 2026-11-03 18:00"
+    End If
+    AsOfFromConfig = v
+End Function
+
+Public Function KeptAsOf(ByVal wb As Object) As Variant
+    ' The moment the last extraction used, kept as ISO text in the hidden name J2D_AsOfUsed (KeepAsOf); Empty when there is none. Never raises.
+    Dim refersTo As String
+    On Error Resume Next
+    refersTo = wb.Names(AS_OF_USED).RefersTo
+    Err.Clear
+    On Error GoTo 0
+    If Len(refersTo) < 4 Or Left$(refersTo, 2) <> "=""" Or Right$(refersTo, 1) <> """" Then Cov "PRM79": Exit Function
+    Cov "PRM80"
+    KeptAsOf = ParseMoment(Mid$(refersTo, 3, Len(refersTo) - 3))
+End Function
+
+Public Sub KeepAsOf(ByVal wb As Object, ByVal asOf As Date)
+    ' Keeps the moment an extraction used, for AsOfUtc and the buttons 2 and 3 while AsOf stays empty: ISO text (params_book.moment_text),
+    ' whatever the language of Windows (a number would be written with a comma on a French PC).
+    wb.Names.Add AS_OF_USED, "=""" & Format$(asOf, "yyyy-mm-dd hh\:nn\:ss") & """", False     ' \: whatever the time separator of Windows
+End Sub
+
+Public Function ShiftMoment(ByVal moment As Date, ByVal unit As String, ByVal delta As Long) As Date
+    ' AsOf moved by its arrows (AL, 2026-11-29): delta years (29 February -> 28), days or hours, to the second. A result outside 2000 to 2099
+    ' keeps the moment as it was.
+    Dim y As Long, m As Long, d As Long, t As Double, out As Double
+    t = CDbl(moment) - Int(CDbl(moment))
+    Select Case unit
+        Case "year"
+            Cov "PRM83"
+            y = Year(moment) + delta: m = Month(moment): d = Day(moment)
+            If y < 2000 Or y > 2099 Then
+                out = 0                                           ' DateSerial would raise or read a 2-digit year: outside, see below
+            Else
+                If d > Day(DateSerial(y, m + 1, 0)) Then Cov "PRM90": d = Day(DateSerial(y, m + 1, 0))     ' 29 February -> 28
+                out = CDbl(DateSerial(y, m, d)) + t
+            End If
+        Case "day"
+            Cov "PRM84"
+            out = CDbl(moment) + delta
+        Case Else
+            Cov "PRM85"
+            out = CDbl(moment) + delta / 24#
+    End Select
+    out = Round(out * 86400#, 0) / 86400#
+    If out < 36526 Or out >= 73051 Then Cov "PRM86": out = CDbl(moment)
+    ShiftMoment = CDate(out)
+End Function
+
+Public Sub SpinAsOf(ByVal wsConfig As Object, ByVal spinner As Object, ByVal unit As String)
+    ' One click on an arrow of AsOf (params/controls.SPINNERS): the arrow has no linked cell (a date is more than the 30 000 it holds), so how far
+    ' it moved from SPIN_MIDDLE is the number of units, and it goes back to the middle. AsOf empty or not a date starts from the moment the last
+    ' extraction kept, else from the time of this PC rounded down to the hour (Excel has no UTC clock: the hour arrow sets it right).
+    Dim delta As Long, start As Variant, cell As Object
+    delta = CLng(spinner.ControlFormat.Value) - SPIN_MIDDLE
+    spinner.ControlFormat.Value = SPIN_MIDDLE
+    Set cell = wsConfig.Cells(FindRow(wsConfig, HeaderColumn(wsConfig, "Parameter"), "AsOf"), HeaderColumn(wsConfig, "Value"))
+    On Error Resume Next
+    start = AsOfTyped(wsConfig)
+    If Err.Number <> 0 Then Cov "PRM87": start = Empty           ' a text that is no date: start again
+    Err.Clear
+    On Error GoTo 0
+    If IsEmpty(start) Then start = KeptAsOf(wsConfig.Parent)
+    If IsEmpty(start) Then Cov "PRM88": start = CDate(Int(CDbl(Now) * 24#) / 24#)
+    cell.NumberFormat = "yyyy-mm-dd hh:mm"
+    cell.Value = ShiftMoment(start, unit, delta)
+End Sub
+
+Public Function AsOfTyped(ByVal wsConfig As Object) As Variant
+    ' The AsOf typed in the Config sheet (UTC), Empty when the cell is empty. Error 604 when it is not a date from 2000 to 2099.
     Dim v As Variant, row As Variant
     For Each row In ReadTable(wsConfig)
         If CStr(row("Parameter")) = "AsOf" Then v = row("Value"): Exit For
@@ -134,18 +214,19 @@ Public Function AsOfFromConfig(ByVal wsConfig As Object) As Date
             Cov "PRM25"
             Err.Raise vbObjectError + 604, "AsOfFromConfig", "AsOf in the sheet " & SheetName("Config") & " is not a date (" & CStr(v) & "): type a UTC date and time such as 2026-11-03 18:00"
         End If
-        AsOfFromConfig = CDate(v): Exit Function
+        AsOfTyped = CDate(v): Exit Function
     End If
+    If Len(TrimWhite(CStr(v & ""))) = 0 Then Cov "PRM81": AsOfTyped = Empty: Exit Function
     v = ParseMoment(CStr(v & ""))
     If IsEmpty(v) Then
-        Cov "PRM23"
-        Err.Raise vbObjectError + 604, "AsOfFromConfig", "Type AsOf in the sheet " & SheetName("Config") & ": a UTC date and time such as 2026-11-03 18:00"
+        Cov "PRM82"
+        Err.Raise vbObjectError + 604, "AsOfFromConfig", "AsOf in the sheet " & SheetName("Config") & " is not a date: type a UTC date and time such as 2026-11-03 18:00"
     End If
     If CDbl(v) < 36526 Or CDbl(v) >= 73051 Then
         Cov "PRM73"
         Err.Raise vbObjectError + 604, "AsOfFromConfig", "AsOf in the sheet " & SheetName("Config") & " must be from 2000 to 2099: type a UTC date and time such as 2026-11-03 18:00"
     End If
-    AsOfFromConfig = v
+    AsOfTyped = v
 End Function
 
 Public Function ConfigValue(ByVal wsConfig As Object, ByVal name As String, Optional ByVal defaultValue As String = "") As String
@@ -606,7 +687,12 @@ Public Function RovoCsvApply(ByVal wb As Object, ByVal res As Object) As String
                     Cov "PRM52"
                     problems.Add SheetName("Config") & " parameter " & TrimWhite(CStr(ws.Cells(r, cParam).Value & "")) & " says where the credentials go: type it by hand."
                 Else
-                    ws.Cells(r, cValue).Value = SafeCell(CStr(item(3)))
+                    If VarType(ws.Cells(r, cValue).Value) = vbBoolean Then
+                        Cov "PRM89"                               ' a check box (params/controls.CHECKBOXES): a text "Yes" would hide it
+                        ws.Cells(r, cValue).Value = IsYes(CStr(item(3)))
+                    Else
+                        ws.Cells(r, cValue).Value = SafeCell(CStr(item(3)))
+                    End If
                     counts("Config") = Val(counts("Config") & "") + 1
                     If counts("Config") <= 8 Then loaded = loaded & IIf(Len(loaded) > 0, ", ", "") & item(2)
                 End If

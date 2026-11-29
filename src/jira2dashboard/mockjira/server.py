@@ -11,6 +11,8 @@ The same fault injection is reachable over HTTP, so that VBA tests can trigger i
     GET /proxy.pac        a proxy script (PAC) that sends every address to this fake as a proxy (no account asked)
 """
 import base64
+import datetime as dt
+import email.utils
 import json
 import re
 import select
@@ -73,6 +75,7 @@ class _State:
     changelog_date: tuple[str, str] = ("created", "ms")    # key and format of the date of a history (api.bulk_changelog)
     delay: float = 0.0                       # seconds every API call waits before it answers (slow Jira)
     anonymous: bool = False                  # a wrong account is served as Jira Cloud does: an unknown visitor (anonymous_answer)
+    server_date: dt.datetime | None = None   # the Date header of every answer (UTC; None = the real time): the clock of Jira that an empty AsOf takes
     base_url: str = ""
     address: tuple = ("", 0)
     faults: list[Fault] = field(default_factory=list)
@@ -102,6 +105,12 @@ def _make_handler(state: _State):
 
         def log_message(self, *args):                          # keep the test output quiet
             pass
+
+        def date_time_string(self, timestamp=None):
+            """The Date header that send_response adds: the clock of this Jira, fixed when the test asks for it."""
+            if state.server_date is None:
+                return super().date_time_string(timestamp)
+            return email.utils.format_datetime(state.server_date.replace(tzinfo=dt.UTC), usegmt=True)
 
         def do_GET(self):
             self._serve()
@@ -303,15 +312,16 @@ class MockJira:
     asked when many fields are requested: the client must read what came back). `proxy_challenge` ("Negotiate",
     "NTLM", "Basic realm=x") makes it behave as a proxy that wants authentication: requests that came through
     the proxy (absolute form or CONNECT) get 407 until they carry a Proxy-Authorization header. `anonymous` serves a wrong account
-    as Jira Cloud does (`anonymous_answer`: 200 with empty lists, 401 on myself) instead of 401 everywhere."""
+    as Jira Cloud does (`anonymous_answer`: 200 with empty lists, 401 on myself) instead of 401 everywhere. `server_date` (UTC) fixes the
+    Date header of every answer: the clock of Jira that a run takes when AsOf is empty."""
 
     def __init__(self, dataset: Dataset, *, host: str = "127.0.0.1", port: int = 0,
                  credentials: tuple[str, str] | None = None, tz_minutes: int = 120,
                  page_clamp: int = 100, bulk_clamp: int = 1000, near_limit: bool = False,
                  proxy_challenge: str | None = None, delay: float = 0.0, changelog_date: tuple[str, str] = ("created", "ms"),
-                 anonymous: bool = False):
+                 anonymous: bool = False, server_date: dt.datetime | None = None):
         self._state = _State(dataset, credentials, tz_minutes, page_clamp, bulk_clamp, near_limit, proxy_challenge,
-                             changelog_date=changelog_date, delay=delay, anonymous=anonymous)
+                             changelog_date=changelog_date, delay=delay, anonymous=anonymous, server_date=server_date)
         self._server = _ExclusiveServer((host, port), _make_handler(self._state))
         self._state.address = self._server.server_address[:2]
         self._server.daemon_threads = True

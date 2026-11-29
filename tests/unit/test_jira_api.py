@@ -1,5 +1,6 @@
 """The rules of the calls to Jira of the Python path (pure): the same as the VBA modules modJira and modHttp."""
 import base64
+import datetime as dt
 import json
 
 import pytest
@@ -100,3 +101,25 @@ def test_an_answer_that_is_not_json_is_named():
     with pytest.raises(J.JiraError, match="not JSON") as error:
         J.parse_json("<html>login</html>", "search")
     assert error.value.code == 607
+
+
+# --- the clock of Jira: the Date header of an answer (RFC 1123, always GMT), the AsOf of a run whose Config leaves it empty (modText.ParseHttpDate)
+@pytest.mark.parametrize("header, expected", [
+    ("Sun, 29 Nov 2026 10:12:03 GMT", dt.datetime(2026, 11, 29, 10, 12, 3)),
+    ("Tue, 03 Nov 2026 18:00:00 GMT", dt.datetime(2026, 11, 3, 18, 0)),
+    ("  Tue, 3 Nov 2026 18:00:00 GMT ", dt.datetime(2026, 11, 3, 18, 0)),          # one digit, spaces: read
+    ("Tue, 03 nov 2026 18:00:00 gmt", dt.datetime(2026, 11, 3, 18, 0)),            # case ignored
+    ("Fri, 31 Dec 2099 23:59:59 GMT", dt.datetime(2099, 12, 31, 23, 59, 59)),
+])
+def test_the_date_header_of_jira_is_read_in_utc(header, expected):
+    assert J.parse_http_date(header) == expected
+
+
+@pytest.mark.parametrize("header", [
+    "", None, "yesterday", "Tue, 03 Nov 2026 18:00:00 +0200",     # an offset: not the GMT of HTTP
+    "Tue, 31 Feb 2026 18:00:00 GMT", "Tue, 03 Foo 2026 18:00:00 GMT", "Tue, 03 Nov 2026 25:00:00 GMT",
+    "Tue, 03 Nov 1999 18:00:00 GMT", "Tue, 03 Nov 2100 18:00:00 GMT",                # 2000 to 2099, as AsOf
+    "Tuesday, 03-Nov-26 18:00:00 GMT",                                               # RFC 850: obsolete, not sent by Jira
+])
+def test_a_date_header_that_cannot_be_read_gives_none(header):
+    assert J.parse_http_date(header) is None

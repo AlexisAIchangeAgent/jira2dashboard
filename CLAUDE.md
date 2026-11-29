@@ -285,6 +285,23 @@ python.log). `tests/unit/test_claude_hooks.py` and `test_claude_skills.py` test 
   stops the buttons before any call to Jira (`modParams.RequireMandatory`, error 608).
   A new Config parameter: its row in `params/config.md` and `params/model.CONFIG_PARAMETERS` (`test_params_match_docs`), `modLog.SHOWN_PARAMETERS`,
   the row count of `params.feature`, `mockjira/config.py` when the fake Jira answers it, and the parts `keep`/`skip` of `rovo_prompt` if Rovo must not ask it.
+- **AsOf empty = the clock of Jira (AL, 2026-11-29).** AsOf is no longer mandatory. The extraction takes the `Date` header of Jira's answer to
+  `myself` (`modJira.JiraClock` / `ParseHttpDate`; Python `JiraClient.jira_clock` / `jira_api.parse_http_date`, the same cases) and logs
+  `INFO AsOf ... UTC from the clock of Jira (Config empty)`; no readable header = error 609 `J2D-JIRA-021`. "Empty" means the moment of the
+  EXTRACTION, never a new now at 2 or 3 (RefreshRules rewrites the open DurationDays from AsOf): the raw-sheet write keeps the AsOf used (typed or
+  Jira's) as ISO text in the hidden name `J2D_AsOfUsed` (`modParams.KeepAsOf`/`KeptAsOf`, `formulas.AS_OF_USED`; `BuildControls` creates it `=""`);
+  `AsOfFromConfig` = typed, else kept, else 604; `AsOfTyped` = the cell only (the checks before an extraction); `AS_OF_CELL` reads the name when the
+  cell is empty. The Python path writes the name into its xlsx (`write_xlsx(..., names)`) and `compute` reads it (`xlsx_read.defined_name`). The fake
+  Jira fixes its Date header with `MockJira(..., server_date=...)`; mock-workbook and the scenarios keep AsOf typed (the oracles are typed for it).
+- **Controls of the parameter sheets (AL, 2026-11-29).** `params/controls.py` (pure spec), written by `params/write.write_controls` at the DELIVERY
+  build only (the vba-tests workbook has none): a check box IN the cell (`Range.CellControl.SetCheckbox`, Microsoft 365) for ProxyWindowsAuth,
+  IsUserProjectAdmin, OpenLogOnError, whose cell holds TRUE/FALSE (`IsYes` reads "Vrai"; `ParameterText` logs True/False); **a writer of such a cell
+  writes a boolean** (`RovoCsvApply` when the cell is a Boolean, `mock_workbook.write_config`, `set_config` of the Excel steps): a text hides the box.
+  Lists (data validation) for FlowLoadMode, PredictabilityMode, LogLevel; a date validation 2000-2099 on AsOf and Start/End of Iterations and PIs (rows
+  2-500); three Form spinners right of AsOf (`spinAsOfYear/Day/Hour` -> `modActions.SpinAsOf*` -> `modParams.SpinAsOf`, `ShiftMoment`): a spinner
+  holds at most 30 000, so it has NO linked cell, its macro reads how far it moved from `SPIN_MIDDLE` and puts it back. **A validation formula is read
+  in the language of Excel** (COM too): "73050.99999" is refused on the French PC, a list is joined with `Application.International[xlListSeparator]`
+  (";" here): keep the bounds whole serials. Scenarios: `config_controls.feature`.
 - **Dashboard and Charts.** Top left, one under the other (AL's order): the progress bar `A2`, the buttons Prompt for Rovo
   `A3`, Load settings CSV `A5`, Read the Jira configuration `A7`, Propose values from Jira `A9`, then the three steps `1. Extract from Jira` `A11`,
   `2. Compute the metrics` `A13`, `3. Draw the charts` `A15`, Cancel `A17`, and last VBA code for Rovo `A19` (AL, 2026-11-27) (cells and captions in

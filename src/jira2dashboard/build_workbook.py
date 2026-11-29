@@ -16,7 +16,7 @@ from jira2dashboard.excel import com as R
 from jira2dashboard.flow.sheets import write_blueprint, write_manual
 from jira2dashboard.paths import INTER_DIR, RELEASE_DIR
 from jira2dashboard.params.model import load_all, mandatory_parameters
-from jira2dashboard.params.write import write_params
+from jira2dashboard.params.write import write_controls, write_params
 from jira2dashboard.testbench import run_vba_tests as rvt
 
 DELIVERY_NAME = "jira2dashboard.xlsm"
@@ -53,6 +53,7 @@ def build_delivery(target: Path = TARGET, release: str | None = None) -> Path:
         dash.Name = S.of("Dashboard")
         params = load_all()
         write_params(wb, params)                                      # Config, Projects, Iterations, Workflows, ...
+        write_controls(wb)                                            # check boxes, lists, the arrows of AsOf, date validations
         write_blueprint(wb, dash, BUTTON_MACRO)
         config = next(sheet for sheet in params if sheet.name == "Config")
         write_manual(wb, dash, mandatory_parameters(config))          # first steps on the Dashboard, sheet Manual

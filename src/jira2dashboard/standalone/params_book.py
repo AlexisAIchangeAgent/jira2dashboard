@@ -177,7 +177,7 @@ class RunSettings:
     work_type_field: str
     fields: dict[str, str]             # FIELD_PARAMETERS -> custom field id ("" = not configured)
     blocks_link_type: str
-    as_of: dt.datetime
+    as_of: dt.datetime | None          # None = AsOf empty and no moment kept: the extraction takes the clock of Jira (AL, 2026-11-29)
     mode: str                          # FlowLoadMode, A or B
     predictability_mode: str           # PredictabilityMode, A or B (Feature Predictability: the commitment only, or also the added)
     iterations: list[Iteration]
@@ -196,9 +196,15 @@ def _number(value: str, default: int, minimum: int) -> int:
     return number if number >= minimum else default
 
 
-def run_settings(sheets: list[ParamSheet], required: tuple[str, ...] | None = None) -> RunSettings:
+def moment_text(moment: dt.datetime) -> str:
+    """A moment as the ISO text the workbook keeps in J2D_AsOfUsed (modExtract writes the same): 2026-11-03 18:00:00, read by DATEVALUE and TIMEVALUE."""
+    return f"{moment:%Y-%m-%d %H:%M:%S}"
+
+
+def run_settings(sheets: list[ParamSheet], required: tuple[str, ...] | None = None, kept: str | None = None) -> RunSettings:
     """What a run needs. Raises ParamsError with the message of the VBA when a mandatory value or an iteration is missing. `required`: the
-    mandatory parameters to check (default every one: the extraction); compute checks those of the metrics only (modActions.COMPUTE_PARAMETERS)."""
+    mandatory parameters to check (default every one: the extraction); compute checks those of the metrics only (modActions.COMPUTE_PARAMETERS).
+    An empty AsOf takes `kept`, the moment the extraction used (J2D_AsOfUsed); without it `as_of` is None: the extraction takes the clock of Jira."""
     by_name = {s.name: s for s in sheets}
     config = by_name["Config"]
     missing = [name for name in missing_mandatory(config) if required is None or name in required]
@@ -209,10 +215,7 @@ def run_settings(sheets: list[ParamSheet], required: tuple[str, ...] | None = No
         raise ParamsError(f"Sheet {S.of('Iterations')} has no iteration: type the iterations (Iteration-label | Start | End) to compute",
                           "J2D-CFG-012")
     values = config_values(config)
-    as_of = _parse_moment(values["AsOf"])
-    if as_of is None:
-        raise ParamsError(f"{S.of('Config')}: AsOf is empty: type the UTC date and time of the extraction, for example "
-                          "2026-11-03 18:00", "J2D-CFG-004")
+    as_of = _parse_moment(values["AsOf"] or kept or "")
     connection = Connection(
         base_url=values["BaseUrl"], email=values["Email"], token=values["ApiToken"],
         proxy_server=values["ProxyServer"], proxy_bypass=values["ProxyBypass"],

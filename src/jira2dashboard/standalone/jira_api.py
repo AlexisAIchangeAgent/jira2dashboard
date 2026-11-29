@@ -5,7 +5,9 @@ POST /rest/api/3/changelog/bulkfetch, 1000 keys a call, paged by nextPageToken. 
 growing wait, never shorter than Retry-After. The messages are those of the VBA, with the same error numbers.
 """
 import base64
+import datetime as dt
 import json
+import re
 from urllib.parse import quote
 
 from jira2dashboard import error_codes as EC
@@ -168,6 +170,24 @@ def require_account(answer) -> None:
     account = answer.get("accountId") if isinstance(answer, dict) else None
     if not (isinstance(account, str) and account):
         raise JiraError(602, "HTTP 401: Jira gave no account (it answered as to an unknown visitor)." + HINTS[401])
+
+
+MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+_HTTP_DATE = re.compile(r"[a-z]{3}, (\d{1,2}) ([a-z]{3}) (\d{4}) (\d{2}):(\d{2}):(\d{2}) gmt")
+
+
+def parse_http_date(header: str | None) -> dt.datetime | None:
+    """The Date header of an answer (RFC 1123: "Sun, 29 Nov 2026 10:12:03 GMT") as a naive UTC datetime: the clock of Jira, the AsOf of a run whose
+    Config leaves it empty (modText.ParseHttpDate, the same cases). None when it cannot be read or is outside 2000 to 2099 (the range of AsOf)."""
+    found = _HTTP_DATE.fullmatch(trim_white(header).lower())
+    if not found or found[2] not in MONTHS:
+        return None
+    day, year, hour, minute, second = (int(found[i]) for i in (1, 3, 4, 5, 6))
+    try:
+        moment = dt.datetime(year, MONTHS.index(found[2]) + 1, day, hour, minute, second)
+    except ValueError:
+        return None
+    return moment if 2000 <= moment.year <= 2099 else None
 
 
 def parse_json(text: str, what: str):

@@ -29,7 +29,7 @@ Fonctionnalité: Paramètres écrits dans le classeur
   Scénario: La feuille Config dit quels paramètres sont obligatoires
     Soit les fichiers de paramètres du dépôt
     Quand je les charge
-    Alors les paramètres obligatoires de la feuille Config sont "BaseUrl, Email, ApiToken, FlowLoadMode, PredictabilityMode, AsOf, FeatureTypes, BlocksLinkType, FillRateThreshold"
+    Alors les paramètres obligatoires de la feuille Config sont "BaseUrl, Email, ApiToken, FlowLoadMode, PredictabilityMode, FeatureTypes, BlocksLinkType, FillRateThreshold"
 
   Scénario: Une valeur de Mandatory autre que True ou False est refusée
     Soit les fichiers de paramètres du dépôt

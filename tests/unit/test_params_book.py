@@ -59,10 +59,19 @@ def test_the_settings_of_a_run(tmp_path):
 
 
 def test_an_empty_mandatory_value_stops_with_the_message_of_the_vba(tmp_path):
-    sheets = P.read_params(book(tmp_path, {"Email": "", "AsOf": ""}))
+    sheets = P.read_params(book(tmp_path, {"Email": "", "BlocksLinkType": ""}))
     with pytest.raises(ParamsError, match=r"^Fill these values of the sheet Config_from_user first \(Mandatory = True\): "
-                                          r"Email, AsOf$"):
+                                          r"Email, BlocksLinkType$"):
         P.run_settings(sheets)
+
+
+def test_an_empty_as_of_is_left_to_the_run_the_clock_of_jira_or_the_moment_kept(tmp_path):
+    """AL, 2026-11-29: AsOf empty = the clock of Jira at the extraction, kept in the workbook (J2D_AsOfUsed) for compute."""
+    settings = P.run_settings(P.read_params(book(tmp_path, {"AsOf": ""})))
+    assert settings.as_of is None
+    assert P.run_settings(P.read_params(book(tmp_path, {"AsOf": ""})), kept="2026-11-03 18:00:00").as_of == AS_OF
+    assert P.run_settings(P.read_params(book(tmp_path)), kept="2027-01-01 00:00:00").as_of == AS_OF     # a typed AsOf wins
+    assert P.moment_text(dt.datetime(2026, 11, 3, 18, 0, 5)) == "2026-11-03 18:00:05"
 
 
 def test_a_workbook_built_before_the_columns_example_and_mandatory_is_read(tmp_path):

@@ -239,6 +239,34 @@ Private Function IsDigits(ByVal s As String) As Boolean
     IsDigits = True
 End Function
 
+Public Function ParseHttpDate(ByVal text As String) As Variant
+    ' The Date header of an answer (RFC 1123: "Sun, 29 Nov 2026 10:12:03 GMT") as a UTC date: the clock of Jira, the AsOf of an extraction whose
+    ' Config leaves it empty (AL, 2026-11-29; standalone/jira_api.parse_http_date, the same cases in T_ParseHttpDate). Empty when it cannot be read
+    ' or is outside 2000 to 2099 (the range of AsOf). Never raises.
+    Dim p As Variant, hms As Variant, m As Long, d As Long, y As Long, h As Long, mi As Long, s As Long, i As Long, ok As Boolean, v As Date
+    ParseHttpDate = Empty
+    p = Split(LCase$(TrimWhite(text)), " ")
+    If UBound(p) = 5 Then
+        hms = Split(p(4), ":")
+        ok = Len(p(0)) = 4 And Right$(p(0), 1) = "," And p(5) = "gmt" And UBound(hms) = 2 And Len(p(2)) = 3
+        For i = 1 To 3
+            If ok Then ok = Mid$(p(0), i, 1) >= "a" And Mid$(p(0), i, 1) <= "z" And Mid$(p(2), i, 1) >= "a" And Mid$(p(2), i, 1) <= "z"
+        Next i
+        If ok Then ok = IsDigits(p(1)) And Len(p(1)) <= 2 And IsDigits(p(3)) And Len(p(3)) = 4
+        For i = 0 To 2
+            If ok Then ok = IsDigits(hms(i)) And Len(hms(i)) = 2
+        Next i
+    End If
+    If Not ok Then Cov "TXT44": Exit Function
+    m = (InStr(1, "|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|", "|" & p(2) & "|") + 3) \ 4
+    d = CLng(p(1)): y = CLng(p(3)): h = CLng(hms(0)): mi = CLng(hms(1)): s = CLng(hms(2))
+    If m < 1 Or d < 1 Or d > 31 Or y < 2000 Or y > 2099 Or h > 23 Or mi > 59 Or s > 59 Then Cov "TXT45": Exit Function
+    v = DateSerial(y, m, d)
+    If Day(v) <> d Then Cov "TXT47": Exit Function                         ' 31 Feb: DateSerial would roll over to March
+    Cov "TXT46"
+    ParseHttpDate = v + TimeSerial(h, mi, s)
+End Function
+
 Public Function ParseJiraDate(ByVal value As Variant) As Variant
     ' "2026-10-01T09:12:33.123+0200", "...+02:00", "...Z" -> Date in UTC.
     ' "2026-10-01" -> that date. Empty or invalid -> Empty (never raises).

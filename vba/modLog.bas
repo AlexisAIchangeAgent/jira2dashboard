@@ -156,6 +156,7 @@ End Sub
 Public Function ParameterText(ByVal value As Variant) As String
     ' A cell of Config as text; a date (AsOf typed as a date) in ISO, whatever the language of Windows.
     If VarType(value) = vbDate Then Cov "LOG38": ParameterText = Format$(value, "yyyy-mm-dd hh:nn:ss"): Exit Function
+    If VarType(value) = vbBoolean Then Cov "LOG41": ParameterText = IIf(value, "True", "False"): Exit Function   ' a check box: never "Vrai"
     ParameterText = CStr(value & "")
 End Function
 
@@ -428,6 +429,7 @@ Public Function ErrorCode(ByVal number As Long, Optional ByVal description As St
             Case 505: ErrorCode = "J2D-JIRA-012"
             Case 621: ErrorCode = "J2D-JIRA-013"
             Case 607: ErrorCode = "J2D-JIRA-020"
+            Case 609: ErrorCode = "J2D-JIRA-021"
             Case 513: ErrorCode = "J2D-DATA-001"
             Case 514: ErrorCode = "J2D-DATA-002"
             Case 702: ErrorCode = "J2D-FLOW-001"

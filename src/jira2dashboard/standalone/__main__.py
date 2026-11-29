@@ -27,7 +27,7 @@ from pathlib import Path
 from jira2dashboard.cli.args import parser
 from jira2dashboard.flow import dashboard_spec as D
 from jira2dashboard.flow import raw_types
-from jira2dashboard.flow.formulas import CHANGELOG_RAW, INTERVALS_RAW, ISSUES, PIINTERVALS_RAW
+from jira2dashboard.flow.formulas import AS_OF_USED, CHANGELOG_RAW, INTERVALS_RAW, ISSUES, PIINTERVALS_RAW
 from jira2dashboard.flow import health as H
 from jira2dashboard.flow.health import health_fields
 from jira2dashboard.flow import jira_workflows as JW
@@ -43,7 +43,7 @@ from jira2dashboard.standalone.http_winhttp import JiraClient, WinHttp, took
 from jira2dashboard.standalone import check as C
 from jira2dashboard.standalone import recompute
 from jira2dashboard.standalone.mapping import Extract, FieldIds, extracted, interval_rows, program_project
-from jira2dashboard.standalone.params_book import config_values, read_params, run_settings
+from jira2dashboard.standalone.params_book import config_values, moment_text, read_params, run_settings
 from jira2dashboard.standalone.proxy import choose_proxy, detect_proxy
 from jira2dashboard.standalone.workflows import read_workflows
 from jira2dashboard import sheet_names as S
@@ -60,7 +60,7 @@ def default_log(workbook: str) -> Path:
 OUT_NAME = "jira2dashboard.xlsx"
 COMPUTE_NAME = "jira2dashboard-compute.xlsx"
 # the mandatory parameters of the metrics (modActions.COMPUTE_PARAMETERS, a test reads it): compute calls no Jira, so no connection parameter
-COMPUTE_PARAMETERS = ("FlowLoadMode", "PredictabilityMode", "AsOf", "FeatureTypes", "FillRateThreshold")
+COMPUTE_PARAMETERS = ("FlowLoadMode", "PredictabilityMode", "FeatureTypes", "FillRateThreshold")
 MASK = "********"
 SECRET_PARAMETERS = ("ApiToken",)                  # not copied in clear into the xlsx; the e-mail stays (the existing choice, test_standalone)
 log = logging.getLogger("jira2dashboard.extract")
@@ -185,6 +185,11 @@ def _masked(sheets) -> list[Sheet]:
     return out
 
 
+def as_of_shown(as_of) -> str:
+    """AsOf on the END parameters line: the moment, or where it will come from."""
+    return "(empty: the clock of Jira)" if as_of is None else str(as_of)
+
+
 def parameter_lines(sheets) -> list[str]:
     """The inputs of the run for the log (PARAM lines): each value of Config, the API token as (set) or (empty), then the
     number of rows of each other parameter sheet. The log is complete on purpose (AL's choice), never the token."""
@@ -258,7 +263,7 @@ def run(args, formatter: Scrubbed, collected: Collected, sleep=time.sleep, detec
     base = J.check_base_url(c.base_url)
     jql = J.projects_jql(settings.projects, settings.filter)
     fields = J.search_fields(settings.work_type_field, settings.fields)
-    log.info("END parameters: %d iterations, AsOf %s, FlowLoadMode %s%s", len(settings.iterations), settings.as_of,
+    log.info("END parameters: %d iterations, AsOf %s, FlowLoadMode %s%s", len(settings.iterations), as_of_shown(settings.as_of),
              settings.mode, took(started))
     step = time.monotonic()
     proxy = choose_proxy(c.proxy_server, c.proxy_bypass, base, detect)
@@ -269,6 +274,13 @@ def run(args, formatter: Scrubbed, collected: Collected, sleep=time.sleep, detec
     log.info("BEGIN login")
     client.require_login()
     log.info("END login%s", took(step))
+    if settings.as_of is None:                                          # AsOf empty: the clock of Jira (AL, 2026-11-29)
+        clock = client.jira_clock()
+        if clock is None:
+            raise J.JiraError(609, f"AsOf is empty in the sheet {S.of('Config')} and the answer of Jira has no Date header that can be read (a proxy "
+                                   f"that drops it?): type AsOf in the sheet {S.of('Config')}, a UTC date and time such as 2026-11-03 18:00")
+        settings = dataclasses.replace(settings, as_of=clock)
+        log.info("AsOf %s UTC from the clock of Jira (Config empty)", moment_text(clock))
     log.info("BEGIN search: %s", jql)
     step = time.monotonic()
     issues = client.search_all(jql, fields)
@@ -311,7 +323,10 @@ def compute(args, collected: Collected) -> Path:
     sheets = read_params(workbook)
     for line in parameter_lines(sheets):
         log.info("PARAM %s", line)
-    settings = run_settings(sheets, COMPUTE_PARAMETERS)
+    settings = run_settings(sheets, COMPUTE_PARAMETERS, defined_name(workbook, AS_OF_USED))
+    if settings.as_of is None:
+        raise ParamsError(f"{S.of('Config')}: AsOf is empty and the workbook keeps no moment of an extraction: run 1. Extract from Jira (it takes "
+                          "the clock of Jira), or type AsOf, a UTC date and time such as 2026-11-03 18:00", "J2D-CFG-004")
     log.info("END parameters: %d iterations, AsOf %s, FlowLoadMode %s%s", len(settings.iterations), settings.as_of, settings.mode, took(started))
     step = time.monotonic()
     log.info("BEGIN sheets of the extraction")
@@ -416,7 +431,7 @@ def finish(args, started: float, settings, extract, catalog: dict[str, str], inf
         *jira_sheets(catalog, info, settings.rules, program_project(settings.projects), names),
         Sheet(ERRORS_SHEET, ("TimeUtc", "Level", "Message"), collected.rows),
     ] + _masked(settings.sheets)
-    write_xlsx(out, sheets_out)
+    write_xlsx(out, sheets_out, {AS_OF_USED: moment_text(settings.as_of)})       # the moment used, for compute when AsOf stays empty
     return out
 
 

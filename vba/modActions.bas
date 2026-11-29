@@ -28,7 +28,7 @@ Private Const COMPUTE_CAPTION As String = "2. Compute the metrics"
 Private Const DRAW_CAPTION As String = "3. Draw the charts"
 Private Const ROVO_DEBUG_CAPTION As String = "VBA code for Rovo"
 ' The mandatory parameters the metrics need (the extraction checks its own: modExtract.EXTRACT_PARAMETERS)
-Private Const COMPUTE_PARAMETERS As String = "FlowLoadMode,PredictabilityMode,AsOf,FeatureTypes,FillRateThreshold"
+Private Const COMPUTE_PARAMETERS As String = "FlowLoadMode,PredictabilityMode,FeatureTypes,FillRateThreshold"
 Private mNextProc As String                ' the string given to OnTime: Schedule:=False needs the same one
 
 Private Function SliceName() As String
@@ -44,7 +44,7 @@ Public Sub ExtractAndCompute(Optional ByVal fromButton As Boolean = False)
     mBusy = True                                   ' a click during a DoEvents must not start a second job
     LogRunStart "macro ExtractAndCompute", LogLevelSetting()
     LogParameters ThisWorkbook                     ' the inputs of the run (no value of the client: modLog.ParameterShown)
-    CheckComputeInputs                             ' before Jira: a bad Iterations sheet must not be found after the reading
+    CheckComputeInputs True                        ' before Jira: a bad Iterations sheet must not be found after the reading
     Application.StatusBar = "Reading Jira..."
     ExtractFlowData                                ' empties the old results only once Jira has answered
     Application.StatusBar = "Computing the metrics..."
@@ -145,11 +145,16 @@ Private Sub ComputeMetricsCore()
     ComputeTablesIn ThisWorkbook
 End Sub
 
-Private Sub CheckComputeInputs()
-    ' The mandatory values of the metrics, AsOf readable, Iterations, PIs, the modes: errors before any change.
-    Dim asOf As Date
+Private Sub CheckComputeInputs(Optional ByVal beforeExtraction As Boolean = False)
+    ' The mandatory values of the metrics, AsOf readable, Iterations, PIs, the modes: errors before any change. Before an extraction an empty AsOf
+    ' is no error: the extraction takes the clock of Jira (AL, 2026-11-29); a typed one must still be a date.
+    Dim asOf As Variant
     RequireMandatory ThisWorkbook.Worksheets(SheetName("Config")), COMPUTE_PARAMETERS
-    asOf = AsOfFromConfig(ThisWorkbook.Worksheets(SheetName("Config")))
+    If beforeExtraction Then
+        asOf = AsOfTyped(ThisWorkbook.Worksheets(SheetName("Config")))
+    Else
+        asOf = AsOfFromConfig(ThisWorkbook.Worksheets(SheetName("Config")))
+    End If
     ValidateBuildInputs ThisWorkbook
 End Sub
 
@@ -225,6 +230,34 @@ Failed:
     LogError IIf(propose, "BtnProposeValues", "BtnReadJiraConfiguration"), num, desc
     LogRunEnd "stopped"
     EndRunStopped num, desc
+End Sub
+
+Public Sub SpinAsOfYear()
+    ' The arrows right of AsOf in the sheet Config_from_user (params/controls.SPINNERS): a year, a day, an hour up or down.
+    SpinAsOfBy "year"
+End Sub
+
+Public Sub SpinAsOfDay()
+    SpinAsOfBy "day"
+End Sub
+
+Public Sub SpinAsOfHour()
+    SpinAsOfBy "hour"
+End Sub
+
+Private Sub SpinAsOfBy(ByVal unit As String)
+    Dim ws As Object
+    On Error GoTo Failed
+    Set ws = ThisWorkbook.Worksheets(SheetName("Config"))
+    If mBusy Then                                                  ' not while a run reads AsOf; the arrow goes back to the middle, or the next
+        ws.Shapes(Application.Caller).ControlFormat.Value = SPIN_MIDDLE     ' click would count every click made meanwhile
+        Beep
+        Exit Sub
+    End If
+    SpinAsOf ws, ws.Shapes(Application.Caller), unit
+    Exit Sub
+Failed:
+    Beep                                                           ' a click on an arrow never opens a dialog
 End Sub
 
 Public Sub BtnRovoPrompt()

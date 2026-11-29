@@ -148,3 +148,11 @@ def test_the_flags_of_an_interval_are_1_or_0_never_a_sum_of_rules():
     helpers = dict(INTERVAL_HELPERS)
     for name in ("IsStart", "IsEnd"):
         assert helpers[name].startswith("=IF(SUMIFS(StatusRules_from_excel!") and helpers[name].endswith(")>0,1,0)"), name
+
+
+def test_an_empty_as_of_falls_back_on_the_moment_the_extraction_kept():
+    """AL, 2026-11-29: AsOf empty = the clock of Jira at the extraction, kept in the hidden name J2D_AsOfUsed (ISO text, "" before any
+    extraction: #N/A as before). The control cell reads the name only when the cell of Config is empty (a typed AsOf wins)."""
+    assert f.AS_OF_USED == "J2D_AsOfUsed"
+    assert f.AS_OF_CELL.startswith('=LET(v0,INDEX(Config_from_user!$B:$B,MATCH("AsOf",Config_from_user!$A:$A,0)),v,IF(v0="",J2D_AsOfUsed,v0),')
+    assert 'IF(t="",NA(),' in f.AS_OF_CELL

@@ -51,6 +51,13 @@ def test_a_workbook_name_that_holds_a_text_is_read(tmp_path):
     assert R.defined_name(tmp_path / "none.xlsm", "J2D_Version") is None
 
 
+def test_a_text_name_written_with_the_workbook_is_read_back(tmp_path):
+    """The moment an extraction used when AsOf was empty (J2D_AsOfUsed): written by the Python path, read by compute."""
+    path = W.write_xlsx(tmp_path / "out.xlsx", [W.Sheet("One", ("A",), [(1,)])], names={"J2D_AsOfUsed": 'at "18:00"'})
+    assert R.defined_name(path, "J2D_AsOfUsed") == 'at "18:00"'
+    assert R.read_sheets(path) == {"One": [["A"], [1]]}
+
+
 def test_only_the_sheets_asked_for_are_read(tmp_path):
     path = W.write_xlsx(tmp_path / "out.xlsx", [W.Sheet("One", ("A",), [(1,)]), W.Sheet("Two", ("B",), [(2,)])])
     assert R.read_sheets(path, {"Two", "Missing"}) == {"Two": [["B"], [2]]}

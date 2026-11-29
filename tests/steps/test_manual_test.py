@@ -70,7 +70,7 @@ def _config(world, url):
 def _mandatory(world):
     config = world["copy"]["config"]
     mandatory = [name for name, (_value, flag) in config.items() if str(flag).strip().lower() == "true"]
-    assert set(mandatory) >= set(CLIENT_VALUES)
+    assert set(mandatory) >= set(CLIENT_VALUES) - {"AsOf"}           # AsOf empty = the clock of Jira (AL, 2026-11-29): not mandatory
     assert [name for name in mandatory if config[name][0] in (None, "")] == []
 
 
