@@ -78,3 +78,49 @@ def test_only_a_bas_of_the_vba_folder_is_an_edited_module(tmp_path):
     assert guard.edited_bas({"tool_input": {"file_path": str(tmp_path / "modA.bas")}}, vba) is None
     assert guard.edited_bas({"tool_input": {"file_path": str(vba / "notes.md")}}, vba) is None
     assert guard.edited_bas({}, vba) is None
+
+
+# --- edit_lock_guard: no edit of src/ or vba/ while a run reads them (AL, 2026-11-29) ---------------------------------------------------------
+
+class FakeLock:
+    def __init__(self, running):
+        self.running = running
+
+    def holders(self):
+        return self.running
+
+    def message(self, lock):
+        return f"run {lock['command']}"
+
+
+def ask_edit(guard, monkeypatch, capsys, file_path, running, tool="Edit"):
+    key = "notebook_path" if tool == "NotebookEdit" else "file_path"
+    monkeypatch.setattr("sys.stdin", __import__("io").StringIO(json.dumps({"tool_name": tool, "tool_input": {key: str(file_path)}})))
+    guard.main(FakeLock(running))
+    out = capsys.readouterr().out
+    return json.loads(out)["hookSpecificOutput"] if out else None
+
+
+@pytest.mark.parametrize("relative", ["src/jira2dashboard/manual.py", "vba/modParams.bas", "src/x/../jira2dashboard/flow/formulas.py"])
+def test_an_edit_of_src_or_vba_during_a_run_is_refused(monkeypatch, capsys, relative):
+    guard = load("edit_lock_guard")
+    answer = ask_edit(guard, monkeypatch, capsys, REPO_ROOT / relative, [{"command": "vba-tests"}])
+    assert answer["permissionDecision"] == "deny" and answer["permissionDecisionReason"] == "run vba-tests"
+
+
+@pytest.mark.parametrize("relative", ["tests/unit/test_manual.py", "CLAUDE.md", ".claude/hooks/bas_guard.py", "params/config.md"])
+def test_an_edit_outside_src_and_vba_passes_during_a_run(monkeypatch, capsys, relative):
+    guard = load("edit_lock_guard")
+    assert ask_edit(guard, monkeypatch, capsys, REPO_ROOT / relative, [{"command": "test-excel"}]) is None
+
+
+def test_an_edit_of_src_passes_when_no_run_holds_the_lock_and_a_notebook_is_guarded_too(monkeypatch, capsys, tmp_path):
+    guard = load("edit_lock_guard")
+    assert ask_edit(guard, monkeypatch, capsys, REPO_ROOT / "vba" / "modText.bas", []) is None
+    assert ask_edit(guard, monkeypatch, capsys, tmp_path / "src" / "x.py", [{"command": "build"}]) is None          # another src/
+    assert ask_edit(guard, monkeypatch, capsys, REPO_ROOT / "src" / "n.ipynb", [{"command": "build"}], tool="NotebookEdit")["permissionDecision"] == "deny"
+
+
+def test_the_guard_reads_the_real_lock_of_the_repository():
+    guard = load("edit_lock_guard")
+    assert guard.lock_module().LOCK_DIR.name == "jira2dashboard"

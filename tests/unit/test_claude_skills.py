@@ -133,3 +133,45 @@ def test_only_a_bas_module_is_touched(mutate, tmp_path):
     other.write_text("a")
     with pytest.raises(SystemExit, match="not a .bas module"):
         mutate.main(["apply", str(other), "--old", "a", "--new", "b"])
+
+
+# --- excel-crash-triage: which Excel a run left, and whether a red scenario is the known crash (AL, 2026-11-29) ---------------------------------
+
+TRIAGE = REPO_ROOT / ".claude" / "skills" / "excel-crash-triage" / "triage.py"
+
+
+@pytest.fixture(scope="module")
+def T():
+    if not TRIAGE.is_file():
+        pytest.skip(".claude/skills is not in this copy of the code")
+    spec = importlib.util.spec_from_file_location("triage", TRIAGE)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.parametrize("process, python_running, action", [
+    ({"id": 1, "start": "18:00:00", "title": "Classeur1 - Excel", "automation": False}, False, "leave it"),          # before the run: AL's
+    ({"id": 2, "start": "19:36:19", "title": "Excel", "automation": False}, False, "stop it by PID"),                # the recovery Excel
+    ({"id": 3, "start": "18:19:48", "title": "flow_workbook (version 1).xlsb  -  R�cup�ration - Excel", "automation": False}, False,
+     "stop it by PID"),                                                                                           # its é lost by the console
+    ({"id": 4, "start": "19:10:00", "title": "Microsoft Visual Basic", "automation": True}, True, "stop it by PID"),  # a VBA dialog
+    ({"id": 5, "start": "19:32:30", "title": "", "automation": True}, False, "stop it by PID"),                      # an orphan of a killed pytest
+    ({"id": 6, "start": "19:32:30", "title": "", "automation": True}, True, "wait: a run still uses it"),
+    ({"id": 7, "start": "19:40:00", "title": "Budget.xlsx - Excel", "automation": False}, False, "leave it"),          # a window: AL's
+])
+def test_each_excel_is_told_what_it_is_and_what_to_do(T, process, python_running, action):
+    assert T.classify(process, "18:10:00", python_running)[1] == action
+
+
+@pytest.mark.parametrize("results, word", [
+    ([False, True, True], "noise"), ([True, True], "noise"), ([False, False, False], "red every time"), ([False], "red every time"),
+    ([True, False, True], "not decided"), ([True], "not decided"), ([], "not decided")])
+def test_the_verdict_follows_the_rule_of_claude_md(T, results, word):
+    assert T.verdict(results).startswith(word)
+
+
+def test_the_triage_script_answers_help(T, capsys):
+    with pytest.raises(SystemExit) as stop:
+        T.main(["--help"])
+    assert stop.value.code == 0 and "rerun" in capsys.readouterr().out

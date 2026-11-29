@@ -13,7 +13,7 @@ from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from jira2dashboard import clean
+from jira2dashboard import clean, edit_lock
 from jira2dashboard.cli.args import bare_xlsm, parser
 from jira2dashboard.excel import com as R
 from jira2dashboard.flow.sheets import write_blueprint
@@ -167,6 +167,7 @@ def parse(argv: list[str] | None = None):
     return p.parse_args(argv)
 
 
+@edit_lock.holding("vba-tests")                       # no edit of src/ or vba/ while it runs (.claude/hooks/edit_lock_guard.py)
 def main(argv: list[str] | None = None) -> int:
     args = parse(argv)
     out = INTER_DIR / args.out

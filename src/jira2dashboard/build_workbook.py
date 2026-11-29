@@ -9,7 +9,7 @@ import datetime as dt
 import sys
 from pathlib import Path
 
-from jira2dashboard import clean, sheet_names as S, version
+from jira2dashboard import clean, edit_lock, sheet_names as S, version
 from jira2dashboard.cli.args import bare_xlsm, parser
 from jira2dashboard.excel import com as R
 from jira2dashboard.flow.sheets import write_blueprint, write_manual
@@ -84,6 +84,7 @@ def parse(argv: list[str] | None = None):
     return p.parse_args(argv)
 
 
+@edit_lock.holding("build")                           # no edit of src/ or vba/ while it reads them (.claude/hooks/edit_lock_guard.py)
 def main(argv: list[str] | None = None) -> int:
     args = parse(argv)
     target = target_for(args.out)

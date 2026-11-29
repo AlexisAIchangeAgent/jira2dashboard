@@ -20,17 +20,24 @@ with its log in `$TEMP` (never in `out/`). Do not stop at the first red step: ru
 
 - Redirect outside PowerShell: `... > "$TEMP/fp_x.log" 2>&1; echo "exit $?"`. Never `cmd /c`, never `2>&1` inside
   PowerShell.
-- Timeout 600000 ms per step. `test-excel` (3a and 3b together) takes about 5 minutes: run each with `run_in_background` and wait for the
-  notification; do not poll. Run 3a and 3b one after the other, never together (3b shares workbook paths).
+- **One step per tool call, never a chain of steps in one command** (2026-11-29: a chain of 3a to 5 in one background command let the
+  `timeout` of 3a kill pytest; its xdist workers went on and left 6 EXCEL.EXE, and 3b to 5 wrote nothing). Each step gets its own `timeout`
+  (595 s at most inside a 600000 ms call), its own log and its own result line. Run a long step (3a, 3b) with `run_in_background` and wait for
+  the notification; do not poll. Run 3a and 3b one after the other, never together (3b shares workbook paths).
+- **Count Excel around each Excel step** (2, 3a, 3b, 5): `date "+%H:%M:%S"; tasklist | grep -c EXCEL` before, `tasklist | grep -c EXCEL` after.
+  A count that went up: skill `excel-crash-triage` (step 1 of it) before the next step, so that no Excel of a crash slows the next one.
+- While a step runs, do not edit `src/` or `vba/`: the hook `edit_lock_guard` refuses it (the runs hold `edit_lock.py`); edit tests and docs.
 - **Not in the pass (2026-11-18, measured):** `coverage` already runs every fast test, so `test` before it is a repeat (75 s); the two scenarios tagged `@pipeline`
   (`build_workbook.feature`: the offline VBA tests through the build pipeline, 55 s, and with the network, 46 s) rerun the whole VBA suite that step 2 just ran
   (`vba-tests` reports `net: n OK` and the marker coverage itself). Run them (`test-excel -k pipeline`, `test-network`) only after a change of `build_workbook.py`,
   `testbench/`, `excel/com.py`, `flow/sheets.py` or `scripts/run.ps1`. Also run `test-network -q` once before a release.
 - Read each result from the log: the exit code, the pytest summary line (`passed`, `failed`, `error`), the coverage
-  total (`Required test coverage of 90.0% reached`), `COMPILED_OK` and the marker coverage for `vba-tests`,
+  total (`Required test coverage of 93.0% reached`), `COMPILED_OK` and the marker coverage for `vba-tests`,
   `built ...` and `COMPILED_OK` for `build`.
 
 ## When an Excel step is red
+
+Use the skill `excel-crash-triage` (the Excel left, then `triage.py rerun` of each red scenario alone until it decides). Its steps, in short:
 
 1. List the failures: `grep -E "^(FAILED|ERROR)" <log>`. `Windows fatal exception: code 0x800706be/0x800706ba` is
    teardown noise, not a failure.

@@ -8,6 +8,7 @@ import urllib.request
 
 import pytest
 
+from jira2dashboard import edit_lock
 from jira2dashboard.excel import com
 from jira2dashboard.mockjira.dataset import Dataset, issue
 from jira2dashboard.paths import INTER_DIR
@@ -18,6 +19,22 @@ AS_OF = dt.datetime(2026, 11, 3, 18, 0)
 SHARED_WORKBOOK = INTER_DIR / "workbook_test.xlsm"
 TEST_LOGS = INTER_DIR / "logs"                  # the logs of the test workbooks (all in out\inter), kept by `clean`
 REPORTS = pytest.StashKey[dict]()
+
+
+def holds_the_edit_lock(config) -> bool:
+    """The Excel scenarios (run.ps1 test-excel / test-network: -m "excel ...") read src/ and vba/ for the whole session: the controller holds the
+    edit lock (edit_lock.py), never a worker of pytest-xdist."""
+    return not hasattr(config, "workerinput") and (config.option.markexpr or "").strip().startswith("excel")
+
+
+def pytest_sessionstart(session):
+    if holds_the_edit_lock(session.config):
+        edit_lock.acquire("test-excel " + (session.config.option.markexpr or ""))
+
+
+def pytest_sessionfinish(session, exitstatus):
+    if holds_the_edit_lock(session.config):
+        edit_lock.release()
 
 
 @pytest.hookimpl(wrapper=True)

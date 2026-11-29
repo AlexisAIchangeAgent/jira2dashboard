@@ -11,6 +11,17 @@
             "statusMessage": "Excel kill guard"
           }
         ]
+      },
+      {
+        "matcher": "Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR/.venv/Scripts/python.exe\" \"$CLAUDE_PROJECT_DIR/.claude/hooks/edit_lock_guard.py\"",
+            "timeout": 20,
+            "statusMessage": "Edit lock guard"
+          }
+        ]
       }
     ],
     "PostToolUse": [

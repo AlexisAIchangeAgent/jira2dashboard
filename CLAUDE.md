@@ -100,9 +100,14 @@ Before finishing a change run the full pass: `coverage`, `vba-tests`, `test-exce
 (`export-ignore`); only `.claude/settings.local.json`, the personal settings, is gitignored. Hooks (`.claude/hooks`):
 `bas_guard.py` runs the VBA guard tests after an edit of `vba/*.bas`, and after a Bash/PowerShell command that changed a
 module (sizes and times kept in `%TEMP%\jira2dashboard\bas_guard.json`); `excel_kill_guard.py` asks before a command that
-stops Excel by its name (`taskkill /IM`, `Stop-Process -Name`). Skills: `full-pass`, `add-data-check`, `read-logs` (summary
+stops Excel by its name (`taskkill /IM`, `Stop-Process -Name`); `edit_lock_guard.py` (AL, 2026-11-29) refuses an Edit/Write of `src/` or `vba/`
+while a run reads them: the pytest session of the Excel scenarios (`tests/conftest.py`, the controller only, `-m "excel ..."`), `vba-tests` and
+`build` hold `src/jira2dashboard/edit_lock.py` (`%TEMP%\jira2dashboard\edit_lock_<pid>.json`, a dead pid holds nothing); an edit by a command is
+not seen, the rule above stays. Skills: `full-pass` (one step per tool call, Excel counted around each), `add-data-check`, `read-logs` (summary
 of the logs: `summarize_logs.py`), `release` (user only), `excel-hygiene` (Claude only: count `EXCEL.EXE` before and after a run, stop
-only the recovery or VBA-dialog Excel the run started, by PID), `vba-mutation` (user only: `mutate.py apply|restore|status`, the mutation proof of a
+only the recovery or VBA-dialog Excel the run started, by PID), `excel-crash-triage` (Claude only: `triage.py excel --since` names each Excel
+a red run left, orphans of a killed pytest too; `triage.py rerun <module> -k <expr>` reruns a scenario alone until green twice = the known crash,
+else A/B against HEAD), `vba-mutation` (user only: `mutate.py apply|restore|status`, the mutation proof of a
 `T_` test; run `status` before a commit). Agents (`.claude/agents`, read-only): `vba-reviewer` (a `.bas`
 change against the VBA traps, before `vba-tests`), `parity-checker` (VBA vs Python path, formulas vs `flow/`, modLog vs
 python.log). `tests/unit/test_claude_hooks.py` and `test_claude_skills.py` test the scripts (skipped without `.claude`).
