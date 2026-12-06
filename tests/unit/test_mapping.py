@@ -15,18 +15,19 @@ from jira2dashboard.mockjira import api
 from jira2dashboard.mockjira.anomalies import with_anomalies
 from jira2dashboard.mockjira.flow_adapter import to_flow_issues
 from jira2dashboard.mockjira.generator import generate
-from jira2dashboard.params.model import load_all, project_keys
+from jira2dashboard.mockjira.generator import filter_of, project_keys
 from jira2dashboard.standalone import jira_api as J
 from jira2dashboard.standalone import mapping as M
 
-PROJECTS = [row for s in load_all() if s.name == "Projects" for row in s.rows]
+FEATURES = frozenset({"Feature"})                                  # Config FeatureTypes of params/config.md
+JQL = J.extraction_jql(filter_of(project_keys()))
 
 
 def answers(dataset, tz=120):
     """The search pages and the changelog pages the extraction would read from the fake Jira."""
     fields = {name: getattr(dataset.fields, attr) for name, attr in FIELD_IDS.items()}
     ids = M.FieldIds(dataset.fields.work_type, fields)
-    query = {"jql": J.projects_jql(PROJECTS), "fields": J.search_fields(ids.work_type, fields), "maxResults": 100}
+    query = {"jql": JQL, "fields": J.search_fields(ids.work_type, fields), "maxResults": 100}
     issues, token = [], None
     while True:
         page = api.search(dataset, query | ({"nextPageToken": token} if token else {}), tz=tz, base_url="x",
@@ -62,7 +63,7 @@ def test_the_flow_issues_of_the_json_are_those_of_the_fake_jira():
     dataset, cases = with_anomalies(generate(seed=11, issues=150, projects=project_keys()), project_keys())
     issues, pages, ids = answers(dataset)
     names = {sid: name for name, sid in dataset.catalog.ids.items()}           # what statuses/search gives: a renamed status takes its name of now
-    extract = M.extracted(issues, pages, ids, PROJECTS, "Blocks", status_names=names)
+    extract = M.extracted(issues, pages, ids, "Blocks", feature_types=FEATURES, status_names=names)
     got = {i.key: dataclasses.replace(i, changes=tuple(sorted(i.changes, key=lambda c: (c.at, c.id))))
            for i in extract.flow}
     expected = {i.key: dataclasses.replace(to_second(i), jira_workflow="") for i in to_flow_issues(dataset)}      # the Jira workflow is read apart (standalone/workflows.py)
@@ -74,16 +75,16 @@ def test_the_flow_issues_of_the_json_are_those_of_the_fake_jira():
     assert extract.changelog_items == sum(len(i.changes) + len(i.key_changes) for i in dataset.issues)
 
 
-def test_the_rows_have_the_columns_of_the_sheets_and_the_program_comes_first():
+def test_the_rows_have_the_columns_of_the_sheets_and_the_features_come_first():
     dataset = generate(seed=3, issues=40, projects=project_keys())
     issues, pages, ids = answers(dataset)
-    extract = M.extracted(issues, pages, ids, PROJECTS, "Blocks")
+    extract = M.extracted(issues, pages, ids, "Blocks", feature_types=FEATURES)
     assert all(len(row) == len(ISSUES) for row in extract.rows)
-    program = M.program_project(PROJECTS)
-    projects = [row[2] for row in extract.rows]
-    assert projects == sorted(projects, key=lambda p: p != program) and projects[0] == program
+    types = [row[3] for row in extract.rows]
+    assert types == sorted(types, key=lambda t: t not in FEATURES) and types[0] == "Feature"
     assert all(isinstance(row[1], str) for row in extract.rows)                       # Id is text, as in the VBA
-    assert [i.team for i in extract.flow if i.workflow == "Feature"] == [ART] * projects.count(program)
+    assert [i.team for i in extract.flow if i.workflow == "Feature"] == [ART] * types.count("Feature")
+    assert {i.team for i in extract.flow if i.workflow == "Team"} == {row[2] for row in extract.rows if row[3] != "Feature"}     # their project
 
 
 @pytest.mark.parametrize("text, moment", [
@@ -195,7 +196,7 @@ def test_the_extract_tells_how_many_status_changes_were_left_out():
     pages = [{"issueChangeLogs": [{"issueId": "10", "changeHistories": [
         {"id": "h1", "created": "2026-10-02T12:00:00.000+0200", "items": [{"fieldId": "status", "fromString": "A", "toString": "B"}]},
         {"id": "h2", "created": "not a date", "items": [{"fieldId": "status", "fromString": "B", "toString": "C"}]}]}]}]
-    extract = M.extracted([], pages, M.FieldIds("", {}), [], "Blocks")                # no issue: only the changelog matters here
+    extract = M.extracted([], pages, M.FieldIds("", {}), "Blocks")                # no issue: only the changelog matters here
     assert (extract.unreadable_dates, extract.unreadable_shapes) == (1, "String:aaa a aaaa x 1")
     assert extract.changelog_items == 2
 

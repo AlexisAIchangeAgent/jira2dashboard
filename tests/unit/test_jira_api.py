@@ -7,32 +7,30 @@ import pytest
 
 from jira2dashboard.mockjira import api, jql
 from jira2dashboard.mockjira.generator import generate
-from jira2dashboard.params.model import load_all, project_keys
+from jira2dashboard.mockjira.generator import filter_of, project_keys
 from jira2dashboard.standalone import jira_api as J
 
-PROJECTS = [("TA", "Team", "Alpha"), ("PRG", "Program", ""), ("TB", "Team", "Beta")]
+
+def test_the_jql_is_the_filter_alone_in_parentheses_with_a_fixed_order():
+    """AL, 2026-12-06: the Filter of Config is the whole JQL (no sheet Projects); modJira.ExtractionJql writes the same text."""
+    assert J.extraction_jql(" project in (ABC, DEF) AND updated >= -90d ") == "(project in (ABC, DEF) AND updated >= -90d) ORDER BY key ASC"
+    assert J.extraction_jql("assignee = currentUser() OR reporter = x") == "(assignee = currentUser() OR reporter = x) ORDER BY key ASC"
 
 
-def test_the_jql_takes_the_program_first_then_the_filter_and_a_fixed_order():
-    assert J.projects_jql(PROJECTS) == 'project in ("PRG","TA","TB") ORDER BY key ASC'
-    assert J.projects_jql(PROJECTS, " updated >= -90d ") == (
-        'project in ("PRG","TA","TB") AND (updated >= -90d) ORDER BY key ASC')
-    assert J.projects_jql([(' A"B ', "Team", "x")]) == 'project in ("AB") ORDER BY key ASC'
-
-
-@pytest.mark.parametrize("projects, extra, code", [([], "", 600), (PROJECTS, "status = Done order by key", 603)])
-def test_the_jql_is_refused_like_in_the_vba(projects, extra, code):
+def test_a_filter_with_its_own_order_is_refused_like_in_the_vba():
     with pytest.raises(J.JiraError) as error:
-        J.projects_jql(projects, extra)
-    assert error.value.code == code
+        J.extraction_jql("status = Done order by key")
+    assert error.value.code == 603
 
 
 def test_the_fake_jira_understands_the_jql():
-    projects = [row for s in load_all() if s.name == "Projects" for row in s.rows]
     dataset = generate(issues=40, projects=project_keys())
-    page = api.search(dataset, {"jql": J.projects_jql(projects), "fields": ["key"], "maxResults": 100},
+    page = api.search(dataset, {"jql": J.extraction_jql(filter_of(project_keys())), "fields": ["key"], "maxResults": 100},
                       tz=120, base_url="http://x", page_clamp=100)
     assert len(page["issues"]) == 40 and page["isLast"] is True
+    page = api.search(dataset, {"jql": J.extraction_jql(filter_of(project_keys()[:1])), "fields": ["key"], "maxResults": 100},
+                      tz=120, base_url="http://x", page_clamp=100)
+    assert {i["key"].split("-")[0] for i in page["issues"]} == {project_keys()[0]}      # only what the Filter names
 
 
 def test_the_fields_asked_for_are_the_system_ones_then_the_configured_ids():

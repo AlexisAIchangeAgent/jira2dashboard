@@ -20,7 +20,7 @@ from jira2dashboard.params.model import (CONFIG_PARAMETERS, SPECS, ParamSheet, P
                                          shape_problems)
 from jira2dashboard.standalone.xlsx_read import read_sheets
 
-SHEETS = ("Config", "Projects", "Iterations", "PIs", "Workflows", "Transitions")
+SHEETS = ("Config", "Iterations", "PIs", "Workflows", "Transitions")
 OPTIONAL = {("Config", "Example"), ("Config", "Mandatory"), ("Config", "Description")}
 DATE_COLUMNS = {("Iterations", "Start"), ("Iterations", "End"), ("PIs", "Start"), ("PIs", "End")}
 EPOCH = dt.datetime(1899, 12, 30)
@@ -181,7 +181,6 @@ class RunSettings:
     mode: str                          # FlowLoadMode, A or B
     predictability_mode: str           # PredictabilityMode, A or B (Feature Predictability: the commitment only, or also the added)
     iterations: list[Iteration]
-    projects: list[tuple[str, str, str]]   # Project | Role | Team
     rules: Rules
     moves: Moves
     checks: CheckSettings
@@ -226,6 +225,5 @@ def run_settings(sheets: list[ParamSheet], required: tuple[str, ...] | None = No
         fields={name: values[name] for name in FIELD_PARAMETERS}, blocks_link_type=values["BlocksLinkType"],
         as_of=as_of, mode=values["FlowLoadMode"].strip().upper(),
         predictability_mode=values["PredictabilityMode"].strip().upper(), iterations=iterations,
-        projects=[tuple(row) for row in by_name["Projects"].rows],
         rules=Rules.from_params(sheets), moves=Moves.from_params(sheets), checks=CheckSettings.from_params(sheets),
         project_admin=is_yes(values["IsUserProjectAdmin"]))

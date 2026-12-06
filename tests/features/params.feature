@@ -29,11 +29,11 @@ Fonctionnalité: Paramètres écrits dans le classeur
   Scénario: La feuille Config dit quels paramètres sont obligatoires
     Soit les fichiers de paramètres du dépôt
     Quand je les charge
-    Alors les paramètres obligatoires de la feuille Config sont "BaseUrl, Email, ApiToken, FlowLoadMode, PredictabilityMode, FeatureTypes, BlocksLinkType, FillRateThreshold"
+    Alors les paramètres obligatoires de la feuille Config sont "BaseUrl, Email, ApiToken, Filter, FlowLoadMode, PredictabilityMode, FeatureTypes, BlocksLinkType, FillRateThreshold"
 
   Scénario: Une valeur de Mandatory autre que True ou False est refusée
     Soit les fichiers de paramètres du dépôt
-    Quand je remplace "| Filter |  | updated >= -90d | False |" par "| Filter |  | updated >= -90d | Maybe |" dans "config.md"
+    Quand je remplace "| Filter |  | project in (ABC, DEF) AND updated >= -90d | True |" par "| Filter |  | project in (ABC, DEF) AND updated >= -90d | Maybe |" dans "config.md"
     Et je les charge
     Alors le chargement est refusé avec "Config_from_user: Mandatory of Filter must be True or False, got 'Maybe'"
 
@@ -45,7 +45,7 @@ Fonctionnalité: Paramètres écrits dans le classeur
 
   Scénario: Un paramètre sans exemple est refusé
     Soit les fichiers de paramètres du dépôt
-    Quand je remplace "| Filter |  | updated >= -90d |" par "| Filter |  |  |" dans "config.md"
+    Quand je remplace "| Filter |  | project in (ABC, DEF) AND updated >= -90d |" par "| Filter |  |  |" dans "config.md"
     Et je les charge
     Alors le chargement est refusé avec "Config_from_user: give Filter an example"
 
@@ -55,16 +55,13 @@ Fonctionnalité: Paramètres écrits dans le classeur
     Et je les charge
     Alors le chargement est refusé avec "Config_from_user: BlocksLinkType is mandatory: give it a value"
 
-  Scénario: Les projets à extraire et le rôle de chacun sont dans la feuille Projects
+  # AL, 2026-12-06: le Filter seul dit ce qui est lu; un ticket d'un type de FeatureTypes est une Feature de l'ART, tout autre ticket est
+  # de l'équipe de son projet.
+  Scénario: Il n'y a pas de feuille Projects, le Filter est le JQL et il est obligatoire
     Soit les fichiers de paramètres du dépôt
     Quand je les charge
-    Alors la feuille "Projects" a 9 lignes
-
-  Scénario: Deux projets Program sont refusés
-    Soit les fichiers de paramètres du dépôt
-    Quand je remplace "| AAA | Team | AAA |" par "| AAA | Program |  |" dans "projects.md"
-    Et je les charge
-    Alors le chargement est refusé avec "exactly one Program project is needed, found 2"
+    Alors il n'y a pas de feuille "Projects"
+    Et le paramètre "Filter" est obligatoire et vide dans le dépôt
 
   @excel
   Plan du scénario: Le classeur contient les paramètres du dépôt
@@ -74,7 +71,6 @@ Fonctionnalité: Paramètres écrits dans le classeur
     Exemples:
       | feuille      | fichier          |
       | Config       | config.md        |
-      | Projects     | projects.md      |
       | Iterations      | iterations.md       |
       | PIs          | pis.md           |
       | Workflows    | workflows.md     |

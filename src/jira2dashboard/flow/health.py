@@ -3,10 +3,9 @@ adds nothing). The Python twin of modHealth.HealthFields (same fields, same orde
 Python path (its sheet Run and python.log). They say WHY a figure or a chart is empty, with numbers and status or type names, never a value of a ticket:
   No start status                    a workflow kind that has tickets and no IsStart status: no StartUtc, so no Flow Time, Flow Efficiency or Flow Load
   No Wait status                     Flow Efficiency is not computable (Jira cannot say which in-progress statuses wait)
-  Not Features                       tickets of the Program that are not Features (team "ART (other types)"), and a FeatureTypes that matches none
+  FeatureTypes                       a FeatureTypes that matches no ticket read (a type named otherwise in Jira): the ART has no Feature
   Done outside the iterations        done tickets whose DoneUtc falls in no iteration (no metric counts them)
   PIs without dates                  PIs of the sheet PIs with no Start and no End: left out of the metrics (AL, 2026-11-25)
-  Without a team                     tickets whose Team is empty
   Statuses not in Workflows          statuses of the history that no rule knows (Unclassified)
   Statuses unknown to Jira           a status that the sheet Workflows or Config FeatureStartStatuses / TeamStartStatuses names and no source of Jira
                                      knows (AL, 2026-11-27: the exception "À déployer" ruled nothing, Jira spells it "A déployer"); the WARN J2D-CFG-017
@@ -26,7 +25,7 @@ import re
 from jira2dashboard import sheet_names as S
 from jira2dashboard.flow import status_rules as SR
 from jira2dashboard.flow.itemflow import ItemFlow
-from jira2dashboard.flow.model import ART, BACKLOG, OTHER_TYPES, UNCLASSIFIED, WAIT, FlowIssue, Iteration, Rules
+from jira2dashboard.flow.model import ART, BACKLOG, UNCLASSIFIED, WAIT, FlowIssue, Iteration, Rules
 from jira2dashboard.flow.velocity_check import VelocityCheck
 
 MAX_NAMES = 5                                   # names shown in a field, then ", ..."
@@ -36,15 +35,12 @@ KINDS = ("Feature", "Team")
 # the literal parts of the texts, the same in modHealth.bas
 NO_START = " (no Flow Time, Flow Efficiency or Flow Load): no status in progress, or a start status that Jira does not know in "
 NO_WAIT = " | No Wait status (no Flow Efficiency): set Category = Wait on the statuses where the work waits in "
-NOT_FEATURES = " tickets of the Program (team "
-LEFT_OUT = ", left out of the ART metrics)"
-MATCHES_NONE = """ matches no ticket of the Program (types read: """
+MATCHES_NONE = """ matches no ticket (types read: """
 TYPE_IT = "): type the name of the Feature type of Jira in "
 OUTSIDE = " done tickets (no metric counts them): "
 ADD_ITERATIONS = "add iterations to "
 UNDATED = " | PIs without dates: "
 UNDATED_WHY = "): left out of the metrics, type their Start and End in "
-WITHOUT_TEAM = " tickets (a ticket takes its team from "
 UNKNOWN = "): add them to "
 SAME_SECOND = " | Started in the second of the backlog entry: "
 SAME_SECOND_WHY = " tickets (no StartUtc, so left out of Flow Time and Flow Load)"
@@ -63,8 +59,8 @@ FIELD_COLUMNS = (("WorkTypeField", "WorkType"), ("StoryPointsField", "StoryPoint
 _FIELD_ID = re.compile(r"[A-Za-z0-9_.]+")          # an id of Jira: customfield_10200, fixVersions...; a name has a space or an accent
 GAP = " | VelocityCheck gap: "
 REVIEW = " controls to review (sheet "
-VBA_TEXTS = (" | No start status: ", NO_START, NO_WAIT, " | Not Features: ", NOT_FEATURES, LEFT_OUT, " | FeatureTypes ", TYPE_IT,
-             " | Done outside the iterations: ", OUTSIDE, ADD_ITERATIONS, UNDATED, UNDATED_WHY, " | Without a team: ", WITHOUT_TEAM, " | Statuses not in Workflows: ", UNKNOWN,
+VBA_TEXTS = (" | No start status: ", NO_START, NO_WAIT, " | FeatureTypes ", MATCHES_NONE, TYPE_IT,
+             " | Done outside the iterations: ", OUTSIDE, ADD_ITERATIONS, UNDATED, UNDATED_WHY, " | Statuses not in Workflows: ", UNKNOWN,
              " with a Category", UNKNOWN_STATUSES, UNKNOWN_STATUSES_WHY, EMPTY_FIELDS, NOT_AN_ID, EMPTY_FIELDS_WHY, SAME_SECOND, SAME_SECOND_WHY, AS_OF,
              AS_OF_WHY, AS_OF_FIX, GAP, " rows (sheet ", " | Reconciliation: ", REVIEW)
 
@@ -88,20 +84,16 @@ def no_wait_status(issues: list[FlowIssue], rules: Rules) -> str:
     return f"{NO_WAIT}{S.of('Workflows')}"
 
 
-def not_features(items: list[ItemFlow], feature_types: str) -> str:
-    other = [i for i in items if i.team == OTHER_TYPES]
-    if not other:
+def no_feature(items: list[ItemFlow], feature_types: str) -> str:
+    """Tickets read and none of a type of FeatureTypes (AL, 2026-11-27: the client's Features are "Fonctionnalité"): the ART has nothing to count."""
+    if not items or any(i.team == ART for i in items):
         return ""
-    art = sum(1 for i in items if i.team == ART)
-    out = f" | Not Features: {len(other)} of {len(other) + art}{NOT_FEATURES}{OTHER_TYPES} in {S.of('ItemFlow')}{LEFT_OUT}"
-    if art == 0:
-        names, _n = _names(i.type.strip() for i in other)
-        out += f' | FeatureTypes "{feature_types}"{MATCHES_NONE}{names}{TYPE_IT}{S.of("Config")}'
-    return out
+    names, _n = _names(i.type.strip() for i in items)
+    return f' | FeatureTypes "{feature_types}"{MATCHES_NONE}{names}{TYPE_IT}{S.of("Config")}'
 
 
 def outside_iterations(items: list[ItemFlow], iterations: list[Iteration]) -> str:
-    done = [i for i in items if i.team != OTHER_TYPES and i.done is not None]
+    done = [i for i in items if i.done is not None]
     out = sum(1 for i in done if not any(it.contains(i.done) for it in iterations))
     return f" | Done outside the iterations: {out} of {len(done)}{OUTSIDE}{ADD_ITERATIONS}{S.of('Iterations')}" if out else ""
 
@@ -110,11 +102,6 @@ def pis_without_dates(names) -> str:
     """The PIs of the sheet PIs with no Start and no End (CheckSettings.undated_pis), in the order of the sheet."""
     shown, n = _names(names)
     return f"{UNDATED}{n} ({shown}{UNDATED_WHY}{S.of('PIs')}" if n else ""
-
-
-def without_team(items: list[ItemFlow]) -> str:
-    n = sum(1 for i in items if not (i.team or "").strip())
-    return f" | Without a team: {n}{WITHOUT_TEAM}{S.of('Projects')})" if n else ""
 
 
 def unclassified_statuses(items: list[ItemFlow]) -> str:
@@ -187,8 +174,8 @@ def health_fields(issues: list[FlowIssue], items: list[ItemFlow], rules: Rules, 
                   checks: list[VelocityCheck], verdicts: list[str], feature_types: str, undated_pis=(), fields=()) -> list[str]:
     """The fields in the order of modHealth.HealthFields; `items[n]` is the ItemFlow of `issues[n]`, `verdicts` the results of the Reconciliation,
     `feature_types` the text of Config.FeatureTypes, `undated_pis` the PIs of the sheet PIs without dates, `fields` the fields_filled of Config."""
-    found = (no_start_status(issues, rules), no_wait_status(issues, rules), not_features(items, feature_types), outside_iterations(items, iterations),
-             pis_without_dates(undated_pis), without_team(items), unclassified_statuses(items), unknown_statuses(rules, items),
+    found = (no_start_status(issues, rules), no_wait_status(issues, rules), no_feature(items, feature_types), outside_iterations(items, iterations),
+             pis_without_dates(undated_pis), unclassified_statuses(items), unknown_statuses(rules, items),
              empty_fields(list(fields), len(issues)), same_second_starts(issues, items, rules), as_of_before_data(items, as_of),
              velocity_check_gap(checks), reconciliation_findings(verdicts))
     return [f for f in found if f]

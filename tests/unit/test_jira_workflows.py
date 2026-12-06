@@ -35,11 +35,11 @@ def test_a_workflow_is_known_once_its_moves_were_read_and_a_move_is_allowed_insi
     assert INFO.allowed("WF-A", "Open", "Doing") and not INFO.allowed("WF-A", "Open", "Closed") and not INFO.allowed("WF-B", "Open", "Doing")
 
 
-def test_the_depths_of_the_features_come_from_the_workflows_of_their_types_in_the_program_projects_only():
-    assert INFO.feature_depths(["PRG"], ["Feature"]) == {"Open": 0, "Doing": 1, "Closed": 2}
-    assert INFO.feature_depths(["PRG"], ["Feature", "Epic"]) == {"Open": 0, "Doing": 1, "Closed": 2, "New": 0, "Review": 1}   # the smallest depth wins
-    assert INFO.feature_depths(["PRG"], ["Story"]) == {}                                                   # Story belongs to TEAM, not to the Program
-    assert INFO.feature_depths([], ["Feature"]) == {} and INFO.feature_depths(["PRG"], ["Unknown"]) == {}
+def test_the_depths_of_the_features_come_from_the_workflows_of_their_types_in_any_project():
+    assert INFO.feature_depths(["Feature"]) == {"Open": 0, "Doing": 1, "Closed": 2}
+    assert INFO.feature_depths(["Feature", "Epic"]) == {"Open": 0, "Doing": 1, "Closed": 2, "New": 0, "Review": 1}   # the smallest depth wins
+    assert INFO.feature_depths(["Story"]) == {"New": 0, "Review": 1, "Doing": 2}                         # a Feature type of TEAM counts too (AL, 2026-12-06)
+    assert INFO.feature_depths([]) == {} and INFO.feature_depths(["Unknown"]) == {}
 
 
 # --- the reading of the preview --------------------------------------------------------------------------------------------------------
@@ -95,7 +95,7 @@ def test_the_workflows_of_the_projects_are_read_with_the_projects_call_then_the_
     info = read_workflows(client, ["PRG"])
     assert client.calls == [("GET", "/rest/api/3/project/search"), ("POST", "/rest/api/3/workflows/preview")]
     assert info.workflow_of == {("PRG", "Feature"): "WF-A"} and info.starts == {"Doing"} and info.free == {"Parked"}
-    assert info.feature_depths(["PRG"], ["Feature"]) == {"Open": 0, "Doing": 1, "Closed": 2}
+    assert info.feature_depths(["Feature"]) == {"Open": 0, "Doing": 1, "Closed": 2}
 
 
 def test_a_projects_page_that_is_not_the_last_asks_for_the_next_one():
@@ -118,30 +118,14 @@ def test_another_error_stops_the_reading_and_the_warning_gives_its_support_code(
     assert "J2D-JIRA-030 | the workflows of Jira could not be read (J2D-JIRA-500)" in caplog.text
 
 
-def test_the_keys_jira_did_not_give_back_are_named_in_the_log_and_sent_in_capitals(caplog):
-    """AL, 2026-11-26: the example keys left in Projects_from_user gave Projects 0, Workflows 0 and a count only. The keys go in capitals
-    (Jira Cloud's keys are; JQL ignores the case, project/search is not said to) and the ones Jira did not give back are named, case ignored."""
+def test_the_keys_go_in_capitals_and_none_is_warned_missing(caplog):
+    """The keys are those of the tickets read (AL, 2026-12-06: no sheet Projects, J2D-CFG-016 retired): they go in capitals (Jira Cloud's keys are)."""
     client = Client([PROJECTS, PREVIEW])
     calls = []
     client.call = lambda method, path, what, body=None, _call=client.call: calls.append(path) or _call(method, path, what, body)
-    read_workflows(client, ["prg", "TTT", "Phoenix train"])
-    assert calls[0].startswith("/rest/api/3/project/search?keys=PRG&keys=TTT&keys=PHOENIX%20TRAIN&")
-    assert ("J2D-CFG-016 | project keys not found in Jira: 2 of 3 (sheet Projects_from_user: the keys, not the names): TTT, "
-            "Phoenix train") in caplog.text
-
-
-def test_the_keys_not_found_are_warned_even_when_a_preview_fails_afterwards(caplog):
-    """As the VBA (ReadWorkflowRules): the keys are known once project/search has answered, so a preview that fails later loses nothing of it."""
-    client = Client([PROJECTS, J.JiraError(602, "HTTP 500: Jira is down")])
-    assert read_workflows(client, ["PRG", "XX"]) == JiraWorkflows()
-    assert "J2D-CFG-016 | project keys not found in Jira: 1 of 2" in caplog.text and ": XX" in caplog.text
-    assert "J2D-JIRA-030 | the workflows of Jira could not be read (J2D-JIRA-500)" in caplog.text
-
-
-def test_missing_keys_keeps_the_order_of_the_sheet_and_ignores_case():
-    from jira2dashboard.standalone.workflows import missing_keys
-    assert missing_keys(["B", "a", "C"], {"A"}) == ["B", "C"]
-    assert missing_keys(["A"], {"a"}) == [] and missing_keys([], set()) == []
+    read_workflows(client, ["prg", "TTT"])
+    assert calls[0].startswith("/rest/api/3/project/search?keys=PRG&keys=TTT&")
+    assert "J2D-CFG-016" not in caplog.text
 
 
 def test_a_refused_call_gives_nothing_and_never_raises():
@@ -224,6 +208,6 @@ def test_the_jira_workflows_of_a_rule_are_those_of_its_kind_that_hold_its_status
     from jira2dashboard.flow import jira_workflows as JW
     info = JiraWorkflows(workflow_of={("PRG", "Feature"): "WF-P", ("TEAM", "Story"): "WF-T", ("TEAM2", "Story"): "WF-T2"},
                          statuses={"WF-P": ("To do", "Doing"), "WF-T": ("To do",), "WF-T2": ("To do", "Doing"), "WF-X": ("Lost",)})
-    assert JW.jira_workflow_names(info, "PRG") == {("Feature", "To do"): "WF-P", ("Feature", "Doing"): "WF-P", ("Team", "To do"): "WF-T, WF-T2",
-                                                   ("Team", "Doing"): "WF-T2"}
-    assert JW.jira_workflow_names(JiraWorkflows(), "PRG") == {}
+    assert JW.jira_workflow_names(info, frozenset({"Feature"})) == {("Feature", "To do"): "WF-P", ("Feature", "Doing"): "WF-P",
+                                                                    ("Team", "To do"): "WF-T, WF-T2", ("Team", "Doing"): "WF-T2"}
+    assert JW.jira_workflow_names(JiraWorkflows(), frozenset({"Feature"})) == {}

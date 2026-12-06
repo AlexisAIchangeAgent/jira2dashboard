@@ -6,11 +6,9 @@ Option Explicit
 '   No start status               a workflow kind that has tickets and no IsStart status in StatusRules: no StartUtc, so no Flow Time,
 '                                 Flow Efficiency or Flow Load (AL, 2026-11-22: "flow metrics are still not computable")
 '   No Wait status                no status of StatusRules is Wait: Flow Efficiency is not computable
-'   Not Features                  tickets of the Program that are not Features (team "ART (other types)" in ItemFlow): left out of the ART metrics;
-'                                 and, when the ART has no Feature at all, that FeatureTypes matches none of them (a type named otherwise in Jira)
+'   FeatureTypes matches no ticket  tickets read and none of a type of FeatureTypes (a type named otherwise in Jira): the ART has nothing to count
 '   Done outside the iterations   tickets whose DoneUtc falls in no iteration of the sheet Iterations (no metric counts them)
 '   PIs without dates             PIs of the sheet PIs with no Start and no End: left out of the metrics (AL, 2026-11-25)
-'   Without a team                tickets whose Team is empty (the Team comes from the sheet Projects)
 '   Statuses not in Workflows     statuses of the history that the sheet Workflows lacks (category Unclassified: the Flow
 '                                 Efficiency is not computable and the Done of the ticket is not known)
 ' Started in the second of the backlog entry   tickets without a StartUtc that entered a start status in the same second as their last
@@ -25,7 +23,6 @@ Private Const MAX_NAMES As Long = 5
 Private Const UNKNOWN_STATUSES_CODE As String = "J2D-CFG-017"   ' a status that a setting names and Jira does not know (flow/health.UNKNOWN_STATUSES_CODE)
 Private Const EMPTY_FIELDS_CODE As String = "J2D-CFG-018"       ' a ...Field of Config empty in every ticket (flow/health.EMPTY_FIELDS_CODE)
 Private Const PROGRAM_TEAM As String = "ART"             ' the team of the Features of the Program (flow/model.ART)
-Private Const OTHER_TEAM As String = "ART (other types)"  ' the team of the other tickets of the Program (flow/model.OTHER_TYPES)
 Private Const FILL_LINE_MAX As Long = 270                ' a log line is cut at 300 characters: the fill counts go on a next line (raw_types.FILL_LINE_MAX)
 Private Const BLOCK_ROWS As Long = 2000                  ' rows of a column read at once while the first filled cells are looked for
 Private Const TYPE_SAMPLE As Long = 20                  ' the first filled cells of a column whose kinds the log counts (raw_types.SAMPLE)
@@ -43,8 +40,8 @@ Public Function HealthFields(ByVal wb As Object) As String
     Set kinds = KindsWithTickets(wb)
     Set starts = CreateObject("Scripting.Dictionary")
     ruled = RuleFacts(wb, starts, waitFound)
-    found = found & NoStartStatus(kinds, starts, ruled) & NoWaitStatus(kinds, waitFound, ruled) & NotFeatures(wb) & OutsideIterations(wb) & _
-            PisWithoutDates(wb) & WithoutTeam(wb) & UnclassifiedStatuses(wb) & UnknownStatuses(wb) & EmptyFields(wb) & SameSecondStarts(wb) & AsOfBeforeData(wb) & _
+    found = found & NoStartStatus(kinds, starts, ruled) & NoWaitStatus(kinds, waitFound, ruled) & NoFeature(wb) & OutsideIterations(wb) & _
+            PisWithoutDates(wb) & UnclassifiedStatuses(wb) & UnknownStatuses(wb) & EmptyFields(wb) & SameSecondStarts(wb) & AsOfBeforeData(wb) & _
             VelocityCheckGap(wb) & ReconciliationFindings(wb) & CellsInError(wb)
     LogEnd "health"
     HealthFields = found
@@ -264,64 +261,49 @@ Private Function ReconciliationFindings(ByVal wb As Object) As String
     End If
 End Function
 
-Private Function IsOtherTeam(ByVal team As Variant, ByVal r As Long) As Boolean
-    ' True when row r of the column Team (a 2-D array, or Empty) is the team of the Program tickets that are not Features.
-    If IsEmpty(team) Then Exit Function
-    If IsError(team(r, 1)) Then Exit Function
-    IsOtherTeam = (StrComp(TrimWhite(CStr(team(r, 1) & "")), OTHER_TEAM, vbTextCompare) = 0)
-End Function
-
-Private Function NotFeatures(ByVal wb As Object) As String
-    ' The Program tickets that are not Features, and (when the ART has none) a FeatureTypes that matches nothing. Numbers and type names only.
-    Dim team As Variant, typ As Variant, r As Long, nOther As Long, nArt As Long, seen As Object, names As String, n As Long, name As String, wanted As String
+Private Function NoFeature(ByVal wb As Object) As String
+    ' Tickets read and none of a type of FeatureTypes (AL, 2026-11-27: the client's Features are "Fonctionnalite"): the ART has nothing to count. The types
+    ' read are named (the person's configuration, no value of a ticket). Python: flow/health.no_feature.
+    Dim team As Variant, typ As Variant, r As Long, nRows As Long, seen As Object, names As String, n As Long, name As String, wanted As String
+    Dim ws As Object, headerRow As Long, firstCol As Long, nCols As Long
+    If Not TableShape(wb, "Issues", ws, headerRow, firstCol, nCols, nRows) Then Exit Function    ' no ticket read: nothing to match
     team = ColumnValues(TableOf(wb, "ItemFlow"), "Team")
     If IsEmpty(team) Then Exit Function
     typ = ColumnValues(TableOf(wb, "ItemFlow"), "Type")
     Set seen = CreateObject("Scripting.Dictionary")
     For r = 1 To UBound(team, 1)
-        If IsOtherTeam(team, r) Then
-            nOther = nOther + 1
-            If Not IsEmpty(typ) Then
-                If Not IsError(typ(r, 1)) Then
-                    name = TrimWhite(CStr(typ(r, 1) & ""))
-                    If Len(name) > 0 And Not seen.Exists(name) Then
-                        seen(name) = True
-                        n = n + 1
-                        If n <= MAX_NAMES Then names = names & IIf(Len(names) > 0, ", ", "") & name
-                    End If
+        If Not IsError(team(r, 1)) Then
+            If StrComp(TrimWhite(CStr(team(r, 1) & "")), PROGRAM_TEAM, vbTextCompare) = 0 Then Exit Function
+        End If
+        If Not IsEmpty(typ) Then
+            If Not IsError(typ(r, 1)) Then
+                name = TrimWhite(CStr(typ(r, 1) & ""))
+                If Len(name) > 0 And Not seen.Exists(name) Then
+                    seen(name) = True
+                    n = n + 1
+                    If n <= MAX_NAMES Then names = names & IIf(Len(names) > 0, ", ", "") & name
                 End If
             End If
-        ElseIf Not IsError(team(r, 1)) Then
-            If StrComp(TrimWhite(CStr(team(r, 1) & "")), PROGRAM_TEAM, vbTextCompare) = 0 Then nArt = nArt + 1
         End If
     Next r
-    If nOther = 0 Then Exit Function
     Cov "HLT59"
-    NotFeatures = " | Not Features: " & nOther & " of " & (nOther + nArt) & " tickets of the Program (team " & OTHER_TEAM & " in " & SheetName("ItemFlow") & _
-                  ", left out of the ART metrics)"
-    If nArt = 0 Then
-        Cov "HLT60"
-        If SheetExists(wb, "Config") Then wanted = ConfigValue(wb.Worksheets(SheetName("Config")), "FeatureTypes")
-        NotFeatures = NotFeatures & " | FeatureTypes """ & wanted & """ matches no ticket of the Program (types read: " & names & IIf(n > MAX_NAMES, ", ...", "") & _
-                      "): type the name of the Feature type of Jira in " & SheetName("Config")
-    End If
+    If SheetExists(wb, "Config") Then wanted = ConfigValue(wb.Worksheets(SheetName("Config")), "FeatureTypes")
+    NoFeature = " | FeatureTypes """ & wanted & """" & " matches no ticket (types read: " & names & IIf(n > MAX_NAMES, ", ...", "") & _
+                "): type the name of the Feature type of Jira in " & SheetName("Config")
 End Function
 
 Private Function OutsideIterations(ByVal wb As Object) As String
-    Dim done As Variant, starts As New Collection, ends As New Collection, row As Variant, s As Variant, e As Variant, team As Variant
+    Dim done As Variant, starts As New Collection, ends As New Collection, row As Variant, s As Variant, e As Variant
     Dim r As Long, nDone As Long, nOut As Long
     If Not SheetExists(wb, "Iterations") Then Exit Function
     done = ColumnValues(TableOf(wb, "ItemFlow"), "DoneUtc")
     If IsEmpty(done) Then Exit Function
-    team = ColumnValues(TableOf(wb, "ItemFlow"), "Team")                       ' the tickets "ART (other types)" feed no metric: not counted here
     For Each row In ReadTable(wb.Worksheets(SheetName("Iterations")))
         s = SerialOf(row("Start")): e = SerialOf(row("End"))
         If Not IsEmpty(s) And Not IsEmpty(e) Then starts.Add s: ends.Add e
     Next row
     For r = 1 To UBound(done, 1)
-        If IsOtherTeam(team, r) Then
-            Cov "HLT61"
-        ElseIf IsDoneDate(done(r, 1)) Then
+        If IsDoneDate(done(r, 1)) Then
             nDone = nDone + 1
             If Not InAnIteration(CDbl(done(r, 1)), starts, ends) Then nOut = nOut + 1
         End If
@@ -350,23 +332,6 @@ Private Function PisWithoutDates(ByVal wb As Object) As String
         Cov "HLT70"
         PisWithoutDates = " | PIs without dates: " & n & " (" & names & IIf(n > MAX_NAMES, ", ...", "") & _
                           "): left out of the metrics, type their Start and End in " & SheetName("PIs")
-    End If
-End Function
-
-Private Function WithoutTeam(ByVal wb As Object) As String
-    Dim team As Variant, r As Long, n As Long
-    team = ColumnValues(TableOf(wb, "ItemFlow"), "Team")
-    If IsEmpty(team) Then Exit Function
-    For r = 1 To UBound(team, 1)
-        If IsError(team(r, 1)) Then
-            n = n + 1
-        ElseIf Len(TrimWhite(CStr(team(r, 1) & ""))) = 0 Then
-            n = n + 1
-        End If
-    Next r
-    If n > 0 Then
-        Cov "HLT04"
-        WithoutTeam = " | Without a team: " & n & " tickets (a ticket takes its team from " & SheetName("Projects") & ")"
     End If
 End Function
 
@@ -453,7 +418,7 @@ Private Function UnknownStatuses(ByVal wb As Object) As String
     End If
     Exit Function
 Failed:
-    Cov "HLT74"
+    Cov "HLT04"
     UnknownStatuses = ""
 End Function
 
@@ -489,13 +454,13 @@ Private Function EmptyFields(ByVal wb As Object) As String
                 n = n + 1
                 If n <= MAX_NAMES Then
                     names = names & IIf(Len(names) > 0, ", ", "") & CStr(pairs(i))
-                    If value Like "*[!A-Za-z0-9_.]*" Then Cov "HLT72": names = names & " (" & value & ": not a field id" & ")"
+                    If value Like "*[!A-Za-z0-9_.]*" Then Cov "HLT61": names = names & " (" & value & ": not a field id" & ")"
                 End If
             End If
         End If
     Next i
     If n > 0 Then
-        Cov "HLT73"
+        Cov "HLT60"
         EmptyFields = " | Fields empty in every ticket: " & n & " (" & names & IIf(n > MAX_NAMES, ", ...", "") & _
                       "): type the id of the field (customfield_ and digits, listed in " & SheetName("JiraFields") & ") in " & SheetName("Config")
         LogLine "WARN", EMPTY_FIELDS_CODE & " | a field of " & SheetName("Config") & " is empty in every ticket" & Mid$(EmptyFields, Len(" | Fields empty in every ticket") + 1)

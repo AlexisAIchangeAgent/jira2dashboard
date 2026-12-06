@@ -14,8 +14,8 @@ from jira2dashboard.flow.iteration_features import IterationFeatures, carry_over
 from jira2dashboard.flow.metric_checks import (flow_distribution_check, flow_efficiency_check, flow_load_check, flow_time_check,
                                                in_process_at_end)
 from jira2dashboard.flow.metrics import TeamIterationMetrics
-from jira2dashboard.flow.model import ART, OTHER_TYPES, UNCLASSIFIED, WAIT, FlowIssue, Iteration, Rules, status_key
-from jira2dashboard.flow.trace import ACCOUNT_COUNTED, ACCOUNT_OTHER, ACCOUNTS, CUTOFF_HOURS, MetricItems, account, metric_items, trace
+from jira2dashboard.flow.model import ART, UNCLASSIFIED, WAIT, FlowIssue, Iteration, Rules, status_key
+from jira2dashboard.flow.trace import ACCOUNT_COUNTED, ACCOUNTS, CUTOFF_HOURS, MetricItems, account, metric_items, trace
 
 POPULATION = "Tickets read from Jira = tickets of ItemFlow"
 ACCOUNTS_ADD_UP = "Every ticket sits in one account"
@@ -32,7 +32,7 @@ CARRY_OVER = "What an iteration carries over = what the next one of the PI engag
 UNIQUE = "No ticket twice in the Done list"
 CUTOFF = f"Tickets done within {CUTOFF_HOURS} hours of an iteration boundary (to review)"
 CLASSIFIED = "Statuses of the changelog of the counted tickets all classified in Workflows"
-FEATURE_TYPES = "FeatureTypes matches at least one ticket of the Program"
+FEATURE_TYPES = "FeatureTypes matches at least one ticket"
 # AL, 2026-11-22: the two settings without which Flow Time, Flow Efficiency and Flow Load cannot be computed (no control said it: every row stayed OK)
 START_STATUS = "Every workflow kind with tickets has a start status (IsStart)"
 WAIT_STATUS = "A status is declared Wait (Flow Efficiency)"
@@ -76,7 +76,6 @@ def reconcile(issues: list[FlowIssue], items: list[ItemFlow], metrics: list[Team
     counted = [r for r in lists.done if r[7] == 1]
     accounts = Counter(account(item, trace(item, iterations, pis).done_iteration != "") for item in items)
     rows = Counter((r[0], r[3]) for r in lists.done)
-    program = [i for i in issues if i.workflow == "Feature"]
     by_name = {i.name: i for i in iterations}
     values = {
         POPULATION: (len(issues), len(items)),
@@ -97,8 +96,8 @@ def reconcile(issues: list[FlowIssue], items: list[ItemFlow], metrics: list[Team
         CARRY_OVER: (0, carry_over_gap(features or [])),
         UNIQUE: (0, len(lists.done) - len({r[4] for r in lists.done})),
         CUTOFF: (0, len(lists.cutoff)),
-        CLASSIFIED: (0, sum(1 for item in items if item.team != OTHER_TYPES for visit in item.intervals if visit.category == UNCLASSIFIED)),
-        FEATURE_TYPES: (1, 1 if not program else min(1, sum(1 for i in items if i.team == ART))),
+        CLASSIFIED: (0, sum(1 for item in items for visit in item.intervals if visit.category == UNCLASSIFIED)),
+        FEATURE_TYPES: (1, 1 if not items else min(1, sum(1 for i in items if i.team == ART))),
         START_STATUS: (0, sum(1 for kind in ("Feature", "Team") if any(i.workflow == kind for i in issues) and not rules.has_start(kind))),
         WAIT_STATUS: (1, 1 if not issues else min(1, sum(1 for r in rules.listed() if r.category == WAIT))),
         HISTORIES: (0, sum(1 for ids in flags.values() for check in ("DC06", "DC07") if check in ids)),
@@ -110,14 +109,9 @@ def reconcile(issues: list[FlowIssue], items: list[ItemFlow], metrics: list[Team
 
 
 def unclassified(items: list[ItemFlow]) -> list[tuple]:
-    """The statuses that no rule classifies, one row per status in the order of the names: status, intervals of the counted tickets, intervals of the
-    tickets left out (the team "ART (other types)"): the first number is what the control counts, the second tells that it is not the ART's business."""
-    counted, left_out = Counter(), Counter()
-    for item in items:
-        for visit in item.intervals:
-            if visit.category == UNCLASSIFIED:
-                (left_out if item.team == OTHER_TYPES else counted)[visit.status] += 1
-    return [(status, counted[status], left_out[status]) for status in sorted(set(counted) | set(left_out))]
+    """The statuses that no rule classifies, one row per status in the order of the names: status, its intervals (what the control counts)."""
+    counted = Counter(visit.status for item in items for visit in item.intervals if visit.category == UNCLASSIFIED)
+    return [(status, counted[status]) for status in sorted(counted)]
 
 
 def done_statuses(issues: list[FlowIssue], rules: Rules) -> list[tuple]:
@@ -130,11 +124,11 @@ def done_statuses(issues: list[FlowIssue], rules: Rules) -> list[tuple]:
 
 
 def census(items: list[ItemFlow], iterations: list[Iteration], pis: dict) -> list[tuple]:
-    """One row per ticket type, in the order of the names: type, tickets, in the team ART, left out (the other team), done, done in an iteration."""
+    """One row per ticket type, in the order of the names: type, tickets, in the team ART, done, done in an iteration."""
     out = []
     for type_ in sorted({i.type for i in items}):
         mine = [i for i in items if i.type == type_]
         traces = [trace(i, iterations, pis) for i in mine]
-        out.append((type_, len(mine), sum(1 for i in mine if i.team == ART), sum(1 for t in traces if t.account == ACCOUNT_OTHER),
+        out.append((type_, len(mine), sum(1 for i in mine if i.team == ART),
                     sum(1 for i in mine if i.done is not None), sum(1 for t in traces if t.done_iteration != "")))
     return out

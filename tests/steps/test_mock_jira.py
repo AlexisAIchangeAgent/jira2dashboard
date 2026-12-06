@@ -7,7 +7,8 @@ from pytest_bdd import given, parsers, scenarios, then, when
 
 from jira2dashboard.mockjira.generator import generate
 from jira2dashboard.mockjira.server import MockJira
-from jira2dashboard.params.model import load_all, project_keys
+from jira2dashboard.params.model import load_all
+from jira2dashboard.mockjira.generator import project_keys
 
 scenarios("../features/mock_jira.feature")
 SEARCH = "/rest/api/3/search/jql"
@@ -61,7 +62,7 @@ def _generated_with_account(world, start_jira, n, email, token):
 @given(parsers.parse('un faux Jira avec {n:d} tickets générés qui exige le compte "{email}" et le token "{token}" '
                      'derrière un proxy qui exige "{scheme}"'))
 def _generated_with_account_and_proxy(world, start_jira, n, email, token, scheme):
-    """The projects are those of params/projects.md (the sheet Projects of the workbook), the Program first."""
+    """The projects of the fake Jira (mockjira/generator.FAKE_PROJECTS), the one of the Features first."""
     dataset = generate(seed=11, issues=n, projects=project_keys())
     world["jira"] = start_jira(dataset, credentials=(email, token), proxy_challenge=scheme)
     world["account"] = (email, token)

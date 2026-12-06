@@ -13,9 +13,8 @@ from jira2dashboard.cli.args import parser as new_parser
 from jira2dashboard.mockjira.anomalies import with_anomalies
 from jira2dashboard.mockjira.dataset import Dataset, FieldIds
 from jira2dashboard.mockjira import scenarios
-from jira2dashboard.mockjira.generator import generate
+from jira2dashboard.mockjira.generator import project_keys, generate
 from jira2dashboard.mockjira.server import MOCK_EMAIL, MOCK_TOKEN, MockJira
-from jira2dashboard.params.model import project_keys
 
 
 EXAMPLES = """
@@ -35,8 +34,8 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--port", type=int, default=None,
                         help="port on 127.0.0.1 (default 8099; a scenario has its own: 8101 for art-metrics)")
     parser.add_argument("--projects", default=",".join(project_keys()),
-                        help="project keys, comma separated; the FIRST one is the Program (features). "
-                             "Default: params/projects.md")
+                        help="project keys, comma separated; the FIRST one holds the features. "
+                             "Default: the projects of the scenarios (generator.FAKE_PROJECTS)")
     parser.add_argument("--bv-field", default=FieldIds.business_value, help="id of the Business Value field")
     parser.add_argument("--sp-field", default=FieldIds.story_points, help="id of the Story Points field")
     parser.add_argument("--pi-field", default=FieldIds.pi, help="id of the PI field")

@@ -2,7 +2,7 @@
 
 Rows of the sheet `Config`: the connection to Jira, including the proxy. The application writes this table into
 the workbook and the VBA reads the sheet (`modJira.JiraConfigFromSheet`). **Fill the values in the workbook**:
-nothing from the client may be kept in this repo, so `BaseUrl`, `Email`, `ProxyServer` and `ProxyBypass` stay
+nothing from the client may be kept in this repo, so `BaseUrl`, `Email`, `Filter`, `ProxyServer` and `ProxyBypass` stay
 empty here, and **`ApiToken` must stay empty** (a test refuses a token in this file).
 
 **Example** shows the expected form of the value. It is never read: only **Value** counts.
@@ -13,7 +13,7 @@ as **Example**) counts as not chosen: Jira's answer replaces it, in yellow with 
 
 **Mandatory** says whether the macros work while the value is empty:
 - `True`: a button stops while a value it needs is empty and names it: **1. Extract from Jira** (BaseUrl, Email, ApiToken,
-  BlocksLinkType) before any call to Jira, **2. Compute the metrics** (FlowLoadMode, PredictabilityMode, FeatureTypes,
+  Filter, BlocksLinkType) before any call to Jira, **2. Compute the metrics** (FlowLoadMode, PredictabilityMode, FeatureTypes,
   FillRateThreshold) before computing. The
   button **Read the Jira configuration** checks only `BaseUrl`, `Email` and `ApiToken`. Without the value, a request
   would fail or a figure or a data check would be wrong.
@@ -25,7 +25,7 @@ as **Example**) counts as not chosen: Jira's answer replaces it, in yellow with 
 | BaseUrl |  | https://your-site.atlassian.net | True | Jira site, for example https://your-site.atlassian.net (no trailing slash needed) |
 | Email |  | first.last@company.com | True | Account e-mail (Basic authentication with the API token) |
 | ApiToken |  | the token created at id.atlassian.com > Security > API tokens | True | Type the API token in the workbook only. Spaces and line breaks around it are removed |
-| Filter |  | updated >= -90d | False | Extra JQL restriction added with AND to the project list (sheet Projects), for example updated >= -90d. Empty = none |
+| Filter |  | project in (ABC, DEF) AND updated >= -90d | True | The JQL of the extraction, alone: every ticket it returns is read and counted, for example project in (ABC, DEF) AND updated >= -90d. It needs at least one restriction (a project, a date...): Jira refuses a search without one. No ORDER BY: the workbook adds ORDER BY key ASC |
 | WorkTypeField |  | customfield_10200 | False | Id of the custom field that holds the work type (TypeCategorie: Feature, Enabler, Defect, Autre), for example customfield_10200. Find it with GET /rest/api/3/field. Empty = every item counts as Unmapped in Flow Distribution |
 | ProxyServer |  | proxy.company.com:8080, or DIRECT | False | Proxy as host:port or http://host:port. Empty = the proxy of the Windows settings, found as the browser finds it (automatic detection WPAD, proxy script PAC, then the fixed proxy). DIRECT = no proxy |
 | ProxyBypass |  | *.company.local;<local> | False | Hosts that skip the proxy, for example *.client.local;<local>. Empty with an empty ProxyServer = the list of the Windows settings |
@@ -39,13 +39,13 @@ as **Example**) counts as not chosen: Jira's answer replaces it, in yellow with 
 | TimeoutSeconds | 60 | 60 | False | Connect, send and receive time limit of one request, in seconds |
 | MaxRetries | 4 | 4 | False | Retries after a 429 or a server error (5xx), so 5 attempts at most |
 | ParentRequiredTypes | Story,Task | Story,Task | False | Issue types of the team projects that must have a parent (data check "Story or task without parent"), separated by commas |
-| FeatureTypes | Feature | Feature | True | Issue types that are features: the flow metrics of the ART count only them (the other tickets of the Program project are in the team ART (other types) of ItemFlow); the name is the one of Jira, with its accents, for example Fonctionnalité (data checks "Parent is not a feature (wrong level)"; "No Team value"; "Feature without PI value"; "Feature PI inconsistent with its stories' sprints"; "Feature without fixed dates (Target start / Target end)"; "Target end before Target start, or child dates outside parent dates"; "Business value on a feature"; "Feature without children"; "Missing fix version on features"), separated by commas |
+| FeatureTypes | Feature | Feature | True | Issue types that are features: a ticket of one of these types is a Feature of the team ART (Feature workflow), any other ticket belongs to the team named by its project key (Team workflow); 2. Compute the metrics reads it again, no new extraction needed; the name is the one of Jira, with its accents, for example Fonctionnalité (data checks "Parent is not a feature (wrong level)"; "No Team value"; "Feature without PI value"; "Feature PI inconsistent with its stories' sprints"; "Feature without fixed dates (Target start / Target end)"; "Target end before Target start, or child dates outside parent dates"; "Business value on a feature"; "Feature without children"; "Missing fix version on features"), separated by commas |
 | SubTaskTypes | Sub-task | Sub-task | False | Issue types that are sub-tasks (data checks "Sub-tasks of a team have parents of different types"; "Story points on sub-tasks"), separated by commas |
 | PointsRequiredTypes | Story | Story | False | Issue types that must have story points in an active or future sprint (data check "Story without story points in an active or future sprint"), separated by commas |
 | StoryPointsField |  | customfield_10016 | False | Id of the story points field, for example customfield_10016 (data checks "Story without story points in an active or future sprint"; "Story points on sub-tasks"). Empty = those checks are not computable |
 | BusinessValueField |  | customfield_10301 | False | Id of the Business Value field (data check "Business value on a feature"). Empty = not computable |
 | PIField |  | customfield_10300 | False | Id of the PI field (any name: PI#01-2026, PI#4.1-2024...; data checks "Feature without PI value"; "Feature PI inconsistent with its stories' sprints"). Empty = not computable |
-| TeamField |  | customfield_10400 | False | Id of the Team field (data checks "No Team value"; "Team value does not match the team project"). Empty = not computable |
+| TeamField |  | customfield_10400 | False | Id of the Team field (data check "No Team value"). Empty = not computable |
 | SprintField |  | customfield_10020 | False | Id of the Sprint field (data checks "Story without story points in an active or future sprint"; "In progress without sprint"; "Carried over 2+ sprints"; "Feature PI inconsistent with its stories' sprints"; "Dependency risk: blocker ends after the blocked item starts"; "Cross-team dependency without both items planned"). Empty = not computable |
 | TargetStartField |  | customfield_10401 | False | Id of the Target start date field (data checks "Feature without fixed dates (Target start / Target end)"; "Target end before Target start, or child dates outside parent dates"). Empty = not computable |
 | TargetEndField |  | customfield_10402 | False | Id of the Target end date field (data checks "Feature without fixed dates (Target start / Target end)"; "Target end before Target start, or child dates outside parent dates"). Empty = not computable |

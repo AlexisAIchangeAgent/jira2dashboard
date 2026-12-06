@@ -21,6 +21,7 @@ Fonctionnalité: Le classeur livré extrait Jira et calcule les mêmes chiffres 
     Et le graphique Flow Distribution suit l'équipe choisie dans la cellule B2
     Et les graphiques sont exportés en PNG
     Et la feuille Changelog a une ligne par changement du faux Jira, sans auteur
+    Et chaque recherche du faux Jira a pour JQL le Filter de la feuille Config seul, trié par clé
     Et chaque feuille du classeur porte le suffixe de sa source
     Quand je passe FlowLoadMode à "B" dans la feuille Config
     Alors la table DailyLoad reproduit la référence Python en mode "B"

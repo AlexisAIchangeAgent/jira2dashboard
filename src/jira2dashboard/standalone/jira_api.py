@@ -77,18 +77,13 @@ def basic_auth(email: str, token: str) -> str:
     return "Basic " + base64.b64encode(pair).decode("ascii")
 
 
-def projects_jql(projects: list[tuple[str, str, str]], extra: str = "") -> str:
-    """project in ("PRG","TA") [AND (filter)] ORDER BY key ASC, the Program project first (modJira.ProjectsJql)."""
-    keys = [row[0] for row in sorted(projects, key=lambda r: (r[1] or "").lower() != "program") if row[0]]
-    if not keys:
-        raise JiraError(600, f"No project to extract: fill the sheet {S.of('Projects')} (Project, Role, Team).")
-    jql = "project in (" + ",".join(f'"{key.strip(" ").replace(chr(34), "")}"' for key in keys) + ")"
-    extra = trim_white(extra)
-    if extra:
-        if "order by" in extra.lower():
-            raise JiraError(603, f"The Filter of the sheet {CONFIG} must not contain ORDER BY")
-        jql += f" AND ({extra})"
-    return jql + " ORDER BY key ASC"
+def extraction_jql(filter_: str) -> str:
+    """(Filter) ORDER BY key ASC: the JQL of the extraction is the Filter of Config alone (AL, 2026-12-06; modJira.ExtractionJql). The mandatory check
+    names an empty Filter before this is called; Jira refuses a search without any restriction."""
+    text = trim_white(filter_)
+    if "order by" in text.lower():
+        raise JiraError(603, f"The Filter of the sheet {CONFIG} must not contain ORDER BY")
+    return f"({text}) ORDER BY key ASC"
 
 
 def search_fields(work_type_field: str, fields: dict[str, str]) -> list[str]:

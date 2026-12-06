@@ -15,7 +15,7 @@ from jira2dashboard.params.model import TYPED_AT_CLIENT
 MANUAL_SHEET = "Manual"
 HEADING, TEXT = "heading", "text"
 
-CONFIG, PROJECTS, ITERATIONS, PIS = S.of("Config"), S.of("Projects"), S.of("Iterations"), S.of("PIs")
+CONFIG, ITERATIONS, PIS = S.of("Config"), S.of("Iterations"), S.of("PIs")
 WORKFLOWS, TRANSITIONS = S.of("Workflows"), S.of("Transitions")
 CHARTS, METRICS, DATACHECKS, ITEMFLOW = S.of("Charts"), S.of("Metrics"), S.of("DataChecks"), S.of("ItemFlow")
 RECONCILIATION, METRIC_ITEMS, STATUS_RULES = S.of("Reconciliation"), S.of("MetricItems"), S.of("StatusRules")
@@ -31,8 +31,7 @@ def first_steps() -> list[str]:
     return [
         f"First time: do these steps in this order (details: sheet {S.of(MANUAL_SHEET)})",
         f"1. Sheet {CONFIG}: fill every value whose Mandatory is True. {', '.join(TYPED_AT_CLIENT)} are empty in a new workbook.",
-        f"2. Sheet {PROJECTS}: the KEYS of your Jira projects (ABC as in ABC-123; a new workbook holds example keys), one of them the "
-        f"Program. Sheets {ITERATIONS} and {PIS}: your calendar.",
+        f"2. {CONFIG}, Filter: the JQL of the tickets to read, such as project in (ABC, DEF). Sheets {ITERATIONS} and {PIS}: your calendar.",
         f'3. Click "{PROPOSE_CAPTION}" (or "{CONFIG_CAPTION}" to only read Jira), then check the yellow cells it wrote.',
         f"4. Sheet {WORKFLOWS}: type only what Jira cannot say (a status that waits, a Done status that is no delivery).",
         f'5. Click "{EXTRACT_CAPTION}" ("{CANCEL_CAPTION}" stops it), then "{COMPUTE_CAPTION}", then "{DRAW_CAPTION}". '
@@ -63,22 +62,22 @@ def manual(mandatory: tuple[str, ...]) -> list[tuple[str, str]]:
             "AsOf (UTC, such as 2026-11-03 18:00): open statuses run up to it. Empty = the clock of Jira at 1. Extract, kept for 2 and 3.",
             "ProxyServer: empty = the proxy of Windows, DIRECT = no proxy, or host:port.",
             "ApiToken stays in clear in the sheet: empty it before you send the workbook to anyone.",
-            f"{PROJECTS}: Project, Role, Team. One project is the Program (the Features); the others are Team projects (none for an ART of "
-            "Features only).",
+            "Filter: the JQL of the extraction, alone: every ticket it returns is read. A ticket whose type is in FeatureTypes is a Feature of "
+            "the team ART; any other ticket belongs to the team named by its project key.",
             f"{ITERATIONS}: Iteration-label, Start, End (End excluded, UTC). {PIS}: PI, Start, End, one PI per row, any name (PI#01-2026, PI#4.1-2024); the charts show the PIs by Start.",
             "A PI with no Start and no End is left out of the metrics (the status says PIs without dates); one date alone stops 2.",
             f"{WORKFLOWS}: the exceptions to what Jira says (an empty cell takes Jira's value): Category = Wait for a status that waits (Jira has "
             "no such category), Removed for a Done status that is no delivery. The flow starts at the first status in progress after the "
             f"last To Do one; FeatureStartStatuses / TeamStartStatuses of {CONFIG} name others.",
-            "Its column Workflow is a kind, not a Jira name: Feature = the tickets of the Program project, Team = those of the Team projects, empty "
+            "Its column Workflow is a kind, not a Jira name: Feature = the tickets of a type of FeatureTypes, Team = the other tickets, empty "
             f"= both. The real Jira workflows of each status are in {STATUS_RULES}, column JiraWorkflows.",
             f"{TRANSITIONS}: extra moves to allow in the data check of the moves, when Jira's workflows cannot be read.",
         ]),
         (f'Button "{CONFIG_CAPTION}"', [
-            f"It reads Jira (read only) for the projects of {PROJECTS} and writes {PROPOSAL_SHEETS}. It never changes the sheets you type.",
+            f"It reads Jira (read only) for the projects of the tickets (those of Filter) and writes {PROPOSAL_SHEETS}. It never changes the "
+            "sheets you type.",
             "Every button that reads Jira first checks the account: a wrong Email or ApiToken stops it with J2D-JIRA-401 (Jira itself would "
             "answer with empty lists, not an error).",
-            f'"Not found in Jira" names the keys of {PROJECTS} that Jira does not know: type the key of each project, not its name.',
             f"IsUserProjectAdmin = False: the workflows are not read (they need the project administrator right): the moves come from {TRANSITIONS}.",
         ]),
         (f'Button "{PROPOSE_CAPTION}"', [
@@ -106,14 +105,14 @@ def manual(mandatory: tuple[str, ...]) -> list[tuple[str, str]]:
             "The note under a chart counts its gaps (not computable points) and gives their most frequent cause, read in the check tables.",
         ]),
         ("Which button after a change", [
-            f'The connection, the proxy, Filter, the projects of {PROJECTS}, a field id (...Field, WorkTypeField) or BlocksLinkType: '
+            f'The connection, the proxy, Filter, a field id (...Field, WorkTypeField) or BlocksLinkType: '
             f'"{EXTRACT_CAPTION}", then the two others.',
-            f"{WORKFLOWS}, {TRANSITIONS}, {ITERATIONS}, {PIS}, the Role or Team of {PROJECTS}, AsOf, FeatureTypes or a mode: "
+            f"{WORKFLOWS}, {TRANSITIONS}, {ITERATIONS}, {PIS}, AsOf, FeatureTypes or a mode: "
             f'"{COMPUTE_CAPTION}", then "{DRAW_CAPTION}".',
         ]),
         ("What the figures mean", [
             f'{METRICS}: one row per iteration and team. A figure that cannot be computed reads "not computable", never 0. The ART counts the '
-            "Features only (FeatureTypes); the other tickets of the Program are in the team ART (other types).",
+            "Features (FeatureTypes); the other tickets count in the team of their project.",
             f"{S.of('PIMetrics')}: per PI, the Features engaged at its start, those released in it, and Feature Predictability (released / "
             "engaged; mode B also counts the added ones). Flow Predictability stays not computable: Jira does not hold the PI objectives.",
             f"{S.of('IterationFeatures')}: per iteration, PI and team, the Features engaged, added, deferred, released and carried over.",
@@ -130,7 +129,7 @@ def manual(mandatory: tuple[str, ...]) -> list[tuple[str, str]]:
             "3. One check table per metric, one row per iteration and team. Gap must be 0 (else tell the support). Reason says why a point is "
             "not computable; Cause is the same without the counts.",
             f"{S.of('VelocityCheck')}: why the Velocity differs from Jira's count of the changes into an end status (created done, closed then "
-            "reopened, other types of the Program).",
+            "reopened).",
             f"{S.of('FlowTimeCheck')}: the done items, then those left out of Flow Time: no start status in the rules, never entered the start "
             "status, back to the backlog after the start (a To Do status then done: or declare it Wait), reopened.",
             f"{S.of('FlowEfficiencyCheck')}: the active and wait days, the Wait statuses declared. {S.of('FlowLoadCheck')}: the days measured, the "

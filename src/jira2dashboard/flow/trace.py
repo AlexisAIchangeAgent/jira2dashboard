@@ -4,8 +4,7 @@ For each ticket of ItemFlow:
 * DoneIteration (and its Start, End): the iteration whose window [Start, End) holds its DoneUtc, "" when none (or not done); DonePI the same for the PIs
   of the sheet PIs that have dates;
 * Account: the ONE bucket of the population it sits in (a partition, so the buckets add up to the tickets read): done in an iteration (it is in
-  Velocity, Flow Time, Flow Efficiency and Flow Distribution), done outside the iterations, left out because it is not a Feature (the team
-  "ART (other types)"), removed, open;
+  Velocity, Flow Time, Flow Efficiency and Flow Distribution), done outside the iterations, removed, open;
 * WhyNotInFlowTime: "Reopened" and / or why it has no start, the reasons that leave a done ticket out of Flow Time and Flow Efficiency: "No start
   status in the rules" (its workflow has no IsStart status: a setting to fix, AL 2026-11-22), "Never entered the start status" (it skipped it, or
   was created after it) or "Back to the backlog after the start" (it started, went back to a Backlog status, never started again: the SAFe Program
@@ -18,14 +17,13 @@ import datetime as dt
 from dataclasses import dataclass, field
 
 from jira2dashboard.flow.itemflow import ItemFlow
-from jira2dashboard.flow.model import OTHER_TYPES, Iteration, ordered_pis, work_type_bucket
+from jira2dashboard.flow.model import Iteration, ordered_pis, work_type_bucket
 
 ACCOUNT_COUNTED = "Done in an iteration"
 ACCOUNT_OUTSIDE = "Done outside the iterations"
-ACCOUNT_OTHER = "Left out: not a Feature"
 ACCOUNT_REMOVED = "Removed"
 ACCOUNT_OPEN = "Open"
-ACCOUNTS = (ACCOUNT_COUNTED, ACCOUNT_OUTSIDE, ACCOUNT_OTHER, ACCOUNT_REMOVED, ACCOUNT_OPEN)
+ACCOUNTS = (ACCOUNT_COUNTED, ACCOUNT_OUTSIDE, ACCOUNT_REMOVED, ACCOUNT_OPEN)
 REOPENED, NO_START_RULE = "Reopened", "No start status in the rules"
 NEVER_STARTED, BACK_TO_BACKLOG = "Never entered the start status", "Back to the backlog after the start"
 
@@ -47,8 +45,6 @@ def done_iteration(item: ItemFlow, iterations: list[Iteration]) -> Iteration | N
 
 
 def account(item: ItemFlow, in_iteration: bool) -> str:
-    if item.team == OTHER_TYPES:
-        return ACCOUNT_OTHER
     if item.done is not None:
         return ACCOUNT_COUNTED if in_iteration else ACCOUNT_OUTSIDE
     return ACCOUNT_REMOVED if item.removed is not None else ACCOUNT_OPEN
@@ -111,7 +107,7 @@ def metric_items(items: list[ItemFlow], iterations: list[Iteration],
                          _blank(item.unclassified_days), work_type_bucket(item.work_type)))
         if item.done is not None and t.account != ACCOUNT_COUNTED:
             left_out.append((item.key, item.type, item.team, t.done_iteration, item.done, t.account))
-        if t.boundary_hours is not None and t.boundary_hours <= CUTOFF_HOURS and t.account != ACCOUNT_OTHER:
+        if t.boundary_hours is not None and t.boundary_hours <= CUTOFF_HOURS:
             cutoff.append((item.key, item.team, t.done_iteration, item.done, round(t.boundary_hours, 1)))
     done.sort(key=lambda r: (r[1], r[3], r[6], r[4]))
     left_out.sort(key=lambda r: (r[5], r[4], r[0]))

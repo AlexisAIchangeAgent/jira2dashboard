@@ -95,32 +95,33 @@ Public Function JiraConfigFromWorkbook() As Object
     Set JiraConfigFromWorkbook = JiraConfigFromSheet(ThisWorkbook.Worksheets(SheetName("Config")))
 End Function
 
-Public Function ProjectsJql(ByVal projectKeys As Collection, Optional ByVal filter As String = "") As String
-    ' ("ABC","DEF") -> project in ("ABC","DEF") ORDER BY key ASC   (a bounded query, as the API requires)
-    ' A filter (Config sheet) is a JQL restriction added with AND: ... AND (updated >= -90d) ORDER BY key ASC.
+Public Function ProjectsJql(ByVal projectKeys As Collection) As String
+    ' ("ABC","DEF") -> project in ("ABC","DEF") ORDER BY key ASC: the searches of Read the Jira configuration (one project at a time). The keys are
+    ' those of the tickets the Filter returns (modJiraConfig.FilterProjectKeys), never empty there.
     Cov "JIR02"
-    Dim parts() As String, i As Long, jql As String
-    If projectKeys.Count = 0 Then Cov "JIR03": Err.Raise vbObjectError + 600, "ProjectsJql", "No project to extract: fill the sheet " & SheetName("Projects") & " (Project, Role, Team)."
+    Dim parts() As String, i As Long
     ReDim parts(1 To projectKeys.Count)
     For i = 1 To projectKeys.Count
         parts(i) = """" & Replace(Trim$(projectKeys(i)), """", "") & """"
     Next i
-    jql = "project in (" & Join(parts, ",") & ")"
-    filter = TrimWhite(filter)
-    If Len(filter) > 0 Then
-        Cov "JIR19"
-        If InStr(1, filter, "order by", vbTextCompare) > 0 Then
-            Cov "JIR20": Err.Raise vbObjectError + 603, "ProjectsJql", "The Filter of the sheet " & SheetName("Config") & " must not contain ORDER BY"
-        End If
-        jql = jql & " AND (" & filter & ")"
-    End If
-    ProjectsJql = jql & " ORDER BY key ASC"
+    ProjectsJql = "project in (" & Join(parts, ",") & ") ORDER BY key ASC"
 End Function
 
-Public Function ExtractionJql(ByVal wsProjects As Object, ByVal wsConfig As Object) As String
-    ' What the extraction searches: the projects of the Projects sheet, restricted by the Filter of the Config sheet.
+Public Function ExtractionJql(ByVal wsConfig As Object) As String
+    ' What the extraction searches (AL, 2026-12-06): the Filter of the sheet Config alone, sorted by key; every ticket it returns counts. The mandatory
+    ' check (608) names an empty Filter before this is called, and an empty Filter is refused here too (608: Mandatory may say False). Python: standalone/jira_api.extraction_jql.
     Cov "JIR21"
-    ExtractionJql = ProjectsJql(ProjectKeys(wsProjects), ConfigValue(wsConfig, "Filter"))
+    Dim filter As String
+    filter = TrimWhite(ConfigValue(wsConfig, "Filter"))
+    If Len(filter) = 0 Then
+        Cov "JIR03": Err.Raise vbObjectError + 608, "ExtractionJql", "The Filter of the sheet " & SheetName("Config") & " is empty: type the JQL " & _
+            "of the tickets to read (a mandatory parameter: without it Jira would read every ticket)"
+    End If
+    If InStr(1, filter, "order by", vbTextCompare) > 0 Then
+        Cov "JIR20": Err.Raise vbObjectError + 603, "ExtractionJql", "The Filter of the sheet " & SheetName("Config") & " must not contain ORDER BY"
+    End If
+    Cov "JIR19"
+    ExtractionJql = "(" & filter & ") ORDER BY key ASC"
 End Function
 
 Public Function JiraSearchUrl(ByVal baseUrl As String, ByVal jql As String, ByVal nextPageToken As String, _

@@ -1,6 +1,6 @@
 """The charts of the Dashboard as SVG, drawn by Python from the results (no Excel): those of dashboard_spec.CHARTS.
 
-One series per team (ART first, then the teams of the sheet Projects), or per work type for Flow Distribution (the
+One series per team (ART first, then the projects of the tickets that are not Features), or per work type for Flow Distribution (the
 team of --team, or all teams weighted by their velocity, as the selector of the Dashboard). A point that is "not
 computable" is a gap, never a 0, and the note under the chart counts the gaps as the workbook does.
 """

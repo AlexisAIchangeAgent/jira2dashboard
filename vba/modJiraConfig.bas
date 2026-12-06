@@ -1,6 +1,6 @@
 Option Explicit
 ' Reads the configuration of Jira, read-only, and writes proposal sheets for the parameters:
-'   JiraIssueTypes  the workflow of each issue type of each project of the Projects sheet;
+'   JiraIssueTypes  the workflow of each issue type of each project of the tickets (FilterProjectKeys);
 '   JiraStatuses    the statuses of each issue type, with the Jira category (needs only the right to browse);
 '   JiraWorkflows   one row per status of each workflow, same first columns as the sheet Workflows;
 '   JiraTransitions one row per allowed move, same first columns as the sheet Transitions;
@@ -23,7 +23,6 @@ Private Const MAX_PAGES As Long = 100
 Private Const FIELDS_PER_PAGE As Long = 100          ' createmeta page size
 Private Const BOARDS_PER_PAGE As Long = 50           ' API limit of board and of board/sprint
 Private Const STATUSES_PER_PAGE As Long = 200        ' API limit of statuses/search
-Private Const MISSING_KEYS_CODE As String = "J2D-CFG-016"   ' a Const: the guard of the log (test_vba_log_guard) reads "cfg" in a log call
 
 Public Function ReadJiraConfiguration(ByVal cfg As Object, ByVal keys As Collection, ByVal wb As Object, _
                                       Optional ByVal withWorkflows As Boolean = True) As String
@@ -33,10 +32,10 @@ Public Function ReadJiraConfiguration(ByVal cfg As Object, ByVal keys As Collect
     Dim typeRows As New Collection, statusRows As New Collection, flowRows As New Collection, moveRows As New Collection
     Dim fieldRows As New Collection, key As String, summary As String, projectsOf As Object, noMeta As Long
     Dim metaRows As New Collection, usageRows As New Collection, sumRows As New Collection, skipped As Long, catalogRows As Collection
-    Dim missing As Collection
     If keys.Count = 0 Then
         Cov "JCF02"
-        Err.Raise vbObjectError + 620, "ReadJiraConfiguration", "Sheet " & SheetName("Projects") & " has no project: type the keys of the Jira projects first."
+        Err.Raise vbObjectError + 620, "ReadJiraConfiguration", "No project to read: the Filter of the sheet " & SheetName("Config") & _
+                  " returns no ticket. Check the Filter (a JQL such as project in (ABC, DEF))."
     End If
     LogBegin "projects"
     Set projects = ReadProjects(cfg, keys)
@@ -79,12 +78,6 @@ Public Function ReadJiraConfiguration(ByVal cfg As Object, ByVal keys As Collect
               ", " & SheetName("JiraTransitions") & " and " & SheetName("JiraFields") & ", then copy what fits into the parameter sheets" & _
               " | Per project: the sheets " & SheetName("JiraProjectWorkflows") & ", " & SheetName("JiraProjectFields") & " and " & _
               SheetName("JiraFieldUsage")
-    Set missing = MissingKeys(keys, projects)
-    If missing.Count > 0 Then
-        Cov "JCF03"
-        summary = summary & " | Not found in Jira: " & MissingText(missing, keys.Count)
-        WarnMissingKeys missing.Count, keys.Count
-    End If
     If denied > 0 Then
         Cov "JCF04"
         summary = summary & " | Workflows not read: " & denied & " project(s), ask for the project permission View " & _
@@ -103,39 +96,42 @@ Public Function ReadJiraConfiguration(ByVal cfg As Object, ByVal keys As Collect
     ReadJiraConfiguration = summary
 End Function
 
-Public Function MissingKeys(ByVal keys As Collection, ByVal projects As Collection) As Collection
-    ' The keys of the sheet Projects that Jira did not give back, in the order of the sheet: project/search drops an unknown key without a word.
-    ' At the client (AL, 2026-11-26) the example keys of the delivered workbook were left in place: Projects 0, Workflows 0, and only a count
-    ' said it. A project NAME typed for its key is found by JQL, not here. Case ignored: the keys of Jira Cloud are capitals.
+Public Function FilterProjectKeys(ByVal cfg As Object, ByVal wb As Object) As Collection
+    ' The projects whose configuration is read (AL, 2026-12-06: no sheet Projects): those of the tickets of the sheet Issues when an extraction wrote
+    ' it, else those of the tickets the Filter of the sheet Config returns (a search that asks for the field project only; an empty Filter: 608). Each
+    ' once, in the order of the tickets. The keys come from Jira itself, so none can be mistyped.
     Cov "JCF51"
-    Dim out As New Collection, found As Object, project As Variant, k As Variant
-    Set found = CreateObject("Scripting.Dictionary")
-    For Each project In projects
-        found(UCase$(CStr(JGet(project, "key") & ""))) = True
-    Next project
-    For Each k In keys
-        If Not found.Exists(UCase$(CStr(k))) Then Cov "JCF52": out.Add CStr(k)
-    Next k
-    Set MissingKeys = out
+    Dim out As New Collection, seen As Object, issues As New Collection, names As Object, token As String, isLast As Boolean, issue As Variant
+    Dim key As String, pages As Long, ws As Object, data As Variant, last As Long, c As Long, r As Long, jql As String
+    Set seen = CreateObject("Scripting.Dictionary")
+    Set FilterProjectKeys = out
+    If SheetExists(wb, "Issues") Then
+        Set ws = wb.Worksheets(SheetName("Issues"))
+        c = HeaderColumn(ws, "Project")
+        last = ws.Cells(ws.Rows.Count, 1).End(-4162).Row                    ' xlUp: the column Key is filled on every row
+        If c > 0 And last >= 2 Then
+            data = ws.Range(ws.Cells(1, c), ws.Cells(last, c)).Value          ' from the header: always an array
+            For r = 2 To last
+                key = TrimWhite(CStr(data(r, 1) & ""))
+                If Len(key) > 0 And Not seen.Exists(key) Then seen(key) = True: out.Add key
+            Next r
+        End If
+    End If
+    If out.Count > 0 Then Cov "JCF52": Exit Function
+    RequireMandatory wb.Worksheets(SheetName("Config")), "Filter"
+    jql = ExtractionJql(wb.Worksheets(SheetName("Config")))
+    Set names = CreateObject("Scripting.Dictionary")
+    LogBegin "projects of the Filter"
+    Do
+        token = JiraSearchPage(cfg, jql, token, issues, names, "project", "", isLast)
+        pages = pages + 1
+    Loop Until isLast Or pages >= MAX_SEARCH_PAGES
+    For Each issue In issues
+        key = TrimWhite(CStr(JPath(JGet(issue, "fields"), "project.key") & ""))
+        If Len(key) > 0 And Not seen.Exists(key) Then Cov "JCF03": seen(key) = True: out.Add key
+    Next issue
+    LogEnd "projects of the Filter: " & out.Count & " from " & issues.Count & " issues"
 End Function
-
-Public Function MissingText(ByVal missing As Collection, ByVal total As Long) As String
-    ' "2 of 9 project keys of the sheet Projects_from_user: TTT, AAA. Type the key...": the status of the Dashboard only, never the log (the
-    ' keys are the client's). Joined by ", ": a " | " would cut it into fields of the status (modText.StatusParts).
-    Dim parts() As String, i As Long
-    ReDim parts(1 To missing.Count)
-    For i = 1 To missing.Count
-        parts(i) = CStr(missing(i))
-    Next i
-    MissingText = missing.Count & " of " & total & " project keys of the sheet " & SheetName("Projects") & ": " & Join(parts, ", ") & _
-                  ". Type the key of each project (ABC as in the issue ABC-123), not its name"
-End Function
-
-Private Sub WarnMissingKeys(ByVal missing As Long, ByVal total As Long)
-    ' The log gets the counts only (the keys are the client's: the status of the Dashboard names them).
-    LogLine "WARN", MISSING_KEYS_CODE & " | project keys not found in Jira: " & missing & " of " & total & " (sheet " & SheetName("Projects") & _
-                    ": the keys, not the names)"
-End Sub
 
 Public Function ProjectSearchUrl(ByVal baseUrl As String, ByVal keys As Collection, ByVal first As Long, _
                                  ByVal startAt As Long) As String
@@ -586,11 +582,9 @@ Public Function ReadWorkflowRules(ByVal cfg As Object, ByVal keys As Collection,
     ' start status makes Flow Time, Flow Efficiency and Flow Load not computable.
     Cov "JCF47"
     Dim projects As Collection, project As Variant, workflowOf As Object, seen As Object, flowRows As New Collection, moveRows As New Collection, row As Variant
-    Dim typeRows As New Collection, projectsOf As Object, refused As Long, missing As Collection
+    Dim typeRows As New Collection, projectsOf As Object, refused As Long
     On Error GoTo Failed
     Set projects = ReadProjects(cfg, keys)
-    Set missing = MissingKeys(keys, projects)
-    If missing.Count > 0 Then Cov "JCF53": WarnMissingKeys missing.Count, keys.Count   ' a key or a NAME Jira does not know: no workflow read for it
     Set seen = CreateObject("Scripting.Dictionary")
     Set projectsOf = CreateObject("Scripting.Dictionary")
     For Each project In projects

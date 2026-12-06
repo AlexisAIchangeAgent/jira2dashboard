@@ -9,8 +9,8 @@ import datetime as dt
 import pytest
 
 from jira2dashboard.flow.itemflow import item_flow
-from jira2dashboard.flow.model import OTHER_TYPES, Change, FlowIssue, Iteration, Rules, StatusRule
-from jira2dashboard.flow.trace import (ACCOUNT_COUNTED, ACCOUNT_OPEN, ACCOUNT_OTHER, ACCOUNT_OUTSIDE, ACCOUNT_REMOVED, ACCOUNTS, MetricItems,
+from jira2dashboard.flow.model import Change, FlowIssue, Iteration, Rules, StatusRule
+from jira2dashboard.flow.trace import (ACCOUNT_COUNTED, ACCOUNT_OPEN, ACCOUNT_OUTSIDE, ACCOUNT_REMOVED, ACCOUNTS, MetricItems,
                                        Trace, metric_items, trace)
 
 I1 = Iteration("I1", dt.datetime(2025, 5, 1), dt.datetime(2025, 5, 11))
@@ -38,9 +38,9 @@ def traced(item):
     return trace(item, [I1, I2], PIS)
 
 
-def test_the_accounts_are_five_and_named_once():
-    assert ACCOUNTS == (ACCOUNT_COUNTED, ACCOUNT_OUTSIDE, ACCOUNT_OTHER, ACCOUNT_REMOVED, ACCOUNT_OPEN)
-    assert len(set(ACCOUNTS)) == 5
+def test_the_accounts_are_four_and_named_once():
+    assert ACCOUNTS == (ACCOUNT_COUNTED, ACCOUNT_OUTSIDE, ACCOUNT_REMOVED, ACCOUNT_OPEN)       # no team is left out any more (AL, 2026-12-06)
+    assert len(set(ACCOUNTS)) == 4
 
 
 def test_a_ticket_done_in_an_iteration_is_counted_with_its_iteration_and_pi():
@@ -72,9 +72,9 @@ def test_a_ticket_done_before_every_pi_has_no_pi():
     assert (got.done_iteration, got.done_pi, got.account) == ("", "", ACCOUNT_OUTSIDE)
 
 
-def test_a_ticket_that_is_not_a_feature_is_left_out_even_when_done_in_an_iteration():
-    got = traced(ticket("S-1", [("2025-05-02T00:00", "En analyse"), ("2025-05-06T00:00", "Terminé")], team=OTHER_TYPES))
-    assert (got.done_iteration, got.account) == ("I1", ACCOUNT_OTHER)                    # left out of the ART metrics, but its iteration is known
+def test_a_ticket_of_a_team_project_is_counted_like_a_feature():
+    got = traced(ticket("S-1", [("2025-05-02T00:00", "En analyse"), ("2025-05-06T00:00", "Terminé")], team="TTT"))
+    assert (got.done_iteration, got.account) == ("I1", ACCOUNT_COUNTED)
 
 
 def test_open_removed_and_never_started_tickets():
@@ -110,14 +110,13 @@ def test_a_done_ticket_whose_workflow_has_no_start_status_says_so():
     assert item_flow(issue, AS_OF, RULES).start_rule is True
 
 
-def test_the_five_accounts_make_a_partition_of_any_population():
+def test_the_four_accounts_make_a_partition_of_any_population():
     population = [ticket("A-1", [("2025-05-02T00:00", "En analyse"), ("2025-05-06T00:00", "Terminé")]),
                   ticket("A-3", [("2025-05-02T00:00", "En analyse"), ("2025-05-25T00:00", "Terminé")]),
-                  ticket("S-1", [("2025-05-02T00:00", "En analyse"), ("2025-05-06T00:00", "Terminé")], team=OTHER_TYPES),
                   ticket("R-1", [("2025-05-02T00:00", "En analyse"), ("2025-05-03T00:00", "Annulé")]),
                   ticket("O-1", [("2025-05-02T00:00", "En analyse")]), ticket("O-2", [])]
     accounts = [traced(i).account for i in population]
-    assert accounts == [ACCOUNT_COUNTED, ACCOUNT_OUTSIDE, ACCOUNT_OTHER, ACCOUNT_REMOVED, ACCOUNT_OPEN, ACCOUNT_OPEN]
+    assert accounts == [ACCOUNT_COUNTED, ACCOUNT_OUTSIDE, ACCOUNT_REMOVED, ACCOUNT_OPEN, ACCOUNT_OPEN]
     assert all(a in ACCOUNTS for a in accounts)
 
 
@@ -134,7 +133,7 @@ def population():
             ticket("C-1", [("2025-05-09T00:00", "En analyse"), ("2025-05-10T20:00", "Terminé")]),
             ticket("B-2", [("2025-05-12T00:00", "En analyse"), ("2025-05-13T00:00", "Terminé")]),
             ticket("A-3", [("2025-05-02T00:00", "En analyse"), ("2025-05-25T00:00", "Terminé")]),
-            ticket("S-1", [("2025-05-02T00:00", "En analyse"), ("2025-05-06T00:00", "Terminé")], team=OTHER_TYPES),
+            ticket("S-1", [("2025-05-02T00:00", "En analyse"), ("2025-05-06T00:00", "Terminé")], team="TTT"),
             ticket("O-1", [("2025-05-02T00:00", "En analyse")])]
 
 
@@ -146,18 +145,18 @@ def test_the_list_behind_the_velocity_has_one_line_per_ticket_done_in_an_iterati
                    ("I1", s1, e1, "ART", "W-2", "Feature", day("2025-05-06T00:00"), 0, 4.0, "Reopened", 3.0, 0, 0, "Feature"),
                    ("I1", s1, e1, "ART", "C-1", "Feature", day("2025-05-10T20:00"), 1, pytest.approx(1 + 20 / 24), "", pytest.approx(1 + 20 / 24), 0, 0,
                     "Feature"),
+                   ("I1", s1, e1, "TTT", "S-1", "Feature", day("2025-05-06T00:00"), 1, 4.0, "", 4.0, 0, 0, "Feature"),       # its team, after the ART
                    ("I2", s2, e2, "ART", "B-2", "Feature", day("2025-05-13T00:00"), 1, 1.0, "", 1.0, 0, 0, "Feature")]
 
 
 def test_the_done_tickets_that_no_figure_counts_are_listed_with_their_reason():
     assert lists(*population()).left_out == [
-        ("A-3", "Feature", "ART", "", day("2025-05-25T00:00"), ACCOUNT_OUTSIDE),
-        ("S-1", "Feature", OTHER_TYPES, "I1", day("2025-05-06T00:00"), ACCOUNT_OTHER)]
+        ("A-3", "Feature", "ART", "", day("2025-05-25T00:00"), ACCOUNT_OUTSIDE)]
 
 
-def test_the_tickets_done_within_a_day_of_a_boundary_are_listed_by_distance_and_a_left_out_one_is_not():
-    near = ticket("N-1", [("2025-05-02T00:00", "En analyse"), ("2025-05-10T22:30", "Terminé")], team=OTHER_TYPES)     # 1.5 h before the end of I1, left out
-    assert lists(*population(), near).cutoff == [("C-1", "ART", "I1", day("2025-05-10T20:00"), 4.0)]
+def test_the_tickets_done_within_a_day_of_a_boundary_are_listed_by_distance_whatever_their_team():
+    near = ticket("N-1", [("2025-05-02T00:00", "En analyse"), ("2025-05-10T22:30", "Terminé")], team="TTT")     # 1.5 h before the end of I1
+    assert lists(*population(), near).cutoff == [("N-1", "TTT", "I1", day("2025-05-10T22:30"), 1.5), ("C-1", "ART", "I1", day("2025-05-10T20:00"), 4.0)]
 
 
 def test_an_empty_population_gives_three_empty_lists():
@@ -170,10 +169,10 @@ def test_the_three_lists_become_the_rows_of_the_sheet_of_the_python_path_side_by
     header, rows = metricitems_grid(lists(*population()))
     names = [[n for n, _ in block] for block in F.METRICITEMS_BLOCKS]
     assert header == tuple(names[0] + [""] + names[1] + [""] + names[2] + [""] + names[3])    # a blank column between the blocks
-    assert len(rows) == 4 and all(len(r) == len(header) for r in rows)                          # the longest list (4 tickets done) sets the rows
+    assert len(rows) == 5 and all(len(r) == len(header) for r in rows)                          # the longest list (5 tickets done) sets the rows
     done_width, left_width = len(names[0]), len(names[1])
-    assert [r[4] for r in rows] == ["A-1", "W-2", "C-1", "B-2"]                                 # the Key column of the first list
-    assert [r[done_width + 1] for r in rows] == ["A-3", "S-1", None, None]                      # the second list, shorter: padded
+    assert [r[4] for r in rows] == ["A-1", "W-2", "C-1", "S-1", "B-2"]                          # the Key column of the first list
+    assert [r[done_width + 1] for r in rows] == ["A-3", None, None, None, None]                 # the second list, shorter: padded
     assert rows[0][done_width + 1 + left_width + 1] == "C-1" and rows[1][done_width + 1 + left_width + 1] is None   # the third list: one ticket
 
 

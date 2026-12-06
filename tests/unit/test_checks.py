@@ -12,7 +12,8 @@ from jira2dashboard.flow.model import Change, FlowIssue, Rules
 from jira2dashboard.mockjira.anomalies import known_anomalies, with_anomalies
 from jira2dashboard.mockjira.flow_adapter import to_flow_issues
 from jira2dashboard.mockjira.generator import generate
-from jira2dashboard.params.model import load_all, project_keys
+from jira2dashboard.params.model import load_all
+from jira2dashboard.mockjira.generator import project_keys
 
 AS_OF = dt.datetime(2026, 11, 3, 18, 0)
 D = dt.datetime
@@ -61,8 +62,9 @@ def failed(rules, moves, issues, settings=CONFIGURED):
 
 
 def test_the_catalogue_covers_dc01_to_dc28_once_and_each_per_issue_check_has_a_formula():
-    assert IDS == tuple(f"DC{n:02d}" for n in range(1, 29))            # DC29 (the format of the PI) is gone: AL, 2026-11-25
-    assert "DC25" not in PER_ISSUE and len(PER_ISSUE) == 27
+    # DC29 (the format of the PI) is gone: AL, 2026-11-25; DC14 (Team value vs the team of the sheet Projects) too: AL, 2026-12-06. Never reused.
+    assert IDS == tuple(f"DC{n:02d}" for n in range(1, 29) if n != 14)
+    assert "DC25" not in PER_ISSUE and len(PER_ISSUE) == 26
     assert all(i in dict(F.ITEMFLOW_COLUMNS) for i in PER_ISSUE)
     assert [r[0] for r in B.check_rows()] == list(IDS)
     assert all(r[1] and r[2] for r in B.check_rows()) and all(len(r) == len(B.CHECKS_HEADER) for r in B.check_rows())
@@ -82,7 +84,6 @@ CASES = [
     ("DC05", {"resolved": D(2026, 10, 3)}, ()),
     ("DC11", {"story_points": None}, ()),
     ("DC13", {"team_value": None}, ()),
-    ("DC14", {"team_value": "Beta"}, ()),
     ("DC15", {"sprint_state": "", "sprint_count": 0, "sprint_start": None, "sprint_end": None}, ()),
     ("DC16", {"sprint_count": 3}, ()),
     ("DC27", {"key_changes": 1}, ()),
@@ -165,7 +166,7 @@ def test_dc22_and_dc23_come_from_the_blocking_links(rules, moves):
 
 def test_a_check_that_needs_a_field_flags_nobody_while_the_field_is_not_configured(rules, moves):
     broken = story(story_points=None, team_value="Beta", sprint_count=3, pi="x")
-    assert {"DC11", "DC14", "DC16"} <= failed(rules, moves, [feature(), broken])["S-1"]
+    assert {"DC11", "DC16"} <= failed(rules, moves, [feature(), broken])["S-1"]
     assert failed(rules, moves, [feature(), broken], UNCONFIGURED)["S-1"] == frozenset()
     assert {c.id for c in CHECKS if not UNCONFIGURED.ready(c)} == {c.id for c in CHECKS if c.needs}
     assert all(CONFIGURED.ready(c) for c in CHECKS)

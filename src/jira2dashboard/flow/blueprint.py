@@ -120,11 +120,7 @@ def _chart_row(index: int, spec: D.ChartSpec, sheet: str) -> tuple:
             spec.axis, D.band_text(spec), sheet, "yes" if spec.labels else "")        # text, not a Boolean ("Vrai" on a French PC)
 
 
-def team_names(project_rows: list[tuple[str, str, str]]) -> list[str]:
-    """Test mirror of modFlowBuild.TeamNames (VBA computes the teams itself): ART (the Program), then the teams of the Team projects."""
-    teams = [ART]
-    for key, role, team in project_rows:
-        team = (team or "").strip() or key.strip()          # an empty Team is the project key
-        if role.strip().lower() == "team" and team and team not in teams:
-            teams.append(team)
-    return teams
+def team_names(tickets: list[tuple[str, str]], feature_types: frozenset[str]) -> list[str]:
+    """Twin of modFlowBuild.TeamNames (VBA computes the teams itself, AL 2026-12-06): ART (the Features), then the project keys of the tickets
+    (project, type) that are not Features, each once, in binary order (as Python sorted)."""
+    return [ART] + sorted({project.strip() for project, type_ in tickets if type_ not in feature_types and project.strip()} - {ART})

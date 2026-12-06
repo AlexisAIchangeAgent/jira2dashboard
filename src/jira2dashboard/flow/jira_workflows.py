@@ -27,9 +27,10 @@ class JiraWorkflows:
     def allowed(self, workflow: str, source: str, target: str) -> bool:
         return (workflow, source, target) in self.moves
 
-    def feature_depths(self, programs: Iterable[str], feature_types: Iterable[str]) -> dict[str, int]:
-        """status -> its smallest depth (moves from the creation status) in the workflows the Feature types of the Program projects follow."""
-        names = {self.workflow_of[(project, kind)] for project in programs for kind in feature_types if (project, kind) in self.workflow_of}
+    def feature_depths(self, feature_types: Iterable[str]) -> dict[str, int]:
+        """status -> its smallest depth (moves from the creation status) in the workflows the Feature types follow, in any project."""
+        wanted = set(feature_types)
+        names = {workflow for (_project, type_), workflow in self.workflow_of.items() if type_ in wanted}
         depths: dict[str, int] = {}
         for name in sorted(names):
             moves = [(source, target) for wf, source, target in self.moves if wf == name]
@@ -114,13 +115,13 @@ def from_sheets(issue_types: list[tuple], workflows: list[tuple], transitions: l
     return JiraWorkflows(initial, moves, starts, free, workflow_of, statuses)
 
 
-def jira_workflow_names(info: JiraWorkflows, program: str) -> dict[tuple[str, str], str]:
+def jira_workflow_names(info: JiraWorkflows, feature_types: frozenset[str]) -> dict[tuple[str, str], str]:
     """(kind, status) -> the Jira workflows of that kind that hold the status, joined by ", " in the order of the rows of JiraWorkflows: a workflow is
-    of kind Feature when an issue type of the Program project follows it (JiraIssueTypes), Team when one of another project does (both is possible).
+    of kind Feature when a Feature type (Config.FeatureTypes) follows it (JiraIssueTypes), Team when another type does (both is possible).
     The column JiraWorkflows of the sheet StatusRules; VBA modExtract.JiraWorkflowNames."""
     kinds: dict[str, list[str]] = {}
-    for (project, _type), workflow in info.workflow_of.items():
-        kind = "Feature" if project == program else "Team"
+    for (_project, type_), workflow in info.workflow_of.items():
+        kind = "Feature" if type_ in feature_types else "Team"
         if kind not in kinds.setdefault(workflow, []):
             kinds[workflow].append(kind)
     names: dict[tuple[str, str], list[str]] = {}

@@ -8,7 +8,8 @@ from jira2dashboard import sheet_names as S
 from jira2dashboard.mockjira.generator import generate
 from jira2dashboard.mockjira.scenarios import get
 from jira2dashboard.mockjira.server import MOCK_EMAIL, MOCK_TOKEN, MockJira
-from jira2dashboard.params.model import ParamsError, project_keys
+from jira2dashboard.params.model import ParamsError
+from jira2dashboard.mockjira.generator import project_keys
 from jira2dashboard.standalone import __main__ as X
 from jira2dashboard.standalone import recompute
 from jira2dashboard.standalone.proxy import Detected
@@ -180,10 +181,10 @@ def test_the_status_changes_and_the_pi_changes_come_from_the_changelog_a_date_th
     changelog = [("A-1", "1", "11", day, "x", "status", "status", "jira", "1", "To do", "3", "Done"),
                  ("A-1", "1", "12", None, "garbage", "status", "status", "jira", "3", "Done", "1", "To do"),
                  ("A-1", "1", "13", day, "x", "customfield_9", "PI", "custom", None, None, None, "PI-1")]
-    flow = recompute.flow_of([row], changelog, [("A-1", "B-2")], [("A", "Team", "Alpha")], "customfield_9", None)[0]
+    flow = recompute.flow_of([row], changelog, [("A-1", "B-2")], "customfield_9", frozenset({"Feature"}))[0]
     assert [(c.id, c.from_status, c.to_status) for c in flow.changes] == [("11", "To do", "Done")]
     assert [(p.id, p.from_value, p.to_value) for p in flow.pi_changes] == [("13", None, "PI-1")]
-    assert flow.fix_versions == ("R1", "R2") and flow.blocks == ("B-2",) and flow.team == "Alpha"
+    assert flow.fix_versions == ("R1", "R2") and flow.blocks == ("B-2",) and (flow.team, flow.workflow) == ("A", "Team")
     assert recompute.unreadable(changelog) == (1, "String:aaaaaaa x 1")
 
 

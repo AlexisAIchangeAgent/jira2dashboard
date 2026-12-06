@@ -23,7 +23,7 @@ from jira2dashboard.flow.model import Iteration
 from jira2dashboard.mockjira.anomalies import PI, PI_WINDOW
 from jira2dashboard.mockjira import scenarios
 from jira2dashboard.mockjira.dataset import FieldIds, Scenario
-from jira2dashboard.mockjira.generator import AS_OF, SINCE
+from jira2dashboard.mockjira.generator import AS_OF, SINCE, filter_of, project_keys
 from jira2dashboard.mockjira.generator import PIS as GENERATED_PIS
 from jira2dashboard.mockjira.server import MOCK_EMAIL, MOCK_TOKEN, MockJira
 from jira2dashboard.params.model import load_all
@@ -46,9 +46,10 @@ def base_url(port: int) -> str:
     return f"http://127.0.0.1:{port}"
 
 
-def config_values(url: str, fields: FieldIds = FieldIds(), as_of: dt.datetime = AS_OF) -> dict[str, str]:
-    """Parameter -> value of the Config sheet, for the fake Jira at `url`."""
+def config_values(url: str, fields: FieldIds = FieldIds(), as_of: dt.datetime = AS_OF, projects=None) -> dict[str, str]:
+    """Parameter -> value of the Config sheet, for the fake Jira at `url`: its Filter names `projects` (default: those of the generated data)."""
     return {"BaseUrl": url, "Email": MOCK_EMAIL, "ApiToken": MOCK_TOKEN, "AsOf": f"{as_of:%Y-%m-%d %H:%M}",
+            "Filter": filter_of(projects or project_keys()),
             "WorkTypeField": fields.work_type or ""} | {name: getattr(fields, attr) or "" for name, attr in FIELD_IDS.items()}
 
 
@@ -72,7 +73,8 @@ def iterations(first: dt.datetime = SINCE, as_of: dt.datetime = AS_OF, days: int
 
 def scenario_config(scenario: Scenario | None, url: str) -> dict[str, str]:
     """config_values for the fake Jira at `url`: the generated data, or the fields and reference date of a scenario."""
-    return config_values(url) if scenario is None else config_values(url, scenario.dataset.fields, scenario.dataset.as_of)
+    return config_values(url) if scenario is None else config_values(url, scenario.dataset.fields, scenario.dataset.as_of,
+                                                                     scenario.dataset.projects())
 
 
 def params_book(url: str, values: dict[str, str] | None = None, scenario: Scenario | None = None) -> list[Sheet]:
@@ -125,14 +127,14 @@ def write_rows(ws, rows) -> None:
 
 
 def fill_workbook(wb, url: str, scenario: Scenario | None = None) -> None:
-    """What a client types, into the open workbook `wb`: Config, Iterations, PIs; for a scenario also its own Projects, Workflows and
+    """What a client types, into the open workbook `wb`: Config (its Filter too), Iterations, PIs; for a scenario also its own Workflows and
     Transitions (the default rows of the delivered workbook are replaced: nothing of them stays). Used by the copy and by the tests."""
     write_config(wb.Worksheets(S.of("Config")), scenario_config(scenario, url))
     write_iterations(wb.Worksheets(S.of("Iterations")), iterations() if scenario is None else list(scenario.iterations))
     write_iterations(wb.Worksheets(S.of("PIs")), PIS if scenario is None else list(scenario.pis))
     if scenario is not None:
         for sheet in scenario.dataset.sheets:
-            if sheet.name in ("Projects", "Workflows", "Transitions"):
+            if sheet.name in ("Workflows", "Transitions"):
                 write_rows(wb.Worksheets(S.of(sheet.name)), sheet.rows)
 
 

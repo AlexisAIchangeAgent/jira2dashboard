@@ -8,7 +8,8 @@ Option Explicit
 ' slice, so that the progress bar moves, Excel stays usable and the user can cancel between two steps.
 Private Const XL_CALC_MANUAL As Long = -4135                  ' xlCalculationManual
 Private mCfg As Object, mJql As String, mWorkType As String, mAsOf As Date, mClear As Boolean, mSettings As Object
-Private mWsProjects As Object, mWsWorkflows As Object, mWsIssues As Object, mWsIntervals As Object, mWsLinks As Object
+Private mWsWorkflows As Object, mWsIssues As Object, mWsIntervals As Object, mWsLinks As Object
+Private mFeatures As Object                                       ' the types of Config.FeatureTypes (modParams.FeatureTypeSet): Feature or Team
 Private mWsChangelog As Object, mChangelog As Collection         ' the sheet Changelog and its rows (every changelog item)
 Private mUserFields As Object                                     ' the ids of the fields that hold a person (their changes keep no value)
 Private mIssues As Collection, mNames As Object, mToken As String, mPage As Long
@@ -22,8 +23,8 @@ Private mIds As Variant, mBlocksType As String, mRowNext As Long, mWfNext As Lon
 Public gRowBatch As Long                ' issues per step of phase 3 (0: ROW_BATCH); a test sets a small one
 Private Const ROW_BATCH As Long = 100   ' about 20 ms per batch on the development machine: a step stays short
 ' The mandatory parameters the extraction needs (AL, 2026-11-22: the other ones are checked by 2. Compute the metrics, so that a client can extract first
-' and fill Iterations and PIs afterwards)
-Private Const EXTRACT_PARAMETERS As String = "BaseUrl,Email,ApiToken,BlocksLinkType"
+' and fill Iterations and PIs afterwards). The Filter is the whole JQL (AL, 2026-12-06).
+Private Const EXTRACT_PARAMETERS As String = "BaseUrl,Email,ApiToken,Filter,BlocksLinkType"
 
 Private Sub ExtractParameters(ByRef cfg As Object, ByRef jql As String, ByRef settings As Object, ByRef asOf As Date)
     Dim wsConfig As Object, typed As Variant
@@ -31,7 +32,7 @@ Private Sub ExtractParameters(ByRef cfg As Object, ByRef jql As String, ByRef se
     RequireMandatory wsConfig, EXTRACT_PARAMETERS    ' first: an empty value the extraction needs would fail a request; the inputs of
                                                      ' the metrics (Iterations, PIs, the modes) are checked by 2. Compute the metrics
     Set cfg = JiraConfigFromSheet(wsConfig)
-    jql = ExtractionJql(ThisWorkbook.Worksheets(SheetName("Projects")), wsConfig)
+    jql = ExtractionJql(wsConfig)
     Set settings = FieldSettings(wsConfig)
     typed = AsOfTyped(wsConfig)                      ' its check (604) before the call
     RequireLogin cfg                                 ' last, after the checks that need no call: a wrong account would read 0 tickets and
@@ -54,12 +55,11 @@ Public Function ExtractionAsOf(ByVal typed As Variant, ByVal clock As Variant) A
 End Function
 
 Public Sub ExtractFlowData()
-    ' Everything comes from the workbook: Config (connection, proxy, Filter, field ids, AsOf), Projects, Workflows.
+    ' Everything comes from the workbook: Config (connection, proxy, Filter, field ids, FeatureTypes, AsOf), Workflows.
     Dim cfg As Object, jql As String, settings As Object, asOf As Date
     ExtractParameters cfg, jql, settings, asOf
     ExtractFlowDataTo cfg, jql, ConfigValue(ThisWorkbook.Worksheets(SheetName("Config")), "WorkTypeField"), _
-                      asOf, ThisWorkbook.Worksheets(SheetName("Projects")), _
-                      ThisWorkbook.Worksheets(SheetName("Workflows")), SheetNamed("Issues"), SheetNamed("StatusIntervals"), True, settings, _
+                      asOf, ThisWorkbook.Worksheets(SheetName("Workflows")), SheetNamed("Issues"), SheetNamed("StatusIntervals"), True, settings, _
                       SheetNamed("IssueLinks"), SheetNamed("Changelog")
 End Sub
 
@@ -68,8 +68,7 @@ Public Sub ExtractFlowDataStart()
     Dim cfg As Object, jql As String, settings As Object, asOf As Date
     ExtractParameters cfg, jql, settings, asOf
     ExtractJobStart cfg, jql, ConfigValue(ThisWorkbook.Worksheets(SheetName("Config")), "WorkTypeField"), _
-                    asOf, ThisWorkbook.Worksheets(SheetName("Projects")), _
-                    ThisWorkbook.Worksheets(SheetName("Workflows")), SheetNamed("Issues"), SheetNamed("StatusIntervals"), True, settings, _
+                    asOf, ThisWorkbook.Worksheets(SheetName("Workflows")), SheetNamed("Issues"), SheetNamed("StatusIntervals"), True, settings, _
                     SheetNamed("IssueLinks"), SheetNamed("Changelog")
 End Sub
 
@@ -258,7 +257,7 @@ Private Sub AddBlockLinks(ByVal links As Collection, ByVal issue As Variant, ByV
 End Sub
 
 Public Sub ExtractFlowDataTo(ByVal cfg As Object, ByVal jql As String, ByVal workTypeField As String, _
-                             ByVal asOf As Date, ByVal wsProjects As Object, ByVal wsWorkflows As Object, _
+                             ByVal asOf As Date, ByVal wsWorkflows As Object, _
                              ByVal wsIssues As Object, ByVal wsIntervals As Object, _
                              Optional ByVal clearDerived As Boolean = False, _
                              Optional ByVal settings As Object = Nothing, Optional ByVal wsLinks As Object = Nothing, _
@@ -270,22 +269,22 @@ Public Sub ExtractFlowDataTo(ByVal cfg As Object, ByVal jql As String, ByVal wor
     '   StoryPoints | PI | BV | TeamValue | SprintState | SprintStart | SprintEnd | SprintCount | TargetStart | TargetEnd | KeyChanges.
     ' StatusIntervals: Key | Workflow | Seq | Status | Category | EnteredUtc | LeftUtc | DurationDays | IsOpen | ChangeId | Check.
     ' IssueLinks: Blocker | Blocked.
-    ' The Program follows the Feature workflow, every other project the Team workflow (sheet Projects).
+    ' A ticket of a type of Config.FeatureTypes follows the Feature workflow, any other ticket the Team workflow (AL, 2026-12-06: no sheet Projects).
     Cov "MEX01"
-    ExtractJobStart cfg, jql, workTypeField, asOf, wsProjects, wsWorkflows, wsIssues, wsIntervals, clearDerived, settings, wsLinks, wsChangelog
+    ExtractJobStart cfg, jql, workTypeField, asOf, wsWorkflows, wsIssues, wsIntervals, clearDerived, settings, wsLinks, wsChangelog
     Do While Not ExtractJobStep()
     Loop
 End Sub
 
 Public Sub ExtractJobStart(ByVal cfg As Object, ByVal jql As String, ByVal workTypeField As String, _
-                           ByVal asOf As Date, ByVal wsProjects As Object, ByVal wsWorkflows As Object, _
+                           ByVal asOf As Date, ByVal wsWorkflows As Object, _
                            ByVal wsIssues As Object, ByVal wsIntervals As Object, _
                            Optional ByVal clearDerived As Boolean = False, _
                            Optional ByVal settings As Object = Nothing, Optional ByVal wsLinks As Object = Nothing, _
                            Optional ByVal wsChangelog As Object = Nothing)
     Cov "MEX07"
     Set mCfg = cfg: mJql = jql: mWorkType = workTypeField: mAsOf = asOf: mClear = clearDerived: Set mSettings = settings
-    Set mWsProjects = wsProjects: Set mWsWorkflows = wsWorkflows: Set mWsIssues = wsIssues
+    Set mWsWorkflows = wsWorkflows: Set mWsIssues = wsIssues: Set mFeatures = FeatureTypeSet(ThisWorkbook)
     Set mWsIntervals = wsIntervals: Set mWsLinks = wsLinks: Set mWsChangelog = wsChangelog: Set mChangelog = Nothing: Set mUserFields = Nothing
     Set mIssues = New Collection: Set mNames = CreateObject("Scripting.Dictionary"): mToken = "": mPage = 0
     Set mKeys = Nothing: Set mIdToKey = Nothing: Set mRaw = New Collection: mNextChunk = 1: ResetDateKey
@@ -378,7 +377,7 @@ Public Sub ExtractJobAbort()
     Set mRows = Nothing: Set mLinks = Nothing: Set mChanges = Nothing: Set mMoved = Nothing: Set mIntervals = Nothing: Set mPiChanges = Nothing
     Set mRules = Nothing: Set mCatalogRows = Nothing
     Set mCfg = Nothing: Set mSettings = Nothing: Set mChangelog = Nothing: Set mWsChangelog = Nothing: Set mUserFields = Nothing
-    Set mWsProjects = Nothing: Set mWsWorkflows = Nothing: Set mWsIssues = Nothing: Set mWsIntervals = Nothing: Set mWsLinks = Nothing
+    Set mWsWorkflows = Nothing: Set mWsIssues = Nothing: Set mWsIntervals = Nothing: Set mWsLinks = Nothing: Set mFeatures = Nothing
 End Sub
 
 Private Sub RowsInit()
@@ -425,17 +424,16 @@ Private Sub RowsBatch()
 End Sub
 
 Private Sub IntervalsStep()
-    ' The intervals of one workflow: the Program follows the Feature workflow, every other project the Team workflow. It
-    ' reads the rows of phase 3 (key, project, creation date, status), not the JSON again.
-    Dim wf As String, program As String, info As Object, row As Variant, mine As Collection, ch As Variant, iv As Variant
+    ' The intervals of one workflow: a ticket of a type of FeatureTypes follows the Feature workflow, any other the Team workflow. It
+    ' reads the rows of phase 3 (key, type, creation date, status), not the JSON again.
+    Dim wf As String, info As Object, row As Variant, mine As Collection, ch As Variant, iv As Variant
     If mIntervals Is Nothing Then Set mIntervals = New Collection
     If mRules Is Nothing Then RulesInit                              ' once, before the first step of the log below: the steps never overlap
     wf = IIf(mWfNext = 0, "Feature", "Team")
-    program = ProgramProject(mWsProjects)
     LogBegin "raw sheets: intervals " & wf
     Set info = CreateObject("Scripting.Dictionary")
     For Each row In mRows
-        If (CStr(row(2) & "") = program) = (wf = "Feature") Then info(row(0)) = Array(row(5), row(6))
+        If KindOfType(CStr(row(3) & ""), mFeatures) = wf Then info(row(0)) = Array(row(5), row(6))
     Next row
     Set mine = New Collection
     For Each ch In mChanges
@@ -455,7 +453,7 @@ Private Sub RulesInit()
     ' none (the Jira workflow of each ticket, the check DC28, the order of the chart Cycle time by status): their starts no longer make the rules.
     Cov "MEX16"
     Dim catalog As Object, current As Object, starts As Object, frees As Object, row As Variant, jw As Object, refused As Long, admin As Boolean
-    Dim kinds As Object, program As String, failCode As String, catalogRows As Collection, names As Object, startLists As Object
+    Dim kinds As Object, failCode As String, catalogRows As Collection, names As Object, startLists As Object
     LogBegin "status rules"
     Set catalog = CreateObject("Scripting.Dictionary"): Set names = CreateObject("Scripting.Dictionary")
     Set catalogRows = ReadStatusCatalog(mCfg)
@@ -480,7 +478,7 @@ Private Sub RulesInit()
     If starts.Count = 0 Then                                            ' no sheet JiraWorkflows read yet: ask Jira now, and keep its answer
         If admin Then
             Cov "MEX17"
-            refused = ReadWorkflowRules(mCfg, ProjectKeys(mWsProjects), starts, frees, ThisWorkbook, failCode)
+            refused = ReadWorkflowRules(mCfg, RowProjects(mRows), starts, frees, ThisWorkbook, failCode)
             If SheetExists(ThisWorkbook, "JiraWorkflows") Then              ' what the sheet holds now: what 2. Compute reads (RefreshRules)
                 Set jw = ThisWorkbook.Worksheets(SheetName("JiraWorkflows"))
                 Set starts = FlaggedStatuses(jw, "IsStart"): Set frees = FlaggedStatuses(jw, "IsFree")
@@ -498,14 +496,25 @@ Private Sub RulesInit()
     Set startLists = Nothing
     If SheetExists(ThisWorkbook, "Config") Then Set startLists = StartStatuses(ThisWorkbook.Worksheets(SheetName("Config")))
     Set mRules = EffectiveRules(Array("Feature", "Team"), catalog, current, frees, WorkflowExceptions(mWsWorkflows), startLists)
-    program = ProgramProject(mWsProjects)                               ' the kinds that have tickets: only they need a start status
-    Set kinds = CreateObject("Scripting.Dictionary")
+    Set kinds = CreateObject("Scripting.Dictionary")                    ' the kinds that have tickets: only they need a start status
     For Each row In mRows
-        kinds(IIf(CStr(row(2) & "") = program, "Feature", "Team")) = True
+        kinds(KindOfType(CStr(row(3) & ""), mFeatures)) = True
     Next row
     LogRules mRules, kinds
     LogEnd "status rules: " & mRules.Count & " rules, " & catalog.Count & " statuses in the catalog"
 End Sub
+
+Public Function RowProjects(ByVal rows As Collection) As Collection
+    ' The distinct projects of the tickets read (the rows of the sheet Issues: column 3), in the order of the search: the projects whose workflows are
+    ' read (AL, 2026-12-06: no sheet Projects). Python: standalone/__main__.project_keys.
+    Dim out As New Collection, seen As Object, row As Variant, key As String
+    Set seen = CreateObject("Scripting.Dictionary")
+    For Each row In rows
+        key = CStr(row(2) & "")
+        If Len(key) > 0 And Not seen.Exists(key) Then Cov "MEX28": seen(key) = True: out.Add key
+    Next row
+    Set RowProjects = out
+End Function
 
 Private Sub LogRules(ByVal rules As Collection, ByVal kinds As Object)
     ' What the rules hold (INFO) and the warnings when a metric cannot be computed from them (WARN J2D-FLOW-010 / 011).
@@ -519,16 +528,16 @@ End Sub
 Public Sub RefreshRules(ByVal wb As Object)
     ' Button 2. Compute the metrics (AL, 2026-11-22): the status rules made again from what the extraction kept of Jira (the sheets JiraStatusCatalog and
     ' JiraWorkflows, the current status of each ticket in Issues) under the exceptions of the sheet Workflows and the start statuses of Config, then the columns of StatusIntervals that
-    ' follow from them and from the parameters (RefreshIntervals). A change of Workflows, of the roles of Projects or of AsOf takes effect without reading
+    ' follow from them and from the parameters (RefreshIntervals). A change of Workflows, of FeatureTypes or of AsOf takes effect without reading
     ' Jira again. The same rules as RulesInit gives at the extraction: the scenarios compute right after extracting and compare with the reference.
     Cov "MEX20"
-    Dim catalog As Object, current As Object, frees As Object, rules As Collection, kinds As Object, projectOf As Object
-    Dim data As Variant, n As Long, r As Long, cS As Long, cC As Long, cK As Long, cP As Long, program As String, key As String
+    Dim catalog As Object, current As Object, frees As Object, rules As Collection, kinds As Object, kindOf As Object, features As Object
+    Dim data As Variant, n As Long, r As Long, cS As Long, cC As Long, cK As Long, cT As Long, key As String
     Dim asOf As Double
     asOf = CDbl(AsOfFromConfig(wb.Worksheets(SheetName("Config"))))      ' every input read before the first write (error 604 changes nothing)
     LogBegin "status rules"
     Set catalog = CreateObject("Scripting.Dictionary"): Set current = CreateObject("Scripting.Dictionary")
-    Set kinds = CreateObject("Scripting.Dictionary"): Set projectOf = CreateObject("Scripting.Dictionary")
+    Set kinds = CreateObject("Scripting.Dictionary"): Set kindOf = CreateObject("Scripting.Dictionary")
     data = SheetData(wb, "JiraStatusCatalog", n)
     If n > 0 Then
         cS = DataColumn(data, "Status"): cC = DataColumn(data, "JiraCategory")
@@ -538,17 +547,17 @@ Public Sub RefreshRules(ByVal wb As Object)
             Next r
         End If
     End If
-    program = ProgramProject(wb.Worksheets(SheetName("Projects")))
+    Set features = FeatureTypeSet(wb)
     data = SheetData(wb, "Issues", n)
     If n > 0 Then
-        cK = DataColumn(data, "Key"): cP = DataColumn(data, "Project"): cS = DataColumn(data, "Status"): cC = DataColumn(data, "StatusCategory")
-        If cK > 0 And cP > 0 And cS > 0 And cC > 0 Then
+        cK = DataColumn(data, "Key"): cT = DataColumn(data, "Type"): cS = DataColumn(data, "Status"): cC = DataColumn(data, "StatusCategory")
+        If cK > 0 And cT > 0 And cS > 0 And cC > 0 Then
             For r = 2 To n + 1
                 key = CStr(data(r, cK) & "")
                 If Len(key) > 0 Then                                        ' the one blank row of an empty table is no ticket
                     If Len(CStr(data(r, cS) & "")) > 0 And Len(CStr(data(r, cC) & "")) > 0 Then current(CStr(data(r, cS))) = CStr(data(r, cC))
-                    projectOf(key) = CStr(data(r, cP) & "")
-                    kinds(IIf(CStr(data(r, cP) & "") = program, "Feature", "Team")) = True
+                    kindOf(key) = KindOfType(CStr(data(r, cT) & ""), features)
+                    kinds(kindOf(key)) = True
                 End If
             Next r
         End If
@@ -564,12 +573,12 @@ Public Sub RefreshRules(ByVal wb As Object)
     WriteTable wb.Worksheets(SheetName("StatusRules")), Array("Workflow", "Status", "Category", "IsStart", "IsEnd", "IsFree", "Source", "JiraWorkflows"), _
                RulesWithJiraWorkflows(wb, rules)
     LogEnd "status rules: " & rules.Count & " rules, " & catalog.Count & " statuses in the catalog"
-    RefreshIntervals wb, rules, projectOf, program, asOf
+    RefreshIntervals wb, rules, kindOf, asOf
 End Sub
 
-Private Sub RefreshIntervals(ByVal wb As Object, ByVal rules As Collection, ByVal projectOf As Object, ByVal program As String, ByVal asOf As Double)
+Private Sub RefreshIntervals(ByVal wb As Object, ByVal rules As Collection, ByVal kindOf As Object, ByVal asOf As Double)
     ' The columns of StatusIntervals that follow from the rules and the parameters, rewritten in place (one read, one write per column): Workflow (the
-    ' role of the project of the ticket in Projects), Category (the rules of that workflow; Unclassified when no rule knows the status) and DurationDays
+    ' kind of the type of the ticket: FeatureTypes), Category (the rules of that workflow; Unclassified when no rule knows the status) and DurationDays
     ' of the open intervals (up to AsOf). The category only labels a row: no row is added, merged or cut.
     Dim ws As Object, data As Variant, n As Long, r As Long, cK As Long, cW As Long, cS As Long, cC As Long, cE As Long, cD As Long, cO As Long
     Dim catF As Object, catT As Object, cats As Object, wf As String, key As String, status As String, isOpen As Boolean
@@ -587,8 +596,8 @@ Private Sub RefreshIntervals(ByVal wb As Object, ByVal rules As Collection, ByVa
             key = CStr(data(r + 1, cK) & "")
             wfCol(r, 1) = data(r + 1, cW): catCol(r, 1) = data(r + 1, cC): durCol(r, 1) = data(r + 1, cD)
             If Len(key) > 0 Then                                            ' the one blank row of an empty table stays blank
-                If projectOf.Exists(key) Then
-                    If CStr(projectOf(key)) = program Then wf = "Feature" Else wf = "Team"
+                If kindOf.Exists(key) Then
+                    wf = CStr(kindOf(key))
                 Else
                     Cov "MEX23"
                     wf = CStr(data(r + 1, cW) & "")                         ' a ticket that Issues lacks keeps its workflow
@@ -629,7 +638,7 @@ Private Function RulesWithJiraWorkflows(ByVal wb As Object, ByVal rules As Colle
     Dim names As Object, out As New Collection, rule As Variant, types As Variant, flows As Variant, nT As Long, nW As Long, key As String, shown As String
     types = SheetData(wb, "JiraIssueTypes", nT)
     flows = SheetData(wb, "JiraWorkflows", nW)
-    Set names = JiraWorkflowNames(types, nT, flows, nW, ProgramProject(wb.Worksheets(SheetName("Projects"))))
+    Set names = JiraWorkflowNames(types, nT, flows, nW, FeatureTypeSet(wb))
     For Each rule In rules
         key = CStr(rule(0)) & "|" & CStr(rule(1))
         shown = ""
@@ -639,19 +648,19 @@ Private Function RulesWithJiraWorkflows(ByVal wb As Object, ByVal rules As Colle
     Set RulesWithJiraWorkflows = out
 End Function
 
-Public Function JiraWorkflowNames(ByVal types As Variant, ByVal nT As Long, ByVal flows As Variant, ByVal nW As Long, ByVal program As String) As Object
+Public Function JiraWorkflowNames(ByVal types As Variant, ByVal nT As Long, ByVal flows As Variant, ByVal nW As Long, ByVal features As Object) As Object
     ' kind|status -> the Jira workflows of that kind that hold the status, joined by ", " in the order of the rows of JiraWorkflows (flows: its cells
-    ' with the headers in row 1, nW rows): a workflow is of kind Feature when an issue type of the Program project follows it in JiraIssueTypes (types,
-    ' nT rows), Team when one of another project does. flow/jira_workflows.jira_workflow_names is the Python twin.
+    ' with the headers in row 1, nW rows): a workflow is of kind Feature when a type of FeatureTypes (features: FeatureTypeSet) follows it in
+    ' JiraIssueTypes (types, nT rows), Team when another type does. flow/jira_workflows.jira_workflow_names is the Python twin.
     Dim kinds As Object, out As Object, r As Long, cP As Long, cW As Long, cS As Long, wf As String, kind As Variant, key As String
     Set kinds = CreateObject("Scripting.Dictionary"): Set out = CreateObject("Scripting.Dictionary")
     Set JiraWorkflowNames = out
     If nT = 0 Or nW = 0 Then Exit Function
-    cP = DataColumn(types, "Project"): cW = DataColumn(types, "Workflow")
+    cP = DataColumn(types, "IssueType"): cW = DataColumn(types, "Workflow")
     If cP = 0 Or cW = 0 Then Exit Function
     For r = 2 To nT + 1
         wf = CStr(types(r, cW) & "")
-        If Len(wf) > 0 Then kinds(wf & "|" & IIf(CStr(types(r, cP) & "") = program, "Feature", "Team")) = True
+        If Len(wf) > 0 Then kinds(wf & "|" & KindOfType(CStr(types(r, cP) & ""), features)) = True
     Next r
     cW = DataColumn(flows, "Workflow"): cS = DataColumn(flows, "Status")
     If cW = 0 Or cS = 0 Then Exit Function

@@ -42,7 +42,7 @@ from jira2dashboard.standalone.charts_svg import chart_pictures, iteration_chart
 from jira2dashboard.standalone.http_winhttp import JiraClient, WinHttp, took
 from jira2dashboard.standalone import check as C
 from jira2dashboard.standalone import recompute
-from jira2dashboard.standalone.mapping import Extract, FieldIds, extracted, interval_rows, program_project
+from jira2dashboard.standalone.mapping import Extract, FieldIds, extracted, interval_rows
 from jira2dashboard.standalone.params_book import config_values, moment_text, read_params, run_settings
 from jira2dashboard.standalone.proxy import choose_proxy, detect_proxy
 from jira2dashboard.standalone.workflows import read_workflows
@@ -261,7 +261,7 @@ def run(args, formatter: Scrubbed, collected: Collected, sleep=time.sleep, detec
     authorization = J.basic_auth(c.email, c.token)
     formatter.secrets += _secrets(c.token, authorization)
     base = J.check_base_url(c.base_url)
-    jql = J.projects_jql(settings.projects, settings.filter)
+    jql = J.extraction_jql(settings.filter)
     fields = J.search_fields(settings.work_type_field, settings.fields)
     log.info("END parameters: %d iterations, AsOf %s, FlowLoadMode %s%s", len(settings.iterations), as_of_shown(settings.as_of),
              settings.mode, took(started))
@@ -287,11 +287,11 @@ def run(args, formatter: Scrubbed, collected: Collected, sleep=time.sleep, detec
     log.info("BEGIN changelogs of %d issues", len(issues))
     pages = client.changelogs([i["key"] for i in issues])
     catalog = client.status_catalog()                                   # first: the names of the statuses by id (a renamed status is one status)
-    extract = extracted(issues, pages, FieldIds(settings.work_type_field, settings.fields), settings.projects,
+    extract = extracted(issues, pages, FieldIds(settings.work_type_field, settings.fields),
                         settings.blocks_link_type, client.user_fields(), settings.checks.feature_types, client.status_names)
     current = {row[6]: row[8] for row in extract.rows if row[6] and row[8]}            # the category Jira gives the current status of a ticket
     if settings.project_admin:
-        info = read_workflows(client, [row[0] for row in settings.projects])
+        info = read_workflows(client, project_keys(issues))
     else:
         log.info("workflows of Jira not read: IsUserProjectAdmin is False (they need the project administrator right)")
         info = JiraWorkflows()
@@ -331,7 +331,7 @@ def compute(args, collected: Collected) -> Path:
     step = time.monotonic()
     log.info("BEGIN sheets of the extraction")
     held = recompute.read_workbook(workbook)
-    flow = recompute.flow_of(held.rows, held.changelog, held.links, settings.projects, FieldIds(settings.work_type_field, settings.fields).pi,
+    flow = recompute.flow_of(held.rows, held.changelog, held.links, FieldIds(settings.work_type_field, settings.fields).pi,
                              settings.checks.feature_types, held.names)
     current = {row[6]: row[8] for row in held.rows if row[6] and row[8]}
     info = held.workflows
@@ -420,7 +420,7 @@ def finish(args, started: float, settings, extract, catalog: dict[str, str], inf
               pictures=feature_pictures, pictures_per_row=D.CHARTS_PER_ROW),
         Sheet(S.of("DataChecks"), R.DATA_CHECKS, R.data_check_rows(results.flags, results.fill, settings.checks)),
         Sheet(S.of("FillRates"), R.FILL_RATES, R.fillrates_rows(results.fill)),
-        Sheet(S.of("ItemFlow"), R.ITEMFLOW, R.itemflow_rows(results, extract.rows, R.with_jira_workflow(extract.flow, settings), settings.projects,
+        Sheet(S.of("ItemFlow"), R.ITEMFLOW, R.itemflow_rows(results, extract.rows, R.with_jira_workflow(extract.flow, settings),
                                                                   settings.iterations, settings.checks.pis)),
         Sheet(S.of("DailyLoad"), R.DAILY_LOAD, R.dailyload_rows(results, first, end)),
         Sheet(S.of("Issues"), ISSUES, extract.rows),
@@ -428,14 +428,20 @@ def finish(args, started: float, settings, extract, catalog: dict[str, str], inf
         Sheet(S.of("PIIntervals"), PIINTERVALS_RAW, R.piinterval_rows(extract.flow)),
         Sheet(S.of("IssueLinks"), ("Blocker", "Blocked"), extract.links),
         Sheet(S.of("Changelog"), CHANGELOG_RAW, extract.changelog),
-        *jira_sheets(catalog, info, settings.rules, program_project(settings.projects), names),
+        *jira_sheets(catalog, info, settings.rules, settings.checks.feature_types, names),
         Sheet(ERRORS_SHEET, ("TimeUtc", "Level", "Message"), collected.rows),
     ] + _masked(settings.sheets)
     write_xlsx(out, sheets_out, {AS_OF_USED: moment_text(settings.as_of)})       # the moment used, for compute when AsOf stays empty
     return out
 
 
-def jira_sheets(catalog: dict[str, str], info: JiraWorkflows, rules: Rules, program: str, names: dict[str, str] | None = None) -> list[Sheet]:
+def project_keys(issues: list[dict]) -> list[str]:
+    """The projects of the tickets read, in the order of the search (modExtract.TicketProjects): whose workflows the run reads."""
+    return list(dict.fromkeys(key for key in (((i.get("fields") or {}).get("project") or {}).get("key") for i in issues) if key))
+
+
+def jira_sheets(catalog: dict[str, str], info: JiraWorkflows, rules: Rules, feature_types: frozenset[str],
+                names: dict[str, str] | None = None) -> list[Sheet]:
     """What the run read of Jira's configuration, in the sheets and layout of the VBA (flow/jira_workflows), and the rules it made of them (StatusRules):
     a later `compute` reads the first four again, never StatusRules (it makes the rules again under the exceptions of Workflows)."""
     rows = JW.sheet_rows(info)
@@ -443,7 +449,7 @@ def jira_sheets(catalog: dict[str, str], info: JiraWorkflows, rules: Rules, prog
             Sheet(S.of("JiraIssueTypes"), JW.ISSUE_TYPES_HEADER, rows["JiraIssueTypes"]),
             Sheet(S.of("JiraWorkflows"), JW.WORKFLOWS_HEADER, rows["JiraWorkflows"]),
             Sheet(S.of("JiraTransitions"), JW.TRANSITIONS_HEADER, rows["JiraTransitions"]),
-            Sheet(S.of("StatusRules"), STATUS_RULES_HEADER, status_rule_rows(rules.entries, JW.jira_workflow_names(info, program)))]
+            Sheet(S.of("StatusRules"), STATUS_RULES_HEADER, status_rule_rows(rules.entries, JW.jira_workflow_names(info, feature_types)))]
 
 
 RUN_SHEET = S.of("Run")                     # sheets of this path only: written by the tool, like the calculated ones

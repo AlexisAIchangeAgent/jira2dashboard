@@ -217,7 +217,7 @@ def note_formula(data_range: str, reason: str, zeros: bool = False, causes: tupl
 
 
 def series_names(spec: ChartSpec) -> tuple[str, ...] | None:
-    """The fixed series names (None when they are the teams, which come from the sheet Projects)."""
+    """The fixed series names (None when they are the teams: the ART, then the projects of the tickets that are not Features)."""
     if spec.series == ART_SERIES:
         return (ART,)
     return BUCKETS if spec.series == BUCKET_SERIES else None

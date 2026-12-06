@@ -75,6 +75,19 @@ def _examples(world):
     assert [row[0] for row in config.rows if not row[column]] == []
 
 
+@then(parsers.parse('il n\'y a pas de feuille "{name}"'))
+def _no_sheet(world, name):
+    assert world["error"] is None, world["error"]
+    assert name not in world["sheets"] and not (world["dir"] / f"{name.lower()}.md").exists()
+
+
+@then(parsers.parse('le paramètre "{name}" est obligatoire et vide dans le dépôt'))
+def _mandatory_and_empty(world, name):
+    config = world["sheets"]["Config"]
+    row = next(r for r in config.rows if r[0] == name)
+    assert name in model.mandatory_parameters(config) and not row[config.header.index("Value")], row
+
+
 @then(parsers.parse('le chargement est refusé avec "{text}"'))
 def _refused(world, text):
     assert world["error"] is not None and text in world["error"], world["error"]

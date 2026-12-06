@@ -9,8 +9,7 @@ NOT_COMPUTABLE = "not computable"        # shown instead of a figure that cannot
 BACKLOG, ACTIVE, WAIT, DONE, REMOVED, UNCLASSIFIED = "Backlog", "Active", "Wait", "Done", "Removed", "Unclassified"
 WORK_TYPES = ("Feature", "Enabler", "Defect", "Autre")        # TypeCategorie; anything else counts as Unmapped
 UNMAPPED = "Unmapped"
-ART = "ART"                                                    # team name under which Program features are reported
-OTHER_TYPES = "ART (other types)"                              # the team of the Program tickets that are not Features (sub-tasks...): no ART metric counts them
+ART = "ART"                                                    # the team of the Features (type in Config.FeatureTypes), whatever their project
 MODES = ("A", "B")                                             # FlowLoadMode
 
 
@@ -135,18 +134,22 @@ def ordered_pis(pis: dict) -> list[tuple]:
     return sorted(pis.items(), key=lambda kv: (kv[1][0] is None, kv[1][0] or dt.datetime.min, pi_sort_key(kv[0]), kv[0]))
 
 
-def program_team(type_: str, feature_types: frozenset[str] | None) -> str:
-    """The team of a ticket of the Program project: ART for a Feature (its type is in Config.FeatureTypes), OTHER_TYPES for the rest (AL, 2026-11-18:
-    for a Program the flow metrics look at the Features). `feature_types` None = no filter, every type is a Feature (a caller that does not know the
-    parameter); an empty set = no Feature at all, as the workbook's `IsFeature` column does."""
-    return ART if feature_types is None or type_ in feature_types else OTHER_TYPES
+def kind_of(type_: str, feature_types: frozenset[str]) -> str:
+    """The workflow kind of a ticket (AL, 2026-12-06: no sheet Projects): Feature when its type is in Config.FeatureTypes (compared as the workbook's
+    `IsFeature` column: case-sensitive, trimmed list), Team for any other ticket. VBA modParams.KindOfType."""
+    return "Feature" if type_ in feature_types else "Team"
+
+
+def team_of(type_: str, project: str, feature_types: frozenset[str]) -> str:
+    """The team of a ticket in every table: ART for a Feature, else its project key (the column ItemFlow.Team)."""
+    return ART if type_ in feature_types else project
 
 
 @dataclass(frozen=True)
 class FlowIssue:
     """What the metrics need to know about an issue (the extract plus its status changes)."""
     key: str
-    team: str                      # team name, or ART for Program features
+    team: str                      # ART for a Feature, else the project key
     type: str                      # issue type: Feature, Story, Task, Bug, Sub-task
     work_type: str | None          # TypeCategorie
     workflow: str                  # Team or Feature

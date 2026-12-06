@@ -68,29 +68,23 @@ Public Function StatusHasFlag(ByVal wsWorkflows As Object, ByVal workflow As Str
     Next row
 End Function
 
-Public Function ProjectKeys(ByVal wsProjects As Object) As Collection
-    ' Keys of the Projects sheet (columns Project | Role | Team), the Program first.
+Public Function FeatureTypeSet(ByVal wb As Object) As Object
+    ' The issue types of Config.FeatureTypes (comma-separated, each trimmed; case-sensitive, as FIND in IsFeature): a ticket of one of them is a Feature of
+    ' the ART, any other ticket belongs to the team of its project (AL, 2026-12-06: no sheet Projects). Empty when wb has no sheet Config.
+    ' Python: flow/checks._list, flow/model.kind_of and team_of.
     Cov "PRM18"
-    Dim out As New Collection, rows As Collection, row As Variant
-    Set rows = ReadTable(wsProjects)
-    For Each row In rows
-        If StrComp(TrimWhite(CStr(row("Role") & "")), "Program", vbTextCompare) = 0 Then out.Add TrimWhite(CStr(row("Project")))
-    Next row
-    For Each row In rows
-        If StrComp(TrimWhite(CStr(row("Role") & "")), "Program", vbTextCompare) <> 0 Then out.Add TrimWhite(CStr(row("Project")))
-    Next row
-    Set ProjectKeys = out
+    Dim out As Object, t As Variant
+    Set out = CreateObject("Scripting.Dictionary")                      ' binary compare: case-sensitive
+    Set FeatureTypeSet = out
+    If Not SheetExists(wb, "Config") Then Exit Function
+    For Each t In Split(ConfigValue(wb.Worksheets(SheetName("Config")), "FeatureTypes"), ",")
+        If Len(TrimWhite(CStr(t))) > 0 Then out(TrimWhite(CStr(t))) = True
+    Next t
 End Function
 
-Public Function ProgramProject(ByVal wsProjects As Object) As String
-    ' The project whose Role is Program (the train, it holds the Features). Empty text if the sheet has none.
-    Cov "PRM19"
-    Dim row As Variant
-    For Each row In ReadTable(wsProjects)
-        If StrComp(TrimWhite(CStr(row("Role") & "")), "Program", vbTextCompare) = 0 Then
-            ProgramProject = TrimWhite(CStr(row("Project"))): Exit Function
-        End If
-    Next row
+Public Function KindOfType(ByVal issueType As String, ByVal features As Object) As String
+    ' The workflow kind of a ticket: Feature when its type is in FeatureTypes (FeatureTypeSet), else Team (flow/model.kind_of).
+    If features.Exists(issueType) Then Cov "PRM19": KindOfType = "Feature" Else KindOfType = "Team"
 End Function
 
 Public Function ParseMoment(ByVal text As String) As Variant
@@ -166,7 +160,7 @@ Public Function ShiftMoment(ByVal moment As Date, ByVal unit As String, ByVal de
             If y < 2000 Or y > 2099 Then
                 out = 0                                           ' DateSerial would raise or read a 2-digit year: outside, see below
             Else
-                If d > Day(DateSerial(y, m + 1, 0)) Then Cov "PRM62": d = Day(DateSerial(y, m + 1, 0))     ' 29 February -> 28
+                If d > Day(DateSerial(y, m + 1, 0)) Then Cov "PRM20": d = Day(DateSerial(y, m + 1, 0))     ' 29 February -> 28
                 out = CDbl(DateSerial(y, m, d)) + t
             End If
         Case "day"

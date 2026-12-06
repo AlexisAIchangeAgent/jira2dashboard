@@ -12,8 +12,8 @@ text (tests/unit/test_art_metrics.py types them; nothing is computed from flow/ 
   The PI field of PI-2, PI-3 and PI-4 Features is set the day before their PI starts (history); the Iteration field stays.
 - ft-25 is created during IT-4-2 with PI-4 and IT-4-4 as first values and released in IT-4-6: added after the start of its PI.
 - 3 teams in the Team field: ft-1,2 team-1; ft-3,4 team-2; ft-5,6 team-3, then team-1, 2, 3 in turn within each PI; ft-25 team-1.
-- 3 sub-tasks of the Program (TTT-26, 27 under ft-7, ft-8, done in IT-2-1; TTT-28 under ft-16, done in IT-3-4): not Features, so the ART leaves them out
-  (team "ART (other types)", AL 2026-11-18); every figure of the 25 Features is unchanged.
+- 3 sub-tasks of the Program (TTT-26, 27 under ft-7, ft-8, done in IT-2-1; TTT-28 under ft-16, done in IT-3-4): not Features, so the ART leaves them out:
+  they are the team TTT, the key of their project (AL 2026-12-06, no sheet Projects); every figure of the 25 Features is unchanged.
 """
 import datetime as dt
 from dataclasses import dataclass
@@ -96,11 +96,10 @@ def iterations() -> tuple[Iteration, ...]:
 
 
 def sheets() -> tuple[ParamSheet, ...]:
-    """The parameter sheets of the scenario, in the order of the workbook. Projects, Iterations, PIs, Workflows and Transitions are
-    its own (built here: the Program project only, its calendar, the Feature workflow only: no Team project, no Team workflow, nothing
+    """The parameter sheets of the scenario, in the order of the workbook. Iterations, PIs, Workflows and Transitions are
+    its own (built here: one project only (its Filter names it), its calendar, the Feature workflow only: no Team project, no Team workflow, nothing
     of params/*.md). Config is the product's own list of parameters: it comes from params/."""
-    own = {"Projects": ((PROGRAM, "Program", None),),
-           "Iterations": tuple((i.name, f"{i.start:%Y-%m-%d}", f"{i.end:%Y-%m-%d}") for i in iterations()),
+    own = {"Iterations": tuple((i.name, f"{i.start:%Y-%m-%d}", f"{i.end:%Y-%m-%d}") for i in iterations()),
            "PIs": tuple((p.name, f"{p.start:%Y-%m-%d}", f"{p.end:%Y-%m-%d}") for p in pis()),
            "Workflows": EXCEPTION_ROWS, "Transitions": ()}
     return tuple(ParamSheet(sheet.name, sheet.header, own.get(sheet.name, sheet.rows)) for sheet in load_all())
@@ -140,7 +139,7 @@ def _feature(plan: Plan, project: str, all_iterations: tuple[Iteration, ...], al
 
 
 # Sub-tasks of the Program project (TTT-26.. under Features): tickets that are NOT Features. Config.FeatureTypes = Feature, so the team of the ART does not
-# count them ("ART (other types)"): none of the figures above changes. (key number, parent Feature number, iteration where it is done at 10 d 12 h)
+# count them (they are the team TTT): none of the figures above changes. (key number, parent Feature number, iteration where it is done at 10 d 12 h)
 SUBTASKS = ((26, 7, "IT-2-1"), (27, 8, "IT-2-1"), (28, 16, "IT-3-4"))
 
 

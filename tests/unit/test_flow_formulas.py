@@ -6,6 +6,7 @@ import pytest
 
 from jira2dashboard.flow import formulas as f
 from jira2dashboard.flow import metrics, model
+from jira2dashboard.mockjira.generator import project_keys
 from jira2dashboard.params.model import load_all
 
 OWN_TABLE = {}
@@ -60,7 +61,7 @@ def test_table_column_names_are_unique():
 def test_no_status_name_and_no_mapping_is_written_in_a_formula():
     sheets = {s.name: s for s in load_all()}
     statuses = {ascii_fold(row[1]) for row in sheets["Workflows"].rows}
-    team_names = {row[2] for row in sheets["Projects"].rows if row[2]} | {row[0] for row in sheets["Projects"].rows}
+    team_names = set(project_keys())                                  # the teams are project keys (AL, 2026-12-06)
     for (table, column), formula in ALL + [(("Metrics", "AsOf"), f.AS_OF_CELL), (("Metrics", "Mode"), f.MODE_CELL)]:
         folded = ascii_fold(formula)
         for status in statuses:

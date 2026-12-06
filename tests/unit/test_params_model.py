@@ -31,7 +31,7 @@ def sheet(sheets, name):
 
 def test_real_parameters_load_in_the_order_of_the_workbook_sheets():
     sheets = model.load_all()
-    assert [s.name for s in sheets] == ["Config", "Projects", "Iterations", "PIs", "Workflows", "Transitions"]
+    assert [s.name for s in sheets] == ["Config", "Iterations", "PIs", "Workflows", "Transitions"]
 
 
 def test_real_parameters_have_the_documented_sizes():
@@ -120,47 +120,13 @@ def test_transition_with_an_unknown_workflow_is_refused(params_copy):
         model.load_all(params_copy)
 
 
-# --- Projects: which projects to extract, and which one is the Program -------------------------------
+# --- no sheet Projects (AL, 2026-12-06): the Filter of Config is the whole JQL ---------------------------------------------------
 
-def test_projects_default_to_the_script_keys_with_ttt_as_the_program():
-    rows = sheet(model.load_all(), "Projects").rows
-    assert [r[0] for r in rows] == ["TTT", "AAA", "EEE", "FFFF", "TTTT", "SSSS", "SSS", "TETET", "CCCC"]
-    assert [r[0] for r in rows if r[1] == "Program"] == ["TTT"]
-    assert all(r[2] for r in rows if r[1] == "Team") and rows[0][2] is None     # teams are named, the program is not
-
-
-def test_project_keys_put_the_program_first_whatever_the_row_order(params_copy):
-    path = params_copy / "projects.md"
-    text = path.read_text(encoding="utf-8")
-    path.write_text(text.replace("| TTT | Program |  |\n", "").replace("| CCCC | Team | CCCC |\n",
-                                 "| CCCC | Team | CCCC |\n| TTT | Program |  |\n"), encoding="utf-8")
-    assert model.project_keys(model.load_all(params_copy))[0] == "TTT"
-    assert model.project_keys()[0] == "TTT"
-
-
-def test_exactly_one_program_is_needed(params_copy):
-    edit(params_copy, "projects.md", "| AAA | Team | AAA |", "| AAA | Program |  |")
-    with pytest.raises(ParamsError, match="exactly one Program project is needed, found 2"):
-        model.load_all(params_copy)
-    edit(params_copy, "projects.md", "| TTT | Program |  |", "| TTT | Team | TTT |")
-    edit(params_copy, "projects.md", "| AAA | Program |  |", "| AAA | Team | AAA |")
-    with pytest.raises(ParamsError, match="found 0"):
-        model.load_all(params_copy)
-
-
-def test_project_rows_are_checked(params_copy):
-    edit(params_copy, "projects.md", "| EEE | Team | EEE |", "| ee-e | Chef |  |")
-    edit(params_copy, "projects.md", "| FFFF | Team | FFFF |", "| AAA | Team | Again |")
-    with pytest.raises(ParamsError) as err:
-        model.load_all(params_copy)
-    text = str(err.value)
-    assert "'ee-e' is not a Jira project key" in text and "Role 'Chef'" in text and "project 'AAA' listed twice" in text
-
-
-def test_the_team_name_of_a_team_project_is_optional(params_copy):
-    """AL, 2026-11-18: an empty Team is the project key (the team of the project is the project itself)."""
-    edit(params_copy, "projects.md", "| SSS | Team | SSS |", "| SSS | Team |  |")
-    assert model.load_all(params_copy)
+def test_there_is_no_sheet_projects_and_the_filter_is_mandatory_and_typed_at_the_client():
+    assert "Projects" not in [spec.name for spec in model.SPECS] and not hasattr(model, "project_keys")
+    config = {row[0]: row for row in sheet(model.load_all(), "Config").rows}
+    assert config["Filter"][1] is None and config["Filter"][3] == "True" and "Filter" in model.TYPED_AT_CLIENT
+    assert config["Filter"][2] == "project in (ABC, DEF) AND updated >= -90d"
 
 
 # --- Config: the connection parameters, proxy included, live in the workbook ------------------------
@@ -331,7 +297,7 @@ def test_config_shows_an_example_next_to_each_value():
 
 
 def test_an_empty_example_is_refused(params_copy):
-    edit(params_copy, "config.md", "| Filter |  | updated >= -90d |", "| Filter |  |  |")
+    edit(params_copy, "config.md", "| Filter |  | project in (ABC, DEF) AND updated >= -90d |", "| Filter |  |  |")
     with pytest.raises(ParamsError, match="Config_from_user: give Filter an example"):
         model.load_all(params_copy)
 
@@ -351,10 +317,6 @@ def test_open_log_on_error_defaults_to_yes_and_must_be_yes_or_no(params_copy):
 def _feature_only(workflows):
     return model.ParamSheet("Workflows", ("Workflow", "Status", "Category", "IsStart", "IsEnd", "IsFree"),
                             tuple(r for r in workflows.rows if r[0] == "Feature"))
-
-
-def _projects(*rows):
-    return model.ParamSheet("Projects", ("Project", "Role", "Team"), tuple(rows))
 
 
 

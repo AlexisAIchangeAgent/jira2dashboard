@@ -132,7 +132,7 @@ def test_the_scripts_use_the_port_of_the_scenario():
         assert f"$ScenarioPort = {get('art-metrics').port}" in (scripts / name).read_text(encoding="utf-8"), name
 
 
-def test_fill_workbook_writes_the_parameter_sheets_of_a_scenario_Projects_included(monkeypatch):
+def test_fill_workbook_writes_the_parameter_sheets_of_a_scenario_and_its_filter(monkeypatch):
     from jira2dashboard.mockjira.scenarios import get
     scenario, calls = get("art-metrics"), []
 
@@ -143,8 +143,8 @@ def test_fill_workbook_writes_the_parameter_sheets_of_a_scenario_Projects_includ
         monkeypatch.setattr(M, fn, lambda ws, data, fn=fn: calls.append((fn, ws, data)))
     M.fill_workbook(Book(), "http://x", scenario)
     written = {ws: data for fn, ws, data in calls}
-    assert [fn for fn, _ws, _d in calls].count("write_rows") == 3
-    assert written[S.of("Projects")] == (("TTT", "Program", None),)
+    assert [fn for fn, _ws, _d in calls].count("write_rows") == 2
+    assert written[S.of("Config")]["Filter"] == "project in (TTT)"                  # the one project of the scenario: no sheet Projects
     assert {r[0] for r in written[S.of("Workflows")]} == {"Feature"} and not written[S.of("Transitions")]          # exceptions only (the Wait statuses)
     assert len(written[S.of("Iterations")]) == 24 and [p.name for p in written[S.of("PIs")]] == ["PI-1", "PI-2", "PI-3", "PI-4"]
 

@@ -117,50 +117,56 @@ Private Function SettingOf(ByVal spec As Object, ByVal table As String, ByVal co
     Next pair
 End Function
 
-Public Function TeamNames(ByVal wsProjects As Object, ByVal programTeam As String) As Collection
-    ' The Program reports under its own team name (ART), then the teams of the Team projects, each once. A Team project whose cell Team
-    ' is empty is its own team (the project key).
+Public Function TeamNames(ByVal wb As Object, ByVal programTeam As String) As Collection
+    ' The teams of the tables (AL, 2026-12-06: no sheet Projects): the ART (the Features: type in FeatureTypes), then the project keys of the other
+    ' tickets of the sheet Issues, each once, in binary order (as Python sorted). blueprint.team_names is the Python twin.
     Cov "FLB07"
-    Dim out As New Collection, seen As Object, row As Variant, team As String
+    Dim out As New Collection, names As New Collection, seen As Object, features As Object, wsI As Object, last As Long
+    Dim types As Variant, projects As Variant, r As Long, i As Long, team As String
     Set seen = CreateObject("Scripting.Dictionary")
     out.Add programTeam
     seen(programTeam) = True
-    For Each row In ReadTable(wsProjects)
-        team = TrimWhite(CStr(row("Team") & ""))
-        If Len(team) = 0 Then team = TrimWhite(CStr(row("Project") & ""))
-        If StrComp(TrimWhite(CStr(row("Role") & "")), "Team", vbTextCompare) = 0 And Len(team) > 0 Then
-            If Not seen.Exists(team) Then Cov "FLB08": seen(team) = True: out.Add team
-        End If
-    Next row
     Set TeamNames = out
+    Set wsI = wb.Worksheets(SheetName("Issues"))
+    last = UsedRows(wsI)
+    If last < 1 Then Exit Function
+    Set features = FeatureTypeSet(wb)
+    types = IssueColumn(wsI, "Type", last): projects = IssueColumn(wsI, "Project", last)
+    For r = 1 To last
+        team = TrimWhite(CStr(projects(r, 1) & ""))
+        If Len(team) > 0 And Not seen.Exists(team) And Not features.Exists(CStr(types(r, 1) & "")) Then
+            Cov "FLB08"
+            seen(team) = True
+            For i = 1 To names.Count
+                If StrComp(team, CStr(names(i)), vbBinaryCompare) < 0 Then Exit For
+            Next i
+            If i > names.Count Then names.Add team Else names.Add team, , i
+        End If
+    Next r
+    For i = 1 To names.Count
+        out.Add names(i)
+    Next i
 End Function
 
 Public Function StatusNames(ByVal wb As Object) As Collection
     ' The stack of the chart Cycle time by status and the status keys of the table PIStatusTime: the statuses that the Features (the ART: type in FeatureTypes,
-    ' project of Role Program) visited and whose category is Active or Wait, in the order of the normal flow: by depth in the transitions of the Jira workflow of
+    ' in any project) visited and whose category is Active or Wait, in the order of the normal flow: by depth in the transitions of the Jira workflow of
     ' the Feature types (JiraIssueTypes, JiraWorkflows, JiraTransitions; a status without depth comes last), then by the earliest Seq at which a Feature visited it,
     ' then by name (binary). One placeholder when there is none, so that the chart and the table still have a row (a gap). Reference: flow/pi_status_time.feature_statuses.
     ' It reads the raw sheets Issues and StatusIntervals (the formulas of the build are not calculated yet).
     Cov "FLB50"
-    Dim out As New Collection, depth As Object, first As Object, program As Object, features As Object, wsI As Object, wsS As Object, lastI As Long, lastS As Long
-    Dim keys As Variant, kinds As Variant, projects As Variant, sKey As Variant, sStatus As Variant, sCat As Variant, sSeq As Variant, isFeature As Object
-    Dim names() As String, n As Long, i As Long, j As Long, r As Long, t As Variant, row As Variant, status As String, cat As String, seq As Long, tmp As String
+    Dim out As New Collection, depth As Object, first As Object, features As Object, wsI As Object, wsS As Object, lastI As Long, lastS As Long
+    Dim keys As Variant, kinds As Variant, sKey As Variant, sStatus As Variant, sCat As Variant, sSeq As Variant, isFeature As Object
+    Dim names() As String, n As Long, i As Long, j As Long, r As Long, t As Variant, status As String, cat As String, seq As Long, tmp As String
     Set first = CreateObject("Scripting.Dictionary")
     Set isFeature = CreateObject("Scripting.Dictionary")
-    Set program = CreateObject("Scripting.Dictionary")
-    Set features = CreateObject("Scripting.Dictionary")                      ' binary compare: case-sensitive, as FIND in IsFeature
-    For Each row In ReadTable(wb.Worksheets(SheetName("Projects")))
-        If StrComp(TrimWhite(CStr(row("Role") & "")), "Program", vbTextCompare) = 0 Then program(TrimWhite(CStr(row("Project")))) = True
-    Next row
-    For Each t In Split(ConfigValue(wb.Worksheets(SheetName("Config")), "FeatureTypes"), ",")
-        If Len(TrimWhite(CStr(t))) > 0 Then features(TrimWhite(CStr(t))) = True
-    Next t
+    Set features = FeatureTypeSet(wb)                                        ' binary compare: case-sensitive, as FIND in IsFeature
     Set wsI = wb.Worksheets(SheetName("Issues")): Set wsS = wb.Worksheets(SheetName("StatusIntervals"))
     lastI = UsedRows(wsI): lastS = UsedRows(wsS)
     If lastI >= 1 And lastS >= 1 Then
-        keys = IssueColumn(wsI, "Key", lastI): kinds = IssueColumn(wsI, "Type", lastI): projects = IssueColumn(wsI, "Project", lastI)
+        keys = IssueColumn(wsI, "Key", lastI): kinds = IssueColumn(wsI, "Type", lastI)
         For r = 1 To lastI
-            If program.Exists(CStr(projects(r, 1) & "")) And features.Exists(CStr(kinds(r, 1) & "")) Then isFeature(CStr(keys(r, 1))) = True
+            If features.Exists(CStr(kinds(r, 1) & "")) Then isFeature(CStr(keys(r, 1))) = True
         Next r
         sKey = IssueColumn(wsS, "Key", lastS): sStatus = IssueColumn(wsS, "Status", lastS): sCat = IssueColumn(wsS, "Category", lastS): sSeq = IssueColumn(wsS, "Seq", lastS)
         For r = 1 To lastS
@@ -175,7 +181,7 @@ Public Function StatusNames(ByVal wb As Object) As Collection
             End If
         Next r
     End If
-    Set depth = FeatureDepths(wb, program, features)
+    Set depth = FeatureDepths(wb, features)
     n = first.Count
     If n > 0 Then
         ReDim names(1 To n)
@@ -209,8 +215,8 @@ Private Function StatusBefore(ByVal a As String, ByVal b As String, ByVal depth 
     StatusBefore = (StrComp(a, b, vbBinaryCompare) <= 0)
 End Function
 
-Private Function FeatureDepths(ByVal wb As Object, ByVal program As Object, ByVal features As Object) As Object
-    ' status -> its smallest depth (moves from the creation status) in the Jira workflows that the Feature types of the Program projects follow
+Private Function FeatureDepths(ByVal wb As Object, ByVal features As Object) As Object
+    ' status -> its smallest depth (moves from the creation status) in the Jira workflows that the Feature types follow, in any project
     ' (flow/jira_workflows.feature_depths). Empty when the sheets of the Jira configuration are not there (Read the Jira configuration was not run).
     Dim out As Object, names As Object, row As Variant, wf As Variant, initial As String, moves As Collection, d As Object, s As Variant
     Dim flowRows As Collection, moveRows As Collection
@@ -219,7 +225,7 @@ Private Function FeatureDepths(ByVal wb As Object, ByVal program As Object, ByVa
     If Not (SheetExists(wb, "JiraIssueTypes") And SheetExists(wb, "JiraWorkflows") And SheetExists(wb, "JiraTransitions")) Then Exit Function
     Set names = CreateObject("Scripting.Dictionary")
     For Each row In ReadTable(wb.Worksheets(SheetName("JiraIssueTypes")))
-        If program.Exists(CStr(row("Project") & "")) And features.Exists(CStr(row("IssueType") & "")) And Len(CStr(row("Workflow") & "")) > 0 Then
+        If features.Exists(CStr(row("IssueType") & "")) And Len(CStr(row("Workflow") & "")) > 0 Then
             Cov "FLB59": names(CStr(row("Workflow"))) = True
         End If
     Next row
@@ -518,14 +524,14 @@ Private Sub LoadPlan(ByVal wb As Object, ByRef spec As Object, ByRef teams As Co
     ' Everything the build needs from the sheets, checked: the errors come before anything is changed.
     Dim nm As Variant
     RequireDynamicArrays
-    For Each nm In Array("FlowFormulas", "ChartSpec", "ChecksSpec", "Config", "Iterations", "PIs", "Projects", "Workflows", _
+    For Each nm In Array("FlowFormulas", "ChartSpec", "ChecksSpec", "Config", "Iterations", "PIs", "Workflows", _
                          "Transitions", "Dashboard", CHARTS_SHEET, ITERATION_CHARTS_SHEET, "Issues", "StatusIntervals", "IssueLinks", "PIIntervals")
         If Not SheetExists(wb, CStr(nm)) Then
             Err.Raise vbObjectError + 705, "BuildFlowSheets", "Sheet " & SheetName(CStr(nm)) & " is missing: rebuild the workbook with scripts\run.ps1 build."
         End If
     Next nm
     Set spec = ReadFormulas(wb)
-    Set teams = TeamNames(wb.Worksheets(SheetName("Projects")), SettingOf(spec, "Dashboard", "ProgramTeam"))
+    Set teams = TeamNames(wb, SettingOf(spec, "Dashboard", "ProgramTeam"))
     RequireColumns wb.Worksheets(SheetName("Iterations")), Array("Iteration-label", "Start", "End")
     RequireColumns wb.Worksheets(SheetName("PIs")), Array("PI", "Start", "End")
     Set iterations = IterationRows(wb.Worksheets(SheetName("Iterations")))
@@ -887,18 +893,15 @@ Private Function FeatureTeamNames(ByVal wb As Object, ByVal programTeam As Strin
     ' The ART as a whole, then the teams the Features name in their Team field (flow/iteration_features.feature_teams): the distinct
     ' TeamValue of the Features (type in FeatureTypes) of the sheet Issues, alphabetical (binary order, as Python sorted).
     Cov "FLB44"
-    Dim out As New Collection, wsI As Object, last As Long, types As Variant, teamValues As Variant, features As Object, t As Variant
+    Dim out As New Collection, wsI As Object, last As Long, types As Variant, teamValues As Variant, features As Object
     Dim names As New Collection, seen As Object, r As Long, v As String, i As Long
     out.Add programTeam
     Set FeatureTeamNames = out
     Set wsI = wb.Worksheets(SheetName("Issues"))
     last = UsedRows(wsI)
     If last < 1 Then Exit Function
-    Set features = CreateObject("Scripting.Dictionary")
+    Set features = FeatureTypeSet(wb)
     Set seen = CreateObject("Scripting.Dictionary")
-    For Each t In Split(ConfigValue(wb.Worksheets(SheetName("Config")), "FeatureTypes"), ",")
-        If Len(TrimWhite(CStr(t))) > 0 Then features(TrimWhite(CStr(t))) = True
-    Next t
     types = IssueColumn(wsI, "Type", last)
     teamValues = IssueColumn(wsI, "TeamValue", last)
     For r = 1 To last

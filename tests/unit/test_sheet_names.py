@@ -36,7 +36,7 @@ def test_no_sheet_is_in_two_sources_and_every_name_fits_the_31_characters_of_exc
     assert all(S.of(name).endswith(S.SUFFIX[S.source(name)]) for name in every)
 
 
-@pytest.mark.parametrize("name, source", [("Projects", "user"), ("PIs", "user"), ("StatusIntervals", "jira"),
+@pytest.mark.parametrize("name, source", [("Transitions", "user"), ("PIs", "user"), ("StatusIntervals", "jira"),
                                           ("IssueLinks", "jira"), ("ItemFlow", "excel"), ("Dashboard", "excel"),
                                           ("Charts", "excel"), ("Manual", "excel"), ("ChartSpec", "excel")])
 def test_the_source_of_a_sheet(name, source):

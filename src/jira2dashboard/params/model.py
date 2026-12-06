@@ -49,13 +49,10 @@ CONFIG_PARAMETERS = ("BaseUrl", "Email", "ApiToken", "Filter", "WorkTypeField", 
                      "FillRateThreshold", "LogLevel", "OpenLogOnError")
 # Mandatory parameters typed in the workbook at the client: they stay empty in the repo. Every other mandatory
 # parameter needs a value in params/config.md, or the delivered workbook would refuse to extract.
-TYPED_AT_CLIENT = ("BaseUrl", "Email", "ApiToken")
-PROJECT_ROLES = ("Program", "Team")
-_PROJECT_KEY = re.compile(r"[A-Z][A-Z0-9_]+")
+TYPED_AT_CLIENT = ("BaseUrl", "Email", "ApiToken", "Filter")
 
 SPECS = (
     SheetSpec("Config", "config.md", ("Parameter", "Value", "Example", "Mandatory", "Description")),
-    SheetSpec("Projects", "projects.md", ("Project", "Role", "Team")),
     SheetSpec("Iterations", "iterations.md", ("Iteration-label", "Start", "End")),
     SheetSpec("PIs", "pis.md", ("PI", "Start", "End")),
     SheetSpec("Workflows", "workflows.md",
@@ -259,33 +256,9 @@ def _check_iterations(sheet: ParamSheet, problems: list[str], column: str = "Ite
             problems.append(f"{label}: {noun} {spelling[key]!r} listed twice")
 
 
-def _check_projects(sheet: ParamSheet, problems: list[str]) -> None:
-    seen: Counter = Counter()
-    for number, rec in _records(sheet):
-        where = f"{S.of('Projects')} row {number}"
-        key = rec["Project"] or ""
-        if not _PROJECT_KEY.fullmatch(key):
-            problems.append(f"{where}: Project {key!r} is not a Jira project key (capital letters, digits, _)")
-        if rec["Role"] not in PROJECT_ROLES:
-            problems.append(f"{where}: Role {rec['Role']!r} is not one of {', '.join(PROJECT_ROLES)}")
-        seen[key] += 1
-    for key, count in seen.items():
-        if count > 1:
-            problems.append(f"{S.of('Projects')}: project {key!r} listed twice")
-    programs = [rec["Project"] for _n, rec in _records(sheet) if rec["Role"] == "Program"]
-    if len(programs) != 1:
-        problems.append(f"{S.of('Projects')}: exactly one Program project is needed, found {len(programs)}")
-
-
 def mandatory_parameters(config: ParamSheet) -> tuple[str, ...]:
     """The parameters of Config whose Mandatory is True, in the order of the sheet."""
     return tuple(rec["Parameter"] for _n, rec in _records(config) if rec["Mandatory"] == "True")
-
-
-def project_keys(sheets: list[ParamSheet] | None = None) -> tuple[str, ...]:
-    """The project keys, the Program first (the order the fake Jira generator expects)."""
-    rows = next(s for s in (sheets or load_all()) if s.name == "Projects").rows
-    return tuple(r[0] for r in sorted(rows, key=lambda r: r[1] != "Program"))
 
 
 def load_all(params_dir: Path = PARAMS_DIR) -> list[ParamSheet]:
@@ -301,12 +274,10 @@ def load_all(params_dir: Path = PARAMS_DIR) -> list[ParamSheet]:
 
 
 def shape_problems(sheets: dict[str, "ParamSheet | None"]) -> list[str]:
-    """The rules of Projects, Iterations, PIs, Workflows and Transitions, the same for params/*.md and for the sheets of a
+    """The rules of Iterations, PIs, Workflows and Transitions, the same for params/*.md and for the sheets of a
     filled workbook (the Python extraction reads those). Config has its own rules on each side: the repo keeps the
     client values empty, the workbook holds them."""
     problems: list[str] = []
-    if sheets.get("Projects"):
-        _check_projects(sheets["Projects"], problems)
     if sheets.get("Iterations"):
         _check_iterations(sheets["Iterations"], problems)
     if sheets.get("PIs"):

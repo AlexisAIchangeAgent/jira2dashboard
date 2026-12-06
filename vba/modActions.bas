@@ -35,15 +35,14 @@ End Function
 
 Public Sub ExtractAndCompute(Optional ByVal fromButton As Boolean = False)
     ' The optional argument keeps this Sub out of the Alt+F8 list: only the buttons (with their error handler) are for users.
-    ' Everything comes from the workbook: Config (connection, proxy, filter, as-of date), Projects, Iterations, Workflows.
+    ' Everything comes from the workbook: Config (connection, proxy, Filter, as-of date), Iterations, PIs, Workflows.
     Dim num As Long, desc As String
     If mBusy Then Err.Raise vbObjectError + 611, "ExtractAndCompute", "An extraction is already running: wait for it or cancel it."
     On Error GoTo Failed
     mBusy = True                                   ' a click during a DoEvents must not start a second job
     LogRunStart "macro ExtractAndCompute", LogLevelSetting()
     LogParameters ThisWorkbook                     ' the inputs of the run (no value of the client: modLog.ParameterShown)
-    CheckComputeInputs True                        ' before Jira: a bad Iterations sheet must not be found after the reading
-    Application.StatusBar = "Reading Jira..."
+    Application.StatusBar = "Reading Jira..."     ' no check of Iterations or PIs before Jira (AL, 2026-12-06): the extraction is never blocked by them
     ExtractFlowData                                ' empties the old results only once Jira has answered
     Application.StatusBar = "Computing the metrics..."
     ComputeMetricsCore
@@ -91,7 +90,7 @@ Failed:
 End Sub
 
 Public Sub BtnComputeMetrics()
-    ' 2. Compute the metrics: the status rules again (the sheet Workflows, the roles of Projects, AsOf), then the tables and formulas from the raw
+    ' 2. Compute the metrics: the status rules again (the sheet Workflows, FeatureTypes, AsOf), then the tables and formulas from the raw
     ' sheets. No call to Jira, one go. The charts are deleted: they read the tables made again (3. Draw the charts).
     Dim num As Long, desc As String, health As String
     If mBusy Then Beep: Exit Sub
@@ -143,16 +142,12 @@ Private Sub ComputeMetricsCore()
     ComputeTablesIn ThisWorkbook
 End Sub
 
-Private Sub CheckComputeInputs(Optional ByVal beforeExtraction As Boolean = False)
-    ' The mandatory values of the metrics, AsOf readable, Iterations, PIs, the modes: errors before any change. Before an extraction an empty AsOf
-    ' is no error: the extraction takes the clock of Jira (AL, 2026-11-29); a typed one must still be a date.
+Private Sub CheckComputeInputs()
+    ' The mandatory values of the metrics, AsOf readable, Iterations, PIs, the modes: errors before any change. Never before an extraction (AL,
+    ' 2026-12-06): reading Jira does not need them.
     Dim asOf As Variant
     RequireMandatory ThisWorkbook.Worksheets(SheetName("Config")), COMPUTE_PARAMETERS
-    If beforeExtraction Then
-        asOf = AsOfTyped(ThisWorkbook.Worksheets(SheetName("Config")))
-    Else
-        asOf = AsOfFromConfig(ThisWorkbook.Worksheets(SheetName("Config")))
-    End If
+    asOf = AsOfFromConfig(ThisWorkbook.Worksheets(SheetName("Config")))
     ValidateBuildInputs ThisWorkbook
 End Sub
 
@@ -205,9 +200,8 @@ Private Sub RunJiraConfiguration(ByVal propose As Boolean)
     RequireMandatory ThisWorkbook.Worksheets(SheetName("Config")), "BaseUrl,Email,ApiToken"      ' only the connection is needed here
     withWorkflows = IsYes(ConfigValue(ThisWorkbook.Worksheets(SheetName("Config")), "IsUserProjectAdmin", "True"))
     Set cfg = JiraConfigFromWorkbook()
-    Set keys = ProjectKeys(ThisWorkbook.Worksheets(SheetName("Projects")))
-    If keys.Count > 0 Then RequireLogin cfg                         ' a wrong account stops here (Jira Cloud would answer empty lists); an
-                                                                    ' empty Projects stops in ReadJiraConfiguration (620), with no call
+    RequireLogin cfg                                                ' a wrong account stops here (Jira Cloud would answer empty lists)
+    Set keys = FilterProjectKeys(cfg, ThisWorkbook)                 ' the projects of the tickets read, else of the Filter; none: 620
     If propose Then
         summary = ProposeValues(cfg, keys, ThisWorkbook, withWorkflows)
     Else

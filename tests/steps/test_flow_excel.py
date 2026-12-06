@@ -32,7 +32,8 @@ from jira2dashboard.mockjira.flow_adapter import jira_rules, jira_workflows, to_
 from jira2dashboard.mockjira.generator import generate
 from jira2dashboard.mockjira.server import MockJira
 import art_oracle as art
-from jira2dashboard.params.model import load_all, mandatory_parameters, project_keys
+from jira2dashboard.params.model import load_all, mandatory_parameters
+from jira2dashboard.mockjira.generator import filter_of, project_keys
 from jira2dashboard.paths import INTER_DIR
 from jira2dashboard.standalone.results import data_check_rows
 
@@ -169,7 +170,7 @@ def _jira_with_anomalies(world, jira_server, n):
 def _config(world, flow_workbook, mode):
     wb = world["wb"] = flow_workbook["wb"]
     for name, value in {"BaseUrl": world["jira"].base_url, "Email": "me@example.com", "ApiToken": "tok-123",
-                        "WorkTypeField": world["dataset"].fields.work_type, "FlowLoadMode": mode,
+                        "Filter": filter_of(project_keys()), "WorkTypeField": world["dataset"].fields.work_type, "FlowLoadMode": mode,
                         "AsOf": f"{world['dataset'].as_of:%Y-%m-%d %H:%M}"}.items():
         set_config(wb, name, value)
 
@@ -417,7 +418,7 @@ def check_run(lines: list[list[str]], how: str) -> None:
     assert {"ApiToken = (set)", "Email = (set)", "BaseUrl = (set)"} <= set(params), params
     assert any(p.startswith("AsOf = 2026-") for p in params), params                   # AsOf and the field ids in clear
     assert any(p in params for p in ("FlowLoadMode = A", "FlowLoadMode = B")), params   # a setting of the tool, in clear
-    assert any(p.startswith("sheet Projects = ") and p.endswith((" rows", " = 1 row")) for p in params), params      # 1 row: the scenario art-metrics
+    assert any(p.startswith("sheet Workflows = ") and p.endswith(" rows") for p in params), params      # 3 rows: the scenario art-metrics
     assert lines[-1][0] == "RUN" and TIMED.search(" " + lines[-1][1]) and lines[-1][1].startswith("end ok | "), lines[-1]
     steps = [k for k in kinds[1 + len(params):-1] if k not in ("WARN", "INFO")]            # a WARN (J2D-DATA-003) or an INFO is no step
     assert steps == ["BEGIN", "END"] * (len(steps) // 2), kinds                          # each step ends before the next
@@ -651,7 +652,7 @@ def _velocity_check_generated(world):
     expected = [velocity_check(issues, world["items"], iterations[r["Iteration-label"]], r["Team"], rules, world["settings"].feature_types)
                 for r in got]
     for row, ref in zip(got, expected):
-        for column, attribute in (("Velocity", "velocity"), ("VelocityFeatures", "velocity_features"), ("OtherTypes", "other_types"),
+        for column, attribute in (("Velocity", "velocity"), ("VelocityFeatures", "velocity_features"),
                                   ("CreatedDone", "created_done"),
                                   ("ChangedToEnd", "changed_to_end"), ("ChangedToEndFeatures", "changed_to_end_features"),
                                   ("ReopenedLater", "reopened_later"), ("Gap", "gap"), ("Reason", "reason")):
@@ -873,16 +874,20 @@ def _metric_items_generated(world):
 
 @then("les listes de la feuille MetricItems sont celles calculées à la main et leur nombre de lignes est la vélocité")
 def _art_metric_items(world):
-    from art_oracle import RELEASED, SUBTASK_ITERATION, VELOCITY
+    from art_oracle import FLOW_TIME_DAYS, RELEASED, SUBTASK_FLOW_TIME_DAYS, SUBTASK_ITERATION, SUBTASK_TEAM, SUBTASK_VELOCITY, VELOCITY
     done, left_out, cutoff, _at_end = metric_blocks(world["wb"])
-    assert sorted((r[0], r[4]) for r in done) == sorted((label, f"TTT-{n}") for n, label in RELEASED.items())     # the 19 released Features
-    assert all((r[3], r[5], r[7]) == ("ART", "Feature", 1) for r in done)                                     # counted in the flow time, all Features
-    from art_oracle import FLOW_TIME_DAYS
-    assert all(abs(r[10] + r[11] - FLOW_TIME_DAYS) < 1e-9 and (r[12], r[13]) == (0, "Feature") for r in done)   # 8 days active or waiting, no other
-    assert {label: sum(1 for r in done if r[0] == label) for label in VELOCITY} == VELOCITY                    # the rows of an iteration = its Velocity
+    features = [r for r in done if r[3] == "ART"]
+    assert sorted((r[0], r[4]) for r in features) == sorted((label, f"TTT-{n}") for n, label in RELEASED.items())   # the 19 released Features
+    assert all((r[5], r[7]) == ("Feature", 1) for r in features)                                                 # counted in the flow time, all Features
+    assert all(abs(r[10] + r[11] - FLOW_TIME_DAYS) < 1e-9 and (r[12], r[13]) == (0, "Feature") for r in features)   # 8 days active or waiting, no other
+    assert {label: sum(1 for r in features if r[0] == label) for label in VELOCITY} == VELOCITY                    # the rows of an iteration = its Velocity
+    subtasks = [r for r in done if r[3] != "ART"]
+    assert sorted((r[4], r[0], r[3], r[5], r[7]) for r in subtasks) == sorted(
+        (key, label, SUBTASK_TEAM, "Sub-task", 1) for key, label in SUBTASK_ITERATION.items())                 # the 3 sub-tasks, in the team of their project
+    assert all(abs(r[8] - SUBTASK_FLOW_TIME_DAYS) < 1e-9 for r in subtasks)                                    # analyzing 1 day, doing 1 day
+    assert {label: sum(1 for r in subtasks if r[0] == label) for label in SUBTASK_VELOCITY} == SUBTASK_VELOCITY
     assert [r[1] for r in done] == sorted(r[1] for r in done)                                                  # by the start of the iteration
-    assert sorted((r[0], r[3], r[2], r[5]) for r in left_out) == sorted(
-        (key, SUBTASK_ITERATION[key], "ART (other types)", "Left out: not a Feature") for key in SUBTASK_ITERATION)   # the 3 sub-tasks, with the reason
+    assert left_out == [], left_out                                                                           # every done ticket is counted
     assert cutoff == [], cutoff                                                                               # every release is at day 10 of its iteration
 
 
@@ -908,38 +913,38 @@ def _reconciliation_generated(world):
     from jira2dashboard.flow.reconciliation import unclassified
     ref_unknown = unclassified(items)
     if ref_unknown:                                                                           # the statuses that no rule classifies, by name
-        block = ws.Range(ws.Cells(2, 15), ws.Cells(1 + len(ref_unknown), 17)).Value2
-        assert sorted(tuple(row) for row in block) == sorted((s, float(c), float(o)) for s, c, o in ref_unknown), (block, ref_unknown)
+        block = ws.Range(ws.Cells(2, 15), ws.Cells(1 + len(ref_unknown), 16)).Value2
+        assert sorted(tuple(row) for row in block) == sorted((s, float(c)) for s, c in ref_unknown), (block, ref_unknown)
     from jira2dashboard.flow.reconciliation import done_statuses
     ref_done = done_statuses(issues, world["rules"])                                              # the statuses that end the flow, with the tickets in them
     block = ws.Range(ws.Cells(2, 19), ws.Cells(1 + len(ref_done), 20)).Value2
     assert [tuple(row) for row in block] == [(s, float(n)) for s, n in ref_done] and ref_done, (block, ref_done)
     ref_census = census(items, iterations, pis)
-    spilled = ws.Range(ws.Cells(2, 8), ws.Cells(1 + len(ref_census), 13)).Value2
+    spilled = ws.Range(ws.Cells(2, 8), ws.Cells(1 + len(ref_census), 12)).Value2
     assert [tuple(row) for row in spilled] == [tuple(float(v) if isinstance(v, int) else v for v in row) for row in ref_census], (spilled, ref_census)
 
 
 @then("tous les contrôles de la feuille Reconciliation sont OK avec les chiffres calculés à la main et le recensement des types est le bon")
 def _art_reconciliation(world):
-    from art_oracle import ACCOUNTS, FLOW_TIME_DAYS, VELOCITY
+    from art_oracle import ACCOUNTS, FLOW_TIME_DAYS, SUBTASK_FLOW_TIME_DAYS, SUBTASK_VELOCITY, VELOCITY
     got = {r["Control"]: r for r in table_dicts(world["wb"], "Reconciliation")}
     assert len(got) == 20 and {r["Result"] for r in got.values()} == {"OK"}, {k: (r["Expected"], r["Found"], r["Result"]) for k, r in got.items()}
-    released, tickets = sum(VELOCITY.values()), sum(ACCOUNTS.values())
+    released, subtasks, tickets = sum(VELOCITY.values()), sum(SUBTASK_VELOCITY.values()), sum(ACCOUNTS.values())
+    done, days = released + subtasks, released * FLOW_TIME_DAYS + subtasks * SUBTASK_FLOW_TIME_DAYS
     typed = {"Tickets read from Jira = tickets of ItemFlow": (tickets, tickets), "Every ticket sits in one account": (tickets, tickets),
-             "Velocity of all iterations = tickets of the Done list": (released, released),
-             "Flow Time count = tickets counted in the Done list": (released, released),
-             "Flow Time days recounted from the list": (released * FLOW_TIME_DAYS, released * FLOW_TIME_DAYS),
-             "Done tickets of ItemFlow = open end-status intervals of the changelog": (released + 3, released + 3)}                 # + the 3 sub-tasks
+             "Velocity of all iterations = tickets of the Done list": (done, done),          # every team: the ART and TTT
+             "Flow Time count = tickets counted in the Done list": (done, done),
+             "Flow Time days recounted from the list": (days, days),
+             "Done tickets of ItemFlow = open end-status intervals of the changelog": (done, done)}
     for name, (expected, found) in typed.items():
         assert abs(got[name]["Expected"] - expected) < 1e-6 and abs(got[name]["Found"] - found) < 1e-6, (name, got[name])
     ws = world["wb"].Worksheets(S.of("Reconciliation"))
-    census_rows = [tuple(row) for row in ws.Range("H2:M3").Value2]
-    assert census_rows == [("Feature", 25.0, 25.0, 0.0, released, released), ("Sub-task", 3.0, 0.0, 3.0, 3.0, 3.0)]              # by hand
-    assert [tuple(row) for row in ws.Range("S2:T2").Value2] == [("released", float(released + 3))]        # the one status that ends the flow, with ALL the tickets read in it (+ the 3 sub-tasks)
+    census_rows = [tuple(row) for row in ws.Range("H2:L3").Value2]
+    assert census_rows == [("Feature", 25.0, 25.0, released, released), ("Sub-task", 3.0, 0.0, 3.0, 3.0)]              # by hand
+    assert [tuple(row) for row in ws.Range("S2:T2").Value2] == [("released", float(done))]        # the one status that ends the flow, with ALL the tickets read in it
     first = len(got) + 4                                                                  # the block of the parameters starts 2 rows under the table
     parameters = {ws.Cells(r, 1).Value: ws.Cells(r, 2).Value for r in range(first, first + 10)}
     assert parameters["FeatureTypes (the types of the ART)"] == "Feature" and parameters["Statuses that end it (IsEnd)"] == "released"
-    assert parameters["Program project(s)"] == "TTT"
 
 
 @then("la table DataChecks et les colonnes DC de ItemFlow reproduisent les contrôles de la référence Python")
@@ -1030,7 +1035,7 @@ def chart_blocks(wb, world):
         if spec in D.ITERATION_CHARTS:
             continue                                           # the Features per iteration: checked on their own sheet
         n = days if spec.axis == D.DAY_AXIS else len(pis) if spec.axis == D.PI_AXIS else iterations
-        top, count = D.block_top(index, stride), len(D.series_names(spec) or (status_names(world) if spec.series == D.STATUS_SERIES else team_names()))
+        top, count = D.block_top(index, stride), len(D.series_names(spec) or (status_names(world) if spec.series == D.STATUS_SERIES else team_names(world["dataset"])))
         grid = ws.Range(ws.Cells(top + 1, 1), ws.Cells(top + 1 + n, 1 + count + (2 if spec.band else 0))).Value2
         blocks[spec.name] = ([grid[0][c] for c in range(1, count + 1)], [grid[r][0] for r in range(1, n + 1)],
                              [list(grid[r][1:count + 1]) for r in range(1, n + 1)])
@@ -1054,13 +1059,12 @@ def status_names(world):
 def status_depths(ds):
     """The depth of each status in the Jira workflow of the Feature types (what the sheets JiraIssueTypes, JiraWorkflows and JiraTransitions give the build)."""
     sheets = list(ds.sheets or load_all())
-    programs = [row[0] for sheet in sheets if sheet.name == "Projects" for row in sheet.rows if row[1] == "Program"]
-    return jira_workflows(ds).feature_depths(programs, CheckSettings.from_params(sheets).feature_types)
+    return jira_workflows(ds).feature_depths(CheckSettings.from_params(sheets).feature_types)
 
 
-def team_names():
-    projects = next(s for s in load_all() if s.name == "Projects")
-    return blueprint.team_names([tuple(row) for row in projects.rows])
+def team_names(ds):
+    """The teams of the tables: the ART, then the project of each ticket that is not a Feature (modFlowBuild.TeamNames)."""
+    return blueprint.team_names([(i.project, i.type) for i in ds.issues], CheckSettings.from_params(list(ds.sheets or load_all())).feature_types)
 
 
 @then("la feuille Changelog a une ligne par changement du faux Jira, sans auteur")
@@ -1102,7 +1106,7 @@ def _every_sheet_says_its_source(world):
 @then("les feuilles à saisir sont _from_user, celles lues dans Jira sont _from_Jira et celles calculées sont _from_excel")
 def _the_sheets_by_source(world):
     names = {sheet.Name for sheet in world["wb"].Worksheets}
-    assert {S.of(n) for n in ("Config", "Projects", "Iterations", "PIs", "Workflows", "Transitions")} <= names
+    assert {S.of(n) for n in ("Config", "Iterations", "PIs", "Workflows", "Transitions")} <= names and S.of("Projects") not in names
     assert {name for name in names if name.endswith(S.FROM_USER)} == {S.of(n) for n in S.USER}
     assert {name for name in names if name.endswith(S.FROM_JIRA)} == {S.of(n) for n in ("Issues", "StatusIntervals", "IssueLinks", "Changelog", "PIIntervals",
                                                                                            "JiraIssueTypes", "JiraWorkflows", "JiraTransitions",
@@ -1112,7 +1116,7 @@ def _the_sheets_by_source(world):
 
 @then("les feuilles de flux ont exactement la taille des nouvelles données")
 def _sizes(world):
-    wb, teams, iterations = world["wb"], team_names(), world["iterations"]
+    wb, teams, iterations = world["wb"], team_names(world["dataset"]), world["iterations"]
     size = {name: len(table_dicts(wb, name)) for name in ("Issues", "StatusIntervals", "ItemFlow", "DailyLoad", "Metrics")}
     assert size["Issues"] == size["ItemFlow"] == len(world["items"]) == 120
     assert size["StatusIntervals"] == sum(len(item.intervals) for item in world["items"])
@@ -1177,7 +1181,7 @@ def _chart_data(world, mode):
         names, labels, rows = blocks[spec.name]
         if spec.column is None:
             continue
-        assert names == team_names() and labels == [p.name for p in world["iterations"]]
+        assert names == team_names(world["dataset"]) and labels == [p.name for p in world["iterations"]]
         for label, row in zip(labels, rows):
             for team, got in zip(names, row):
                 wanted = expected_point(spec, label, team, expected, metrics_rows)
@@ -1295,7 +1299,7 @@ def _metrics(world, mode):
 
 # --- jira_config.feature: the button Read the Jira configuration ----------------------------------------------------
 
-PARAMETER_SHEETS = ("Config", "Projects", "Workflows", "Transitions", "Iterations")
+PARAMETER_SHEETS = ("Config", "Workflows", "Transitions", "Iterations")
 PREVIEW = "/rest/api/3/workflows/preview"
 MSO_FORM_CONTROL = 8                 # Shape.Type of a Form button
 
@@ -1346,7 +1350,7 @@ def _workflows_not_read(world):
     assert f" | Workflows not read: {len(project_keys())} project(s), " in world["status"], world["status"]
 
 
-@then("la feuille JiraIssueTypes donne le workflow de chaque type de ticket de chaque projet de la feuille Projects")
+@then("la feuille JiraIssueTypes donne le workflow de chaque type de ticket de chaque projet des tickets du Filter")
 def _issue_types(world):
     issues = world["dataset"].issues
     expected = {(key, i.type, i.workflow) for key in project_keys() for i in issues if i.project == key}
@@ -1468,7 +1472,7 @@ def _configuration_log(world):
     lines, text = logged_run(world, "button Read the Jira configuration")
     begun = [rest[0] for kind, *rest in lines if kind == "BEGIN"]
     count = len(project_keys())
-    assert begun == ["proxy detection", "login", "projects"] + \
+    assert begun == ["proxy detection", "login", "projects of the Filter", "projects"] + \
         [f"configuration of project {n} of {count}" for n in range(1, count + 1)] + ["fields", "proposal sheets"], begun
     for secret in ("tok-123", "me@example.com", "127.0.0.1", "http", "{", "workflows/preview"):
         assert secret not in text, secret
@@ -1633,33 +1637,16 @@ def _results_kept(world):
     assert issue_rows(world) == world["issues_before"]                         # the extraction did not clear them
 
 
-@when(parsers.parse('la feuille Projects a aussi la ligne "{key}", un nom que Jira ne connaît pas comme clé'))
-def _unknown_key(world, key):
-    ws = world["wb"].Worksheets(S.of("Projects"))
-    row = ws.UsedRange.Rows.Count + 1
-    ws.Cells(row, 1).Value, ws.Cells(row, 2).Value = key, "Team"
-    world["keys"] = len(project_keys()) + 1
-
-
-@then(parsers.parse('l\'état du tableau de bord nomme "{key}" parmi les clés que Jira ne connaît pas, avec la feuille Projects_from_user'))
-def _unknown_key_named(world, key):
-    found = dict(status_rows(world))
-    assert found.get("Projects") == str(len(project_keys())), found
-    assert found.get("Not found in Jira") == (f"1 of {world['keys']} project keys of the sheet {S.of('Projects')}: {key}. Type the key of "
-                                              "each project (ABC as in the issue ABC-123), not its name"), found
-    world["unknown_key"] = key
-
-
-@then("le journal local compte les clés non trouvées sans les nommer")
-def _missing_keys_counted(world):
-    _lines, text = logged_run(world, "button Read the Jira configuration")
-    assert f" WARN J2D-CFG-016 | project keys not found in Jira: 1 of {world['keys']} (sheet {S.of('Projects')}: the keys, not the names)" in text
-    assert world["unknown_key"] not in text                                      # the keys are the client's: the status names them, never the log
-
-
 @then("le faux Jira n'a reçu aucune requête")
 def _no_request(world):
     assert world["jira"].requests == []
+
+
+@then("chaque recherche du faux Jira a pour JQL le Filter de la feuille Config seul, trié par clé")
+def _jql_is_the_filter(world):
+    """No sheet Projects since 2026-12-06 (AL): the extraction asks Jira the Filter of Config alone, as typed, with the order of the pages."""
+    searched = [r.query["jql"][0] for r in world["jira"].requests if r.path == "/rest/api/3/search/jql"]
+    assert searched and set(searched) == {f"({filter_of(project_keys())}) ORDER BY key ASC"}, sorted(set(searched))
 
 
 # --- jira_config.feature: the button Propose values from Jira -------------------------------------------------------
@@ -1886,7 +1873,7 @@ def _art_not_computable(world):
 @then("chaque Feature livrée est hors du Flow Time faute de statut de départ dans les règles")
 def _art_left_out(world):
     from art_oracle import NO_START_REASON, NO_START_RELEASED
-    done = [r for r in art_table(world, "ItemFlow") if r["Account"] == "Done in an iteration"]
+    done = [r for r in art_table(world, "ItemFlow") if r["Account"] == "Done in an iteration" and r["Team"] == "ART"]       # the sub-tasks: team TTT
     assert len(done) == NO_START_RELEASED and {r["WhyNotInFlowTime"] for r in done} == {NO_START_REASON}
 
 
@@ -2095,12 +2082,10 @@ def _art_durations(world):
             assert all(abs(d - expected) < 1e-6 for d in days), (pi, status, days)
 
 
-@then("la feuille Projects ne contient que le projet du programme, la feuille Workflows que les trois statuts Wait, la feuille Transitions rien, et les feuilles lues dans Jira que le workflow du programme")
+@then("la feuille Workflows ne contient que les trois statuts Wait, la feuille Transitions rien, et les feuilles lues dans Jira que le workflow du programme")
 def _art_only_its_own_parameters(world):
     """The parameter sheets hold what Jira cannot say (the Wait statuses); the workflow, its statuses and its moves come from Jira (AL, 2026-11-18)."""
     wb = world["wb"]
-    projects = [r for r in sheet_rows(wb, "Projects") if any(r.values())]
-    assert [(r["Project"], r["Role"]) for r in projects] == [("TTT", "Program")]
     assert [(r["Workflow"], r["Status"], r["Category"]) for r in sheet_rows(wb, "Workflows") if any(r.values())] == [
         ("Feature", "ready4PI", "Wait"), ("Feature", "ready2test", "Wait"), ("Feature", "ready2deploy", "Wait")]
     assert [r for r in sheet_rows(wb, "Transitions") if any(r.values())] == []
@@ -2149,14 +2134,14 @@ def _art_removed_move(world):
     assert dc28_flagged(world) == (sorted(DC28_SUBTASKS), len(DC28_SUBTASKS) * DC28_BAD_MOVES_PER_SUBTASK)
 
 
-@then("chaque graphique par équipe de la feuille Charts n'a que la série ART")
+@then("chaque graphique par équipe de la feuille Charts n'a que les séries ART et TTT")
 def _art_only_the_art_series(world):
     ws = world["wb"].Worksheets(S.of(D.CHARTS_SHEET))
     team_charts = [s for s in D.CHARTS if s.series == D.TEAMS and s.band is None]
     assert team_charts
     for spec in team_charts:
         chart = ws.ChartObjects(spec.name).Chart
-        assert [chart.SeriesCollection(n).Name for n in range(1, chart.SeriesCollection().Count + 1)] == ["ART"], spec.name
+        assert [chart.SeriesCollection(n).Name for n in range(1, chart.SeriesCollection().Count + 1)] == ["ART", "TTT"], spec.name   # TTT: the sub-tasks
 
 
 def chart_note(world, name):
@@ -2182,11 +2167,12 @@ def _art_status_time(world):
 @then("la table VelocityCheck donne pour chaque itération de l'ART autant de passages vers l'état de fin que de Features livrées, "
       "sans création ni réouverture")
 def _art_velocity_check(world):
-    from art_oracle import ITERATION_STARTS, OTHER_TYPES_DONE, VELOCITY
+    from art_oracle import ITERATION_STARTS, SUBTASK_TEAM, SUBTASK_VELOCITY, VELOCITY
     rows = [r for r in art_table(world, "VelocityCheck") if r["Team"] == "ART"]
     assert [r["Iteration-label"] for r in rows] == list(ITERATION_STARTS)
     assert {r["Iteration-label"]: r["Velocity"] for r in rows} == VELOCITY                                # the hand-worked figures
-    assert {r["Iteration-label"]: r["OtherTypes"] for r in rows} == {label: OTHER_TYPES_DONE.get(label, 0) for label in ITERATION_STARTS}   # the sub-tasks
+    assert {r["Iteration-label"]: r["Velocity"] for r in art_table(world, "VelocityCheck") if r["Team"] == SUBTASK_TEAM} == {
+        label: SUBTASK_VELOCITY.get(label, 0) for label in ITERATION_STARTS}                              # the sub-tasks, in their team
     assert all(r["ChangedToEnd"] == r["Velocity"] == r["VelocityFeatures"] == r["ChangedToEndFeatures"] for r in rows)
     assert all(r["CreatedDone"] == 0 and r["ReopenedLater"] == 0 and r["Gap"] == 0 for r in rows)
     assert sum(r["Velocity"] for r in rows) == sum(VELOCITY.values()) > 0
@@ -2223,20 +2209,22 @@ def _art_velocity_check_reference(world):
     assert got
     for row in got:
         ref = velocity_check(issues, items, iterations[row["Iteration-label"]], row["Team"], rules, types)
-        assert (row["Velocity"], row["VelocityFeatures"], row["OtherTypes"], row["CreatedDone"], row["ChangedToEnd"], row["ChangedToEndFeatures"],
-                row["ReopenedLater"], row["Gap"], row["Reason"]) == (ref.velocity, ref.velocity_features, ref.other_types, ref.created_done,
+        assert (row["Velocity"], row["VelocityFeatures"], row["CreatedDone"], row["ChangedToEnd"], row["ChangedToEndFeatures"],
+                row["ReopenedLater"], row["Gap"], row["Reason"]) == (ref.velocity, ref.velocity_features, ref.created_done,
                                                                      ref.changed_to_end, ref.changed_to_end_features, ref.reopened_later, ref.gap,
                                                                      ref.reason), (row, ref)
 
 
-@then("les sous-tâches du Program sont dans l'équipe « ART (other types) » et aucun chiffre de l'ART ne les compte")
-def _art_other_types(world):
-    from art_oracle import SUBTASKS
+@then("les sous-tâches du Program sont dans l'équipe de leur projet TTT et aucun chiffre de l'ART ne les compte")
+def _art_subtasks_team(world):
+    from art_oracle import SUBTASK_TEAM, SUBTASK_VELOCITY, SUBTASKS
     flow = {r["Key"]: r for r in art_table(world, "ItemFlow")}
-    assert {key: flow[key]["Team"] for key in SUBTASKS} == {key: "ART (other types)" for key in SUBTASKS}     # findable by key in ItemFlow
+    assert {key: flow[key]["Team"] for key in SUBTASKS} == {key: SUBTASK_TEAM for key in SUBTASKS}           # not a Feature: the team of its project
     assert {r["Team"] for k, r in flow.items() if k not in SUBTASKS} == {"ART"}                                # the 25 Features
-    assert all(flow[key]["DoneUtc"] not in ("", None) for key in SUBTASKS)                                    # they are done: left out, not missing
-    assert {r["Team"] for r in art_table(world, "Metrics")} == {"ART"}                                        # no row of metrics for the other team
+    assert all(flow[key]["DoneUtc"] not in ("", None) for key in SUBTASKS)
+    metrics = art_table(world, "Metrics")
+    assert {r["Team"] for r in metrics} == {"ART", SUBTASK_TEAM}
+    assert {r["Iteration-label"]: r["Velocity"] for r in metrics if r["Team"] == SUBTASK_TEAM and r["Velocity"]} == SUBTASK_VELOCITY
 
 
 @then("chaque ticket est dans un seul compte de ItemFlow et les comptes sont ceux calculés à la main")
@@ -2246,10 +2234,11 @@ def _art_accounts(world):
     rows = art_table(world, "ItemFlow")
     assert len({r["Key"] for r in rows}) == len(rows) == sum(ACCOUNTS.values())                           # 28 tickets, one line each
     assert Counter(r["Account"] for r in rows) == {k: v for k, v in ACCOUNTS.items() if v}                # the trial balance, typed by hand
-    assert ACCOUNTS["Done in an iteration"] == sum(VELOCITY.values())                                     # the Velocity of the oracle is the same population
+    from art_oracle import SUBTASK_VELOCITY
+    assert ACCOUNTS["Done in an iteration"] == sum(VELOCITY.values()) + sum(SUBTASK_VELOCITY.values())    # the Velocity of the oracle (ART and TTT) is the same population
     by_key = {r["Key"]: r for r in rows}
     assert {n: by_key[f"TTT-{n}"]["DoneIteration"] for n in RELEASED} == RELEASED                         # the release iteration of each Feature
-    assert {k: by_key[k]["DoneIteration"] for k in SUBTASKS} == SUBTASK_ITERATION                         # known for the sub-tasks too, though left out
+    assert {k: by_key[k]["DoneIteration"] for k in SUBTASKS} == SUBTASK_ITERATION                         # the release iteration of each sub-task
     assert all(by_key[k]["WhyNotInFlowTime"] == "" for k in by_key)                                       # nothing is reopened or started late here
 
 
@@ -2280,7 +2269,7 @@ def _art_no_efficiency(world):
             delivering += 1
             assert art_close(r["FlowTimeMedian"], FLOW_TIME_DAYS) and r["FlowEfficiency"] == "not computable", (r["Iteration-label"], r["FlowEfficiency"])
     assert delivering == sum(1 for v in VELOCITY.values() if v)
-    assert chart_note(world, "flow_efficiency") == ("24 of 24 points are not computable (gaps) - most often (24 of 24 rows of "
+    assert chart_note(world, "flow_efficiency") == ("48 of 48 points are not computable (gaps) - most often (48 of 48 rows of "
                                                      "FlowEfficiencyCheck_from_excel): no status is declared Wait (set Category = Wait in Workflows_from_user)")
 
 
@@ -2331,24 +2320,27 @@ def _art_status_chart(world):
     assert chart_note(world, "pi_status_time") == f"{gaps} of {len(CHAIN) * len(axis)} points are not computable (gaps) - {D.PI_STATUS_REASON}"
 
 
-@then("le graphique Velocity écrit la valeur au-dessus des barres de l'ART et sa note compte 6 points à 0")
+@then("le graphique Velocity écrit la valeur au-dessus des barres de l'ART et sa note compte 28 points à 0, 6 de l'ART et 22 de l'équipe TTT")
 def _art_velocity_labels(world):
     from art_oracle import ITERATION_STARTS, VELOCITY
     ws = world["wb"].Worksheets(S.of(D.CHARTS_SHEET))
     assert [bool(ws.ChartObjects(spec.name).Chart.SeriesCollection(1).HasDataLabels) for spec in D.CHARTS[:8]] == [spec.labels for spec in D.CHARTS[:8]]
     assert [s.name for s in D.CHARTS if s.labels] == ["velocity"]                                # the others have no label
     empty = sum(1 for label in ITERATION_STARTS if VELOCITY[label] == 0)
-    assert empty == 6 and chart_note(world, "velocity") == f"{empty} of {len(ITERATION_STARTS)} points are 0 - {D.ZERO_NOTE}"
+    from art_oracle import SUBTASK_VELOCITY
+    empty_ttt = sum(1 for label in ITERATION_STARTS if not SUBTASK_VELOCITY.get(label))                  # the team TTT delivers in 2 iterations
+    assert (empty, empty_ttt) == (6, 22) and chart_note(world, "velocity") == f"28 of {2 * len(ITERATION_STARTS)} points are 0 - {D.ZERO_NOTE}"
 
 
-@then("les graphiques Flow Time et Flow Efficiency ont 6 trous expliqués par l'absence de ticket terminé")
+@then("les graphiques Flow Time et Flow Efficiency ont 28 trous expliqués par l'absence de ticket terminé")
 def _art_gap_notes(world):
-    """The 6 iterations with no release: the note says it with the cause read in the check tables, typed here by hand (AL, 2026-11-24)."""
-    for name, cause in (("flow_time", "6 of 6 rows of FlowTimeCheck_from_excel): no item done in the iteration"),
-                        ("flow_time_p85", "6 of 6 rows of FlowTimeCheck_from_excel): no item done in the iteration"),
-                        ("flow_efficiency", "6 of 6 rows of FlowEfficiencyCheck_from_excel): no item counted in Flow Time (see FlowTimeCheck)")):
-        assert chart_note(world, name) == f"6 of 24 points are not computable (gaps) - most often ({cause}", name
-    assert chart_note(world, "flow_load") == "0 of 24 points are not computable (gaps)"                    # every iteration is measured
+    """The iterations with no release: 6 of the ART, 22 of the team TTT (its sub-tasks are done in IT-2-1 and IT-3-4; 100 % efficient there, all
+    Active). The note says it with the cause read in the check tables, typed here by hand (AL, 2026-11-24)."""
+    for name, cause in (("flow_time", "28 of 28 rows of FlowTimeCheck_from_excel): no item done in the iteration"),
+                        ("flow_time_p85", "28 of 28 rows of FlowTimeCheck_from_excel): no item done in the iteration"),
+                        ("flow_efficiency", "28 of 28 rows of FlowEfficiencyCheck_from_excel): no item counted in Flow Time (see FlowTimeCheck)")):
+        assert chart_note(world, name) == f"28 of 48 points are not computable (gaps) - most often ({cause}", name
+    assert chart_note(world, "flow_load") == "0 of 48 points are not computable (gaps)"                    # every iteration is measured
 
 
 @then("la feuille IterationCharts a ses 5 graphiques avec une série pour l'ART et une par équipe")

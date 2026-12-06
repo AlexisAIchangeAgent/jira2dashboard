@@ -26,7 +26,7 @@ def test_the_first_steps_name_the_mandatory_values_typed_at_the_client():
 def test_the_manual_lists_the_mandatory_parameters_it_is_given():
     rows = manual.manual(MANDATORY)
     assert f"The mandatory parameters: {', '.join(MANDATORY)}." in [text for _kind, text in rows]
-    assert MANDATORY == ("BaseUrl", "Email", "ApiToken", "FlowLoadMode", "PredictabilityMode", "FeatureTypes",
+    assert MANDATORY == ("BaseUrl", "Email", "ApiToken", "Filter", "FlowLoadMode", "PredictabilityMode", "FeatureTypes",
                          "BlocksLinkType", "FillRateThreshold")
 
 
@@ -42,7 +42,7 @@ def test_the_manual_names_only_sheets_of_the_workbook():
     text = " ".join(line for _kind, line in manual.manual(MANDATORY)) + " ".join(manual.first_steps())
     sheets = {spec.name for spec in model.SPECS} | {blueprint.SHEET_FORMULAS, blueprint.SHEET_CHARTS,
                                                      blueprint.SHEET_CHECKS}
-    named = {"Config", "Projects", "Iterations", "PIs", "Workflows", "Transitions", "FlowFormulas", "ChartSpec",
+    named = {"Config", "Iterations", "PIs", "Workflows", "Transitions", "FlowFormulas", "ChartSpec",
              "ChecksSpec"}
     assert named <= sheets
     assert all(name in text for name in named)

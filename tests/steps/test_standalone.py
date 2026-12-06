@@ -28,7 +28,7 @@ from jira2dashboard.mockjira.anomalies import with_anomalies
 from jira2dashboard.mockjira.flow_adapter import to_flow_issues
 from jira2dashboard.mockjira.generator import generate
 from jira2dashboard.mockjira.server import MOCK_EMAIL, MOCK_TOKEN, MockJira
-from jira2dashboard.params.model import load_all, project_keys
+from jira2dashboard.mockjira.generator import project_keys
 from jira2dashboard.paths import INTER_DIR
 from jira2dashboard.standalone import __main__ as extract
 from jira2dashboard.standalone import results as R
@@ -177,9 +177,9 @@ def reference(world):
         settings = dataclasses.replace(CheckSettings.from_params(), pis={p.name: (p.start, p.end) for p in M.PIS},
                                        fields={name: getattr(dataset.fields, attr) for name, attr in M.FIELD_IDS.items()})
         items = [item_flow(i, as_of, rules) for i in issues]
-        projects = [row for s in load_all() if s.name == "Projects" for row in s.rows]
         world["reference"] = dict(
-            as_of=as_of, issues=issues, items=items, teams=team_names(projects), iterations=M.iterations(),
+            as_of=as_of, issues=issues, items=items, teams=team_names([(i.team, i.type) for i in issues], settings.feature_types),
+            iterations=M.iterations(),
             flags=run_checks(issues, as_of, rules, Moves.from_params(), settings), settings=settings,
             fill=fill_rates(issues, settings, sorted({i.team for i in issues}), sorted({i.type for i in issues})))
     return world["reference"]

@@ -61,7 +61,6 @@ CHECKS = (
           ("StoryPointsField", "SprintField")),
     Check("DC12", "Story points on sub-tasks", "Major", ("StoryPointsField",)),
     Check("DC13", "No Team value", "Blocker for Plans", ("TeamField",)),
-    Check("DC14", "Team value does not match the team project", "Major", ("TeamField",)),
     Check("DC15", "In progress without sprint", "Major", ("SprintField",)),
     Check("DC16", "Carried over 2+ sprints", "Minor (signal)", ("SprintField",)),
     Check("DC17", "Feature without PI value", "Blocker for PI views", ("PIField",)),
@@ -235,8 +234,6 @@ def _field_checks(issue: FlowIssue, parent: FlowIssue | None, children: list[Flo
         found.add("DC12")
     if (feature or issue.type in s.parent_types) and not issue.team_value:
         found.add("DC13")
-    if team_issue and issue.team_value and issue.team_value.casefold() != issue.team.casefold():
-        found.add("DC14")
     if team_issue and issue.status_category == "indeterminate" and issue.sprint_count == 0:
         found.add("DC15")
     if issue.sprint_count >= 3:

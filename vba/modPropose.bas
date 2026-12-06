@@ -8,9 +8,9 @@ Option Explicit
 '                the sheet lacks;
 '   Config       the ids of the fields that Jira names once (Sprint, Team, Story Points, Target start and end, PI, Business
 '                Value, Work type category) where the Value is empty. Two candidates for one parameter: nothing proposed, the
-'                person chooses. The lists of issue types (SubTaskTypes: the sub-tasks of Jira; FeatureTypes: the types of the
-'                Program project with the highest hierarchy level; ParentRequiredTypes and PointsRequiredTypes: the types of the
-'                sheet that no Team project has are taken out) and BlocksLinkType (the link type whose outward text is "blocks"),
+'                person chooses. The lists of issue types (SubTaskTypes: the sub-tasks of Jira; FeatureTypes: the types (not
+'                sub-tasks) with the highest hierarchy level; ParentRequiredTypes and PointsRequiredTypes: the types of the
+'                sheet that no project has are taken out) and BlocksLinkType (the link type whose outward text is "blocks"),
 '                where the Value is empty or still the delivered default (the column Example): see SetListValue.
 ' It no longer copies statuses or moves into the sheets Workflows and Transitions (AL, 2026-11-18): the metrics read the statuses, their categories, the start
 ' and the end of each flow, the workflow of each issue type and its moves from the _from_Jira sheets (flow/status_rules.py); Workflows only holds the exceptions
@@ -36,9 +36,8 @@ End Function
 Public Function ProposeFromSheets(ByVal wb As Object) As String
     ' The proposals of the sheets already in wb; " | Name: value" fields for the status cell.
     Cov "PRP02"
-    Dim roleOf As Object, nC As Long, nI As Long
-    Set roleOf = RolesOfProjects(wb)
-    nC = ProposeFieldIds(wb) + ProposeTypes(wb, roleOf) + ProposeLinkType(wb)
+    Dim nC As Long, nI As Long
+    nC = ProposeFieldIds(wb) + ProposeTypes(wb) + ProposeLinkType(wb)
     nI = ProposeIterations(wb)
     If nC + nI = 0 Then
         Cov "PRP03"
@@ -48,18 +47,6 @@ Public Function ProposeFromSheets(ByVal wb As Object) As String
     ProposeFromSheets = " | To confirm, in yellow: the cells below" & _
                         " | " & SheetName("Config") & ": " & nC & " proposed" & _
                         " | " & SheetName("Iterations") & ": " & nI & " proposed"
-End Function
-
-Private Function RolesOfProjects(ByVal wb As Object) As Object
-    ' project key (upper case) -> Program or Team, from the sheet Projects.
-    Dim out As Object, row As Variant
-    Set out = CreateObject("Scripting.Dictionary")
-    If SheetExists(wb, "Projects") Then
-        For Each row In ReadTable(wb.Worksheets(SheetName("Projects")))
-            out(UCase$(TrimWhite(CStr(row("Project") & "")))) = TrimWhite(CStr(row("Role") & ""))
-        Next row
-    End If
-    Set RolesOfProjects = out
 End Function
 
 Private Function LastUsedRow(ByVal ws As Object, ByVal col As Long) As Long
@@ -177,14 +164,14 @@ Private Function KeepKnown(ByVal current As String, ByVal known As Object) As St
     Next p
 End Function
 
-Private Function ProposeTypes(ByVal wb As Object, ByVal roleOf As Object) As Long
+Private Function ProposeTypes(ByVal wb As Object) As Long
     ' The sheet Config: the lists of issue types, from JiraIssueTypes (Project | IssueType | Workflow | Subtask | HierarchyLevel |
-    ' ProjectStyle). SubTaskTypes: the types Jira calls sub-tasks. FeatureTypes: the types of the Program project (not sub-tasks)
-    ' at its highest hierarchy level. ParentRequiredTypes and PointsRequiredTypes are rules, not facts: only the names that no Team
-    ' project has are taken out of the list. Nothing is proposed from an empty list (no Team project, no sub-task type).
+    ' ProjectStyle) of the projects read (those of the Filter). SubTaskTypes: the types Jira calls sub-tasks. FeatureTypes: the types (not
+    ' sub-tasks) at the highest hierarchy level. ParentRequiredTypes and PointsRequiredTypes are rules, not facts: only the names that no
+    ' project has are taken out of the list. Nothing is proposed from an empty list (no type, no sub-task type).
     Cov "PRP21"
     Dim ws As Object, cParam As Long, cValue As Long, cExample As Long, row As Variant, subs As Object, top As Object, team As Object
-    Dim name As String, role As String, level As Double, best As Double, r As Long
+    Dim name As String, level As Double, best As Double, r As Long
     If Not SheetExists(wb, "Config") Or Not SheetExists(wb, "JiraIssueTypes") Then Exit Function
     Set ws = wb.Worksheets(SheetName("Config"))
     cParam = HeaderColumn(ws, "Parameter"): cValue = HeaderColumn(ws, "Value"): cExample = HeaderColumn(ws, "Example")
@@ -197,15 +184,10 @@ Private Function ProposeTypes(ByVal wb As Object, ByVal roleOf As Object) As Lon
             If StrComp(TrimWhite(CStr(row("Subtask") & "")), "Yes", vbTextCompare) = 0 Then
                 subs(LCase$(name)) = name
             Else
-                role = ""
-                If roleOf.Exists(UCase$(TrimWhite(CStr(row("Project") & "")))) Then role = CStr(roleOf(UCase$(TrimWhite(CStr(row("Project") & "")))))
-                If StrComp(role, "Program", vbTextCompare) = 0 Then
-                    level = Val(CStr(row("HierarchyLevel") & ""))
-                    If level > best Then best = level: top.RemoveAll
-                    If level = best Then top(LCase$(name)) = name
-                ElseIf StrComp(role, "Team", vbTextCompare) = 0 Then
-                    team(LCase$(name)) = name
-                End If
+                level = Val(CStr(row("HierarchyLevel") & ""))
+                If level > best Then best = level: top.RemoveAll
+                If level = best Then top(LCase$(name)) = name
+                team(LCase$(name)) = name
             End If
         End If
     Next row

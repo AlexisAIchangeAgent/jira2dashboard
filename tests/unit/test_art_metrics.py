@@ -9,7 +9,7 @@ import pytest
 
 from jira2dashboard.mockjira import api, art_metrics as scenario_module
 from jira2dashboard.mockjira.scenarios import get
-from jira2dashboard.params.model import project_keys
+from jira2dashboard.mockjira.generator import project_keys
 
 from art_oracle import (AS_OF, CHAIN, DEFERRED, ENGAGED_AT_START, ITERATION_STARTS, LONG_STATUS, PI_AFTER_DEFERRAL, PI_OF_FEATURE,
                         PIS, RELEASED, TEAM)
@@ -217,23 +217,22 @@ def test_an_unknown_scenario_lists_the_known_ones():
 
 # --- the scenario holds ONLY its own data (AL, 2026-11-17): its own parameter sheets and fields, nothing of params/*.md or the generator ---
 
-def test_the_scenario_has_its_own_projects_workflows_and_calendar_and_nothing_else(scenario):
+def test_the_scenario_has_its_own_workflows_and_calendar_and_nothing_else(scenario):
     from jira2dashboard.params.model import SPECS, shape_problems
     book = {s.name: s for s in scenario.dataset.sheets}
     assert list(book) == [spec.name for spec in SPECS]                                           # every sheet, in the workbook order
-    assert book["Projects"].rows == (("TTT", "Program", None),)                                  # no AAA, EEE, ... Team projects
     assert {r[0] for r in book["Workflows"].rows} == {"Feature"} and book["Transitions"].rows == ()          # exceptions only: Jira holds the rest
     jira = {s.name: s for s in scenario.dataset.jira_sheets}
     assert {r[0] for r in jira["Workflows"].rows} == {"Feature"} and {r[0] for r in jira["Transitions"].rows} == {"Feature"}
     assert [(r[0], r[1], r[2]) for r in book["PIs"].rows] == [(n, a[:10], b[:10]) for n, (a, b) in PIS.items()]
     assert [r[0] for r in book["Iterations"].rows] == list(ITERATION_STARTS) and len(book["Iterations"].rows) == 24
-    assert shape_problems({name: book[name] for name in ("Projects", "Iterations", "PIs", "Workflows", "Transitions")}) == []
+    assert shape_problems({name: book[name] for name in ("Iterations", "PIs", "Workflows", "Transitions")}) == []
 
 
-def test_the_scenario_has_no_team_project_so_the_only_team_of_the_flow_tables_is_the_art(scenario):
-    projects = next(s for s in scenario.dataset.sheets if s.name == "Projects")
-    assert [r for r in projects.rows if r[1] == "Team"] == []
+def test_the_scenario_has_one_project_its_three_sub_tasks_are_the_team_ttt(scenario):
+    """AL, 2026-12-06 (no sheet Projects): the Features make the ART, the three sub-tasks TTT-26..28 the team of their project, TTT."""
     assert scenario.dataset.projects() == ["TTT"]
+    assert sorted(i.key for i in scenario.dataset.issues if i.type != "Feature") == ["TTT-26", "TTT-27", "TTT-28"]
 
 
 def test_the_scenario_fields_are_only_the_ones_it_uses(scenario):

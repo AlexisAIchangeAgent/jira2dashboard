@@ -27,6 +27,15 @@ Fonctionnalité: Première utilisation du classeur
     Et le faux Jira n'a reçu aucune requête
 
   @excel
+  Scénario: Un Filter vide arrête l'extraction avant tout appel à Jira : le Filter est le JQL, sans lui Jira lirait tout
+    Soit un faux Jira avec 30 tickets générés avec les projets des paramètres
+    Et le classeur à livrer dont la feuille Config pointe sur ce faux Jira avec FlowLoadMode "A"
+    Quand je vide le paramètre "Filter" de la feuille Config
+    Et je clique sur le bouton « 1. Extract from Jira »
+    Alors l'état du tableau de bord nomme les paramètres obligatoires vides "Filter"
+    Et le faux Jira n'a reçu aucune requête
+
+  @excel
   Scénario: Un en-tête faux de la feuille Iterations arrête le calcul et le Dashboard dit quel en-tête taper
     Soit un faux Jira avec 30 tickets générés avec les projets des paramètres
     Et le classeur à livrer dont la feuille Config pointe sur ce faux Jira avec FlowLoadMode "A"

@@ -175,7 +175,7 @@ def _not_computable(world):
 @then("chaque Feature livrée est hors du Flow Time faute de statut de départ dans les règles")
 def _left_out(world):
     from art_oracle import NO_START_REASON, NO_START_RELEASED
-    done = [r for r in sheet(world, "ItemFlow") if r["Account"] == "Done in an iteration"]
+    done = [r for r in sheet(world, "ItemFlow") if r["Account"] == "Done in an iteration" and r["Team"] == "ART"]      # the sub-tasks TTT-26..28: team TTT
     assert len(done) == NO_START_RELEASED and {r["WhyNotInFlowTime"] for r in done} == {NO_START_REASON}
 
 

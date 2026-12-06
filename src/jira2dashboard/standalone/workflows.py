@@ -16,14 +16,6 @@ KEYS_PER_CALL, PROJECTS_PER_PAGE, TYPES_PER_PREVIEW, MAX_PAGES = 50, 50, 25, 100
 REFUSED = ("J2D-JIRA-401", "J2D-JIRA-403", "J2D-JIRA-404")        # no project administrator right (modJiraConfig.IsNotAllowed): the next project may be readable
 WARNING = (f"J2D-JIRA-030 | the workflows of Jira could not be read (%s): the start of a flow comes from the sheet {S.of('Workflows')}, "
            f"the check DC28 from the sheet {S.of('Transitions')}")
-MISSING = f"J2D-CFG-016 | project keys not found in Jira: %d of %d (sheet {S.of('Projects')}: the keys, not the names): %s"
-
-
-def missing_keys(keys: list[str], found: set[str]) -> list[str]:
-    """The keys of the sheet Projects that project/search did not give back, in the order of the sheet, case ignored (modJiraConfig.MissingKeys):
-    a key mistyped, a project NAME typed for its key (JQL finds it, project/search does not), the example keys left in place (AL, 2026-11-26)."""
-    upper = {key.upper() for key in found}
-    return [key for key in keys if key.upper() not in upper]
 
 
 def parse_preview(answer: dict, project: str, type_names: dict[str, str], workflow_of: dict, seen: set, initial: dict, moves: set,
@@ -80,16 +72,13 @@ def read_projects(client, keys: list[str]) -> list[dict]:
 
 
 def read_workflows(client, keys: list[str]) -> JiraWorkflows:
-    """The JiraWorkflows of the projects `keys` (empty when Jira says nothing: no right, an unreadable answer). Every project first, then the keys
-    Jira did not give back (J2D-CFG-016, also when a preview fails afterwards), then the previews, in the order of modJiraConfig.ReadWorkflowRules.
+    """The JiraWorkflows of the projects `keys` (the projects of the tickets read; empty when Jira says nothing: no right, an unreadable answer).
+    Every project first, then the previews, in the order of modJiraConfig.ReadWorkflowRules.
     A project whose preview Jira refuses (401, 403, 404) is counted and the next one is read, as the VBA does; another error stops the reading.
     One WARN line says either."""
     workflow_of, seen, initial, moves, starts, free, refused, statuses = {}, set(), {}, set(), set(), set(), 0, {}
     try:
         projects = read_projects(client, keys)
-        missing = missing_keys(keys, {str(project.get("key") or "") for project in projects})
-        if missing:
-            log.warning(MISSING, len(missing), len(keys), ", ".join(missing))     # python.log names them (AL's choice: a complete log)
         for project in projects:
             types = {str(t.get("id")): t.get("name") or "" for t in project.get("issueTypes") or []}
             ids = list(types)

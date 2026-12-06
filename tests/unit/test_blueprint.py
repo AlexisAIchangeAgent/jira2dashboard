@@ -4,7 +4,6 @@ import re
 from jira2dashboard.flow import blueprint as B
 from jira2dashboard.flow import dashboard_spec as D
 from jira2dashboard.flow import formulas as F
-from jira2dashboard.params.model import load_all
 
 
 def test_every_table_column_of_the_formulas_is_in_the_plan_in_order():
@@ -75,13 +74,11 @@ def test_the_dashboard_settings_are_in_the_plan():
     assert settings == {"ProgramTeam": "ART", "AllTeams": D.ALL_TEAMS, "SelectorCell": D.SELECTOR_CELL, "NoPI": D.NO_PI}
 
 
-def test_teams_are_art_then_the_team_projects_each_once():
-    projects = [("TTT", "Program", ""), ("AAA", "Team", "Alpha"), ("BBB", "Team", " Beta "), ("CCC", "team", "Alpha"),
-                ("DDD", "Team", "")]
-    assert B.team_names(projects) == ["ART", "Alpha", "Beta", "DDD"]          # a team without a name is its project key (2026-11-18)
-    sheet = next(s for s in load_all() if s.name == "Projects")
-    teams = B.team_names([tuple(r) for r in sheet.rows])
-    assert teams[0] == "ART" and len(teams) == 1 + len(sheet.rows) - 1       # the Program is one row, the others teams
+def test_teams_are_art_then_the_projects_of_the_other_tickets_each_once_in_binary_order():
+    """AL, 2026-12-06 (no sheet Projects): the Features make the ART, any other ticket the team of its project (modFlowBuild.TeamNames)."""
+    tickets = [("TTT", "Feature"), ("bbb", "Story"), ("AAA", "Story"), ("TTT", "Sub-task"), ("AAA", "Bug"), ("CCC", "Feature"), (" ", "Story")]
+    assert B.team_names(tickets, frozenset({"Feature"})) == ["ART", "AAA", "TTT", "bbb"]    # capitals before lower case, as Python sorted
+    assert B.team_names([], frozenset({"Feature"})) == ["ART"]                               # the ART always has its row
 
 
 def test_only_the_velocity_chart_asks_for_labels_and_counts_zeros_in_its_note():
@@ -95,12 +92,6 @@ def test_the_charts_of_the_flow_figures_say_why_an_iteration_has_a_gap():
     rows = {r[0]: r for r in B.chart_rows()}
     for name in ("flow_time", "flow_time_p85", "flow_efficiency"):
         assert "no item was done in these iterations" in rows[name][6], name
-
-
-def test_a_team_project_without_a_team_name_is_its_own_team():
-    """AL, 2026-11-18: an empty Team is the project key; the Program stays ART, a team named twice counts once."""
-    rows = [("PRG", "Program", None), ("TA", "Team", "Team A"), ("TB", "Team", None), ("TC", "Team", "Team A"), ("TD", "Team", " ")]
-    assert B.team_names(rows) == ["ART", "Team A", "TB", "TD"]
 
 
 def test_the_labels_of_the_dates_of_the_parameters_in_force_are_the_ones_that_modflowbuild_formats():

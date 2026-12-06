@@ -1,7 +1,7 @@
 """The result sheets of the Python path, computed by the flow reference, with the column names of the workbook's tables.
 
 ItemFlow (the columns the reference has, then a 1/0 column per data check), DailyLoad (every day x team of the
-iterations, empty after the as-of date), Metrics (every iteration x team of the sheet Projects, as the workbook), FillRates
+iterations, empty after the as-of date), Metrics (every iteration x team: ART and the projects of the other tickets), FillRates
 and DataChecks. Same names as formulas.TABLES, so whatever reads the workbook's tables (the Confluence page of the RTE)
 reads these too.
 """
@@ -21,13 +21,13 @@ from jira2dashboard.flow.trace import MetricItems, metric_items, trace
 from jira2dashboard.flow.pi_status_time import PIStatusTime, feature_statuses, pi_status_time
 from jira2dashboard.flow.metrics import (BUCKETS, PIPredictability, TeamIterationMetrics, pi_predictability,
                                          team_iteration_metrics)
-from jira2dashboard.flow.model import ART, NOT_COMPUTABLE, OTHER_TYPES, UNMAPPED, WORK_TYPES, FlowIssue, work_type_bucket
+from jira2dashboard.flow.model import ART, NOT_COMPUTABLE, UNMAPPED, WORK_TYPES, FlowIssue, work_type_bucket
 from jira2dashboard.flow.metric_checks import (FlowDistCheck, in_process_at_end, FlowEfficiencyCheck, FlowLoadCheck, FlowTimeCheck, flow_distribution_check,
                                                flow_efficiency_check, flow_load_check, flow_time_check)
 from jira2dashboard.flow.velocity_check import VelocityCheck, velocity_check
 from jira2dashboard.standalone.params_book import RunSettings
 
-ITEMFLOW = ("Key", "Project", "Type", "WorkType", "Role", "Workflow", "Team", "CreatedUtc", "FirstStartUtc", "StartUtc",
+ITEMFLOW = ("Key", "Project", "Type", "WorkType", "Workflow", "Team", "CreatedUtc", "FirstStartUtc", "StartUtc",
             "BacklogReturns", "DoneUtc", "RemovedUtc", "FlowTimeDays", "LeadTimeDays", "ActiveDays", "WaitDays",
             "UnclassifiedDays", "Reopened", "SkippedStart", "Excluded", "WorkTypeBucket", "Parent", "StatusCategory",
             "ResolvedUtc", "FixVersions", "StoryPoints", "PI", "BV", "TeamValue", "SprintState", "SprintStart",
@@ -53,7 +53,7 @@ _RAW = {name: n for n, name in enumerate(F.ISSUES)}
 class Results:
     items: list[ItemFlow]
     flags: dict[str, frozenset[str]]          # key -> ids of the checks it fails
-    teams: list[str]                          # ART, then the teams of the Team projects (sheet Projects)
+    teams: list[str]                          # ART, then the projects of the tickets that are not Features
     metrics: list[TeamIterationMetrics]          # every iteration x team
     loads: dict[str, dict[dt.datetime, int]]  # team -> day -> items in process at the end of the day
     fill: list[FillRate]
@@ -73,8 +73,8 @@ def iteration_span(iterations) -> tuple[dt.datetime, dt.datetime]:
 
 
 def fill_teams(issues: list[FlowIssue]) -> list[str]:
-    """The teams of FillRates: those of the issues but "ART (other types)" (the workbook lists ART and the Team projects)."""
-    return sorted({i.team for i in issues} - {OTHER_TYPES})
+    """The teams of FillRates: the ART, then the projects of the other tickets, sorted (modFlowBuild.TeamNames: the ART even with no Feature)."""
+    return [ART] + sorted({i.team for i in issues} - {ART})
 
 
 def with_jira_workflow(issues: list[FlowIssue], s: RunSettings) -> list[FlowIssue]:
@@ -90,14 +90,14 @@ def team_workflow(team: str) -> str:
 def compute(issues: list[FlowIssue], s: RunSettings) -> Results:
     issues = with_jira_workflow(issues, s)
     items = [item_flow(i, s.as_of, s.rules) for i in issues]
-    teams = team_names(s.projects)
+    teams = team_names([(i.team, i.type) for i in issues], s.checks.feature_types)
     first, end = iteration_span(s.iterations)
     flags = run_checks(issues, s.as_of, s.rules, s.moves.with_jira(s.workflows), s.checks)
     fill = fill_rates(issues, s.checks, fill_teams(issues), sorted({i.type for i in issues}))
     rows = iteration_features(issues, items, s.iterations, s.checks.pis, s.checks.feature_types)
     predictability = pi_predictability(rows, issues, s.checks, s.predictability_mode)
     pi_names = [p.pi for p in predictability] or [D.NO_PI]               # the keys of PIMetrics, also those of PIStatusTime
-    status_time = pi_status_time(items, feature_statuses(items, s.workflows.feature_depths([k for k, role, _t in s.projects if role == "Program"], s.checks.feature_types)) or [D.NO_STATUS], pi_names, s.checks.pis)
+    status_time = pi_status_time(items, feature_statuses(items, s.workflows.feature_depths(s.checks.feature_types)) or [D.NO_STATUS], pi_names, s.checks.pis)
     metrics = [team_iteration_metrics(items, team, iteration, s.mode, s.as_of, s.rules.waits, s.rules.has_start(team_workflow(team)))
                for iteration in s.iterations for team in teams]
     iteration_of = {i.name: i for i in s.iterations}
@@ -116,20 +116,18 @@ def _bucket(work_type) -> str:
     return work_type_bucket(work_type)
 
 
-def itemflow_rows(results: Results, rows: list[tuple], issues: list[FlowIssue],
-                  projects: list[tuple[str, str, str]], iterations=(), pis=None) -> list[tuple]:
-    roles = {key: role for key, role, _team in projects}
+def itemflow_rows(results: Results, rows: list[tuple], issues: list[FlowIssue], iterations=(), pis=None) -> list[tuple]:
     raw = {row[0]: row for row in rows}
     out = []
     for item, issue in zip(results.items, issues):
         row = raw[item.key]
         ids = results.flags.get(item.key, frozenset())
-        out.append((item.key, row[_RAW["Project"]], item.type, item.work_type, roles.get(row[_RAW["Project"]], ""),
+        out.append((item.key, row[_RAW["Project"]], item.type, item.work_type,
                     issue.workflow, item.team, item.created, item.first_start, item.start, item.backlog_returns,
                     item.done, item.removed, item.flow_time_days, item.lead_time_days, item.active_days,
                     item.wait_days, item.unclassified_days, item.reopened, "Y" if item.skipped_start else "N",
                     1 if item.excluded_from_flow_time else 0, _bucket(item.work_type))
-                   + tuple(row[_RAW[name]] for name in ITEMFLOW[22:37])
+                   + tuple(row[_RAW[name]] for name in ITEMFLOW[21:36])
                    + tuple(1 if check in ids else 0 for check in PER_ISSUE)
                    + _trace_cells(item, list(iterations), pis or {}) + (issue.jira_workflow,))
     return out
@@ -205,7 +203,7 @@ def velocitycheck_rows(results: Results, s: RunSettings) -> list[tuple]:
     """The rows of VelocityCheck (formulas.VELOCITYCHECK_COLUMNS), one per iteration and team, in the order of Metrics."""
     iterations = {p.name: p for p in s.iterations}
     return [(r.iteration, iterations[r.iteration].start, iterations[r.iteration].end, r.team, r.velocity, r.velocity_features,
-             r.other_types, r.created_done, r.changed_to_end, r.changed_to_end_features, r.reopened_later, r.gap, r.reason)
+             r.created_done, r.changed_to_end, r.changed_to_end_features, r.reopened_later, r.gap, r.reason)
             for r in results.velocity_check]
 
 

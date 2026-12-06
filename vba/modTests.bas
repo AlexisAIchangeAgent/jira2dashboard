@@ -50,10 +50,10 @@ Private Function TestNames() As Variant
     TestNames = Array("T_JsonNested", "T_JsonEscapes", "T_JsonEmpty", "T_JsonErrors", "T_JsonRoundTrip", _
         "T_JsonLarge", "T_Base64Auth", "T_UrlEncode", "T_Utf8RoundTrip", "T_JiraDates", "T_FieldToCell", _
         "T_SafeCell", "T_ProjectsJql", "T_SearchUrl", "T_SearchPagination", "T_Retry429", _
-        "T_HttpNetworkAndCancel", "T_RetryExhausted", "T_ChangelogChunks", "T_IssueRows", "T_WriteTable", "T_StatusIntervals", "T_IntervalsUnreadableDate", "T_StatusChangesUnreadableDate", "T_ChangelogRows", "T_UserFieldIds", "T_DateShape", "T_ParseJiraDateEpoch", "T_DateKind", "T_IsPlausibleDate", "T_FindDateKey", "T_ChangelogDateKey", "T_SkippedDatesWarning", "T_SheetName", "T_ProposeFromSheets", "T_ProposeIterations", "T_ReadSprints", "T_TeamNames", "T_ReadStatusCatalog", "T_ReadWorkflowRules", "T_ReadLinkTypes", "T_ProposeTypes", "T_ProposeValuesNotAdmin", "T_HealthFields", "T_StatusRules", "T_JiraWorkflowNames", "T_RefreshRules", "T_WorkflowExceptions", "T_NotFeatures", "T_ReconciliationFindings", "T_CellKind", "T_FitsType", "T_ShapeOfCell", "T_TypeHints", "T_TypeProblems", "T_TypeEmptyTable", "T_TypeBlocks", "T_TypeFillLines", "T_WireTypes", _
+        "T_HttpNetworkAndCancel", "T_RetryExhausted", "T_ChangelogChunks", "T_IssueRows", "T_WriteTable", "T_StatusIntervals", "T_IntervalsUnreadableDate", "T_StatusChangesUnreadableDate", "T_ChangelogRows", "T_UserFieldIds", "T_DateShape", "T_ParseJiraDateEpoch", "T_DateKind", "T_IsPlausibleDate", "T_FindDateKey", "T_ChangelogDateKey", "T_SkippedDatesWarning", "T_SheetName", "T_ProposeFromSheets", "T_ProposeIterations", "T_ReadSprints", "T_TeamNames", "T_ReadStatusCatalog", "T_ReadWorkflowRules", "T_FilterProjectKeys", "T_ReadLinkTypes", "T_ProposeTypes", "T_ProposeValuesNotAdmin", "T_HealthFields", "T_StatusRules", "T_JiraWorkflowNames", "T_RefreshRules", "T_WorkflowExceptions", "T_NoFeature", "T_ReconciliationFindings", "T_CellKind", "T_FitsType", "T_ShapeOfCell", "T_TypeHints", "T_TypeProblems", "T_TypeEmptyTable", "T_TypeBlocks", "T_TypeFillLines", "T_WireTypes", _
         "T_StatusChanges", "T_RetryDelay", "T_SafeAccess", "T_FilesUtf8", "T_StringifyBadObject", _
         "T_TooManyPages", "T_BackgroundExport", "T_TextNotConverted", "T_ParamsTables", "T_ParamsOnWorkbook", _
-        "T_TrimWhite", "T_ConfigSheet", "T_RequireLogin", "T_MandatoryConfig", "T_Locked", "T_PiIntervals", "T_ProxyDetect", "T_ProxyScript", "T_ProjectsSheet", "T_StatusNames", "T_ParseMoment", "T_ParseHttpDate", "T_SpinAsOf", "T_ExtractFlowData", "T_ExtractJob", "T_ExtractCheckFields", "T_FlowBuild", "T_PiSortKey", "T_BaseUrlHttps", "T_Log", "T_LogInputsAndTimes", "T_StatusParts", "T_ErrorCodes", "T_LogHintAndOpen", "T_StepsSheet", _
+        "T_TrimWhite", "T_ConfigSheet", "T_RequireLogin", "T_MandatoryConfig", "T_Locked", "T_PiIntervals", "T_ProxyDetect", "T_ProxyScript", "T_FeatureTypesAndFilter", "T_StatusNames", "T_ParseMoment", "T_ParseHttpDate", "T_SpinAsOf", "T_ExtractFlowData", "T_ExtractJob", "T_ExtractCheckFields", "T_FlowBuild", "T_PiSortKey", "T_BaseUrlHttps", "T_Log", "T_LogInputsAndTimes", "T_StatusParts", "T_ErrorCodes", "T_LogHintAndOpen", "T_StepsSheet", _
         "T_JiraConfig", "T_AbortExtraction", "T_Utf8Oracle", "T_Utf8Invalid", "T_Base64Oracle")
 End Function
 
@@ -296,7 +296,7 @@ Public Sub T_MandatoryConfig()
     ConfigRows ws, Array("BaseUrl", "", "AsOf", "")
     Check "mandatory", "a sheet without the column has nothing to check", "3 columns", "", MissingMandatory(ws)
     Check "mandatory", "the real Config sheet: the client values are mandatory and empty", "Config", _
-          "BaseUrl, Email, ApiToken", MissingMandatory(ThisWorkbook.Worksheets(SheetName("Config")))   ' AsOf empty = the clock of Jira (AL, 2026-11-29)
+          "BaseUrl, Email, ApiToken, Filter", MissingMandatory(ThisWorkbook.Worksheets(SheetName("Config")))   ' AsOf empty = the clock of Jira (AL, 2026-11-29)
 End Sub
 
 Public Sub T_Locked()
@@ -535,22 +535,21 @@ Private Function JoinNames(ByVal names As Collection) As String
 End Function
 
 Private Function StatusBook(ByVal mode As Long) As Object
-    ' A scratch workbook as the build sees it: Projects (a Program and a Team), Config, Issues (Key, Type, Project) and StatusIntervals (Key, Seq, Status, Category)
-    ' written as raw values. P-1 and P-2 are Features of the Program (P-2 went Review first, a ticket created late), P-3 is a sub-task of the Program, T-1 a
-    ' Feature-typed ticket of the Team project: only the first two feed the stack. withJira adds the sheets of the Jira configuration: the Feature type follows
+    ' A scratch workbook as the build sees it: Config, Issues (Key, Type, Project) and StatusIntervals (Key, Seq, Status, Category) written as raw values.
+    ' P-1 and P-2 are Features (P-2 went Review first, a ticket created late), P-3 is a sub-task, T-1 a Story of another project: only the Features feed
+    ' the stack, in any project (AL, 2026-12-06: no sheet Projects). withJira adds the sheets of the Jira configuration: the Feature type follows
     ' the workflow WF-F (Todo -> Build -> Review -> Done), the sub-task WF-S. mode: 0 no Jira sheet, 1 the sheets above, 2 also a second Feature type (Enabler)
     ' that follows WF-G (Todo -> Review: Review at depth 1 there, 2 in WF-F).
     Dim wb As Object
     Set wb = Workbooks.Add
-    PutRows wb, "Projects", Array(Array("Project", "Role", "Team"), Array("P", "Program", ""), Array("T", "Team", "Alpha"))
     PutRows wb, "Config", Array(Array("Parameter", "Value", "Example", "Mandatory", "Description"), Array("FeatureTypes", IIf(mode = 2, "Feature,Enabler", "Feature"), "Feature", "True", ""))
-    PutRows wb, "Issues", Array(Array("Key", "Type", "Project"), Array("P-1", "Feature", "P"), Array("P-2", "Feature", "P"), Array("P-3", "Sub-task", "P"), Array("T-1", "Feature", "T"))
+    PutRows wb, "Issues", Array(Array("Key", "Type", "Project"), Array("P-1", "Feature", "P"), Array("P-2", "Feature", "Q"), Array("P-3", "Sub-task", "P"), Array("T-1", "Story", "T"))
     PutRows wb, "StatusIntervals", Array(Array("Key", "Seq", "Status", "Category"), _
         Array("P-1", 1, "Todo", "Backlog"), Array("P-1", 2, "Build", "Active"), Array("P-1", 3, "Review", "Wait"), Array("P-1", 4, "Build", "Active"), Array("P-1", 5, "Done", "Done"), _
         Array("P-2", 1, "Review", "Wait"), Array("P-2", 2, "Build", "Active"), Array("P-2", 3, "Extra", "Active"), _
         Array("P-3", 1, "Sub", "Active"), Array("T-1", 1, "Team", "Active"), Array("P-1", 6, "Odd", "Unclassified"))
     If mode >= 1 Then
-        PutRows wb, "JiraIssueTypes", Array(Array("Project", "IssueType", "Workflow"), Array("P", "Feature", "WF-F"), Array("P", "Sub-task", "WF-S"), Array("T", "Feature", "WF-S"), _
+        PutRows wb, "JiraIssueTypes", Array(Array("Project", "IssueType", "Workflow"), Array("P", "Feature", "WF-F"), Array("P", "Sub-task", "WF-S"), Array("T", "Story", "WF-S"), _
             Array("P", "Enabler", IIf(mode = 2, "WF-G", "")))
         PutRows wb, "JiraWorkflows", Array(Array("Workflow", "Status", "Initial"), Array("WF-F", "Todo", 1), Array("WF-F", "Build", ""), Array("WF-F", "Review", ""), _
             Array("WF-F", "Done", ""), Array("WF-S", "Sub", 1), Array("WF-G", "Todo", 1), Array("WF-G", "Review", ""))
@@ -575,7 +574,7 @@ Public Sub T_StatusNames()
     Dim wb As Object, names As Collection
     Set wb = StatusBook(0)
     Set names = StatusNames(wb)
-    Check "statusnames", "no Jira sheet: by the earliest Seq (Review first at 1 for P-2, Build 2, Extra 3), the sub-task, the Team project and the Backlog, Done and Unclassified rows are left out", _
+    Check "statusnames", "no Jira sheet: by the earliest Seq (Review first at 1 for P-2, a Feature of another project, Build 2, Extra 3), the sub-task, the Story and the Backlog, Done and Unclassified rows are left out", _
           "Review, Build, Extra", "3|Review|Build|Extra", names.Count & JoinNames(names)
     CloseBook wb
     Set wb = StatusBook(1)
@@ -587,9 +586,9 @@ Public Sub T_StatusNames()
     Check "statusnames", "two Feature types: a status takes its smallest depth (Review 1 in WF-G, tied with Build: the earliest Seq decides)", "Review, Build, Extra", "3|Review|Build|Extra", names.Count & JoinNames(names)
     CloseBook wb
     Set wb = StatusBook(1)
-    PutRows wb, "JiraIssueTypes", Array(Array("Project", "IssueType", "Workflow"), Array("P", "Feature", ""), Array("T", "Feature", "WF-F"))
+    PutRows wb, "JiraIssueTypes", Array(Array("Project", "IssueType", "Workflow"), Array("P", "Feature", ""), Array("T", "Story", "WF-F"))
     Set names = StatusNames(wb)
-    Check "statusnames", "a Feature type whose workflow is unknown, or that only a Team project follows, gives no depth: the Seq order", "Review, Build, Extra", "3|Review|Build|Extra", names.Count & JoinNames(names)
+    Check "statusnames", "a Feature type whose workflow is unknown gives no depth, nor a workflow that only another type follows: the Seq order", "Review, Build, Extra", "3|Review|Build|Extra", names.Count & JoinNames(names)
     PutRows wb, "StatusIntervals", Array(Array("Key", "Seq", "Status", "Category"), Array("P-3", 1, "Sub", "Active"))
     Set names = StatusNames(wb)
     Check "statusnames", "no Feature visited an Active or Wait status: one placeholder", "(no status)", "1|(no status)", names.Count & JoinNames(names)
@@ -630,46 +629,44 @@ Private Function DepthsText(ByVal depths As Object, ParamArray statuses() As Var
     DepthsText = s
 End Function
 
-Public Sub T_ProjectsSheet()
-    ' Which projects to extract and which one is the Program: a sheet of the workbook, read by the macros.
-    Dim ws As Object, rows As New Collection, keys As Collection, wsReal As Object, raised As Boolean, jql As String
+Public Sub T_FeatureTypesAndFilter()
+    ' AL, 2026-12-06: no sheet Projects. The JQL of the extraction is the Filter of Config alone; a ticket of a type of FeatureTypes is a Feature (the
+    ' ART), any other ticket belongs to the team of its project (flow/model.kind_of, standalone/jira_api.extraction_jql).
+    Dim ws As Object, raised As Long, jql As String, features As Object, wb As Object
     Set ws = ThisWorkbook.Worksheets("TestScratch")
-    rows.Add Array("AAA", "Team", "Alpha")
-    rows.Add Array("TTT", "program", Null)
-    rows.Add Array(" BBB ", "Team", " Beta ")
-    WriteTable ws, Array("Project", "Role", "Team"), rows
-    Set keys = ProjectKeys(ws)
-    Check "projects", "the Program comes first, then the rows in order", "AAA, TTT, BBB", "TTT|AAA|BBB", keys(1) & "|" & keys(2) & "|" & keys(3)
-    Check "projects", "Program project (case ignored)", "role 'program'", "TTT", ProgramProject(ws)
-    Check "projects", "team of a project is trimmed", "BBB", "Beta", TeamOfProject(ws, "BBB")
-    Check "projects", "the Program has no team", "TTT", "", TeamOfProject(ws, "TTT")
-    Check "projects", "unknown project has no team", "ZZZ", "", TeamOfProject(ws, "ZZZ")
-    rows.Remove 2
-    WriteTable ws, Array("Project", "Role", "Team"), rows
-    Check "projects", "no Program gives empty text", "AAA, BBB", "", ProgramProject(ws)
-    Set wsReal = ThisWorkbook.Worksheets(SheetName("Projects"))
-    Check "projects", "real sheet: the Program", "first key of the script", "TTT", ProgramProject(wsReal)
-    Check "projects", "real sheet: nine projects", "Projects", 9, ProjectKeys(wsReal).Count
-    Check "projects", "real sheet: the Program is first", "Projects", "TTT", ProjectKeys(wsReal)(1)
-    Check "projects", "real sheet: team of AAA", "AAA", "AAA", TeamOfProject(wsReal, "AAA")
-    ' JQL: projects, then the optional Filter of the Config sheet
-    Set keys = New Collection
-    keys.Add "TTT": keys.Add "AAA"
-    Check "projects", "JQL without filter", "TTT, AAA", "project in (""TTT"",""AAA"") ORDER BY key ASC", ProjectsJql(keys)
-    Check "projects", "JQL with a filter", "updated >= -90d", "project in (""TTT"",""AAA"") AND (updated >= -90d) ORDER BY key ASC", _
-          ProjectsJql(keys, "  updated >= -90d" & vbLf)
+    ConfigRows ws, Array("Filter", "  project in (ABC, DEF) AND updated >= -90d" & vbLf)
+    Check "filter", "the JQL is the Filter alone, trimmed, sorted by key", "project in (ABC, DEF) AND updated >= -90d", _
+          "(project in (ABC, DEF) AND updated >= -90d) ORDER BY key ASC", ExtractionJql(ws)
+    ConfigRows ws, Array("Filter", "updated >= -90d order by created")
     On Error Resume Next
-    jql = ProjectsJql(keys, "updated >= -90d ORDER BY created")
-    raised = (Err.Number <> 0): Err.Clear
+    jql = ExtractionJql(ws)
+    raised = Err.Number - vbObjectError: Err.Clear
     On Error GoTo 0
-    Check "projects", "a filter with ORDER BY is refused", "ORDER BY created", True, raised
-    ConfigRows ws, Array("Filter", "issuetype = Feature")
-    Check "projects", "the extraction JQL reads Projects and Config", "Filter issuetype = Feature", _
-          "project in (""TTT"",""AAA"",""EEE"",""FFFF"",""TTTT"",""SSSS"",""SSS"",""TETET"",""CCCC"") AND (issuetype = Feature) ORDER BY key ASC", _
-          ExtractionJql(wsReal, ws)
-    ConfigRows ws, Array("BaseUrl", "x")
-    Check "projects", "no filter: projects only", "Filter missing", True, InStr(ExtractionJql(wsReal, ws), " AND ") = 0
-    Check "projects", "ExtractionJqlFromWorkbook reads the real sheets", "empty Filter", True, InStr(ExtractionJqlFromWorkbook(), """TTT"",""AAA""") > 0
+    Check "filter", "a Filter with ORDER BY is refused, case ignored (603)", "order by created", 603, raised
+    ConfigRows ws, Array("Filter", " " & vbTab)
+    On Error Resume Next
+    jql = ExtractionJql(ws)
+    raised = Err.Number - vbObjectError: Err.Clear
+    On Error GoTo 0
+    Check "filter", "an empty Filter is refused even when Mandatory says False: Jira would read everything (608)", "blank", 608, raised
+    ws.Cells.Clear
+    Dim rows As New Collection
+    rows.Add Array("T-1", "1", "TTT", "Feature"): rows.Add Array("A-1", "2", "AAA", "Story"): rows.Add Array("T-2", "3", "TTT", "Story")
+    rows.Add Array("X-1", "4", "", "Story")
+    Check "filter", "the projects whose workflows are read: those of the tickets, each once, in the order of the search, no empty one", _
+          "TTT AAA TTT (empty)", "|TTT|AAA", JoinNames(RowProjects(rows))
+    Set wb = Workbooks.Add
+    PutRows wb, "Config", Array(Array("Parameter", "Value", "Example", "Mandatory", "Description"), Array("FeatureTypes", " Feature , Enabler,, ", "Feature", "True", ""))
+    Set features = FeatureTypeSet(wb)
+    Check "featuretypes", "FeatureTypes: each name trimmed, the empty ones left out", "' Feature , Enabler,, '", "2|Feature|Enabler", _
+          features.Count & "|" & Join(features.Keys, "|")
+    Check "featuretypes", "a type of FeatureTypes is a Feature, any other a Team; case-sensitive, as the formula", "Feature, Story, feature", "Feature|Team|Team", _
+          KindOfType("Feature", features) & "|" & KindOfType("Story", features) & "|" & KindOfType("feature", features)
+    CloseBook wb
+    Set wb = Workbooks.Add
+    Check "featuretypes", "a workbook without the sheet Config: no Feature type", "no Config", 0, FeatureTypeSet(wb).Count
+    CloseBook wb
+    Check "featuretypes", "the real workbook: the FeatureTypes of params\config.md", "Feature", "Feature", Join(FeatureTypeSet(ThisWorkbook).Keys, "|")
 End Sub
 
 Private Function RaisesOnConfig(ByVal url As String) As Boolean
@@ -909,7 +906,8 @@ Public Sub T_LogInputsAndTimes()
     text = FileText(file)
     Check "logparam", "a PARAM line per row of Config, the setting in clear", "FlowLoadMode", True, InStr(text, " PARAM FlowLoadMode = A" & vbCrLf) + InStr(text, " PARAM FlowLoadMode = B" & vbCrLf) > 0
     Check "logparam", "and the value of the client as set or empty", "BaseUrl", True, InStr(text, " PARAM BaseUrl = (") > 0 And InStr(text, " PARAM BaseUrl = h") = 0
-    Check "logparam", "the size of each parameter sheet", "Projects", True, InStr(text, " PARAM sheet Projects = ") > 0 And InStr(text, " rows" & vbCrLf) > 0
+    Check "logparam", "the size of each parameter sheet", "Workflows", True, InStr(text, " PARAM sheet Workflows = ") > 0 And InStr(text, " rows" & vbCrLf) > 0 _
+          And InStr(text, " PARAM sheet Projects") = 0
     Check "logtime", "an END line ends with the time of its step", "inner", True, InStr(text, " END inner: 3 items | ") > 0
     Check "logtime", "nested steps each get their own time", "outer", True, InStr(text, " END outer | ") > 0
     Check "logtime", "an END without a BEGIN has no time", "stray", True, InStr(text, " END stray" & vbCrLf) > 0
@@ -1152,8 +1150,7 @@ Public Sub T_ExtractFlowData()
         "{'issueId':'11','changeHistories':[" & _
         "{'id':'3','created':'2026-10-02" & ts & "','items':[{'fieldId':'status','field':'status','fieldtype':'jira','from':'1','fromString':'Nouveau','to':'2','toString':'En analyse'}]}]}]}"
     FakeAdd "POST", cfg("BaseUrl") & "/rest/api/3/changelog/bulkfetch", 200, J(body)
-    ExtractFlowDataTo cfg, jql, "customfield_10200", DateSerial(2026, 10, 5), ThisWorkbook.Worksheets(SheetName("Projects")), _
-                      ThisWorkbook.Worksheets(SheetName("Workflows")), wsI, wsV
+    ExtractFlowDataTo cfg, jql, "customfield_10200", DateSerial(2026, 10, 5), ThisWorkbook.Worksheets(SheetName("Workflows")), wsI, wsV
     Check "extract", "Issues header", "A1:V1", "Key|Id|Project|Type|WorkType|CreatedUtc|Status|Parent|StatusCategory|ResolvedUtc|" & _
           "FixVersions|StoryPoints|PI|BV|TeamValue|SprintState|SprintStart|SprintEnd|SprintCount|TargetStart|TargetEnd|KeyChanges", _
           RowText(wsI, 1, 22)
@@ -1225,14 +1222,14 @@ Public Sub T_ExtractJob()
     FakeAdd "POST", cfg("BaseUrl") & "/rest/api/3/changelog/bulkfetch", 200, J("{'issueChangeLogs':[]}")
     wsI.Cells.ClearContents
     wsI.Range("A2").Value = "KEEP"
-    ExtractJobStart cfg, jql, "", DateSerial(2026, 10, 5), ThisWorkbook.Worksheets(SheetName("Projects")), ThisWorkbook.Worksheets(SheetName("Workflows")), wsI, wsV
+    ExtractJobStart cfg, jql, "", DateSerial(2026, 10, 5), ThisWorkbook.Worksheets(SheetName("Workflows")), wsI, wsV
     ExtractJobStep
     Check "extractjob", "after one step the job is not finished and says what it reads", "page 1", "True|Reading Jira: 1 issues (page 1)", _
           IIf(ExtractJobFraction() > 0 And ExtractJobFraction() < 0.3, "True", "False") & "|" & ExtractJobLabel()
     Check "extractjob", "a job dropped before its last step writes nothing", "A2", "KEEP", wsI.Range("A2").Value
     ExtractJobAbort
     Check "extractjob", "an aborted job is finished", "fraction", 1, ExtractJobFraction()
-    ExtractJobStart cfg, jql, "", DateSerial(2026, 10, 5), ThisWorkbook.Worksheets(SheetName("Projects")), ThisWorkbook.Worksheets(SheetName("Workflows")), wsI, wsV
+    ExtractJobStart cfg, jql, "", DateSerial(2026, 10, 5), ThisWorkbook.Worksheets(SheetName("Workflows")), wsI, wsV
     increasing = True
     Do
         steps = steps + 1
@@ -1256,7 +1253,7 @@ Public Sub T_ExtractJob()
     gRowBatch = 1
     Set wsC = ThisWorkbook.Worksheets("TestScratch3")
     wsC.Cells.Clear
-    ExtractJobStart cfg, jql, "", DateSerial(2026, 10, 5), ThisWorkbook.Worksheets(SheetName("Projects")), ThisWorkbook.Worksheets(SheetName("Workflows")), wsI, wsV, wsChangelog:=wsC
+    ExtractJobStart cfg, jql, "", DateSerial(2026, 10, 5), ThisWorkbook.Worksheets(SheetName("Workflows")), wsI, wsV, wsChangelog:=wsC
     steps = 0
     Do
         steps = steps + 1
@@ -1301,7 +1298,7 @@ Public Sub T_ExtractCheckFields()
         "{'issueChangeLogs':[{'issueId':'11','changeHistories':[" & _
         "{'id':'1','created':'2026-10-02" & ts & "','items':[{'fieldId':'status','field':'status','fieldtype':'jira','from':'1','fromString':'Nouveau','to':'2','toString':'En analyse'}]}," & _
         "{'id':'2','created':'2026-10-03" & ts & "','items':[{'fieldId':'issuekey','field':'Key','fieldtype':'jira','from':null,'fromString':'OLD-1','to':null,'toString':'AAA-1'}]}]}]}")
-    ExtractFlowDataTo cfg, jql, "", DateSerial(2026, 10, 5), ThisWorkbook.Worksheets(SheetName("Projects")), ThisWorkbook.Worksheets(SheetName("Workflows")), _
+    ExtractFlowDataTo cfg, jql, "", DateSerial(2026, 10, 5), ThisWorkbook.Worksheets(SheetName("Workflows")), _
                       wsI, wsV, False, st, wsL
     Check "extract", "the feature has only what Jira gave: BV 40, team text ART, no sprint, no change of key", "TTT-1", _
           "TTT-1||40|ART||0|0", wsI.Range("A2").Value & "|" & wsI.Range("K2").Value & "|" & wsI.Range("N2").Value & "|" & _
@@ -1332,7 +1329,7 @@ Public Sub T_ExtractCheckFields()
     saved = gLogPath
     file = Environ$("TEMP") & "\j2d_not_admin_" & Format$(Now, "hhnnss") & Int(Rnd() * 1000) & ".log"
     gLogPath = file
-    ExtractFlowDataTo cfg, jql, "", DateSerial(2026, 10, 5), ThisWorkbook.Worksheets(SheetName("Projects")), ThisWorkbook.Worksheets(SheetName("Workflows")), _
+    ExtractFlowDataTo cfg, jql, "", DateSerial(2026, 10, 5), ThisWorkbook.Worksheets(SheetName("Workflows")), _
                       wsI, wsV, False, st, wsL
     gLogPath = saved
     If adminRow > 0 Then wsC.Cells(adminRow, 2).Value = oldAdmin
@@ -1553,19 +1550,19 @@ Public Sub T_FlowBuild()
     Check "flowbuild", "a space typed after the header is read as the Python path reads it (trimmed)", "Iteration-label ", "built", _
           IIf(FlowBuildError() + vbObjectError = 0, "built", "stopped")
     wsIt.Range("A1").Value = "Iteration-label"
-    teams = 9                                                    ' ART and the eight team projects of params\projects.md
+    teams = 2                                                    ' ART (the Feature TTT-1) and AAA (the project of the Story AAA-1): no sheet Projects
     Check "flowbuild", "ItemFlow: one row per issue", "2 issues", 2, TableRows("ItemFlow")
     Check "flowbuild", "Issues and StatusIntervals become tables", "2 + 3 rows", "2|3", TableRows("Issues") & "|" & TableRows("StatusIntervals")
-    Check "flowbuild", "DailyLoad: one row per day and team", "28 days x 9", 28 * teams, TableRows("DailyLoad")
-    Check "flowbuild", "Metrics: one row per iteration and team", "2 iterations x 9", 2 * teams, TableRows("Metrics")
+    Check "flowbuild", "DailyLoad: one row per day and team", "28 days x 2", 28 * teams, TableRows("DailyLoad")
+    Check "flowbuild", "Metrics: one row per iteration and team", "2 iterations x 2", 2 * teams, TableRows("Metrics")
     Check "flowbuild", "the labels of Iterations are the keys of Metrics and VelocityCheck (never empty)", "P1, P2", "P1|P2|P1", _
           SheetCell("Metrics", "A2") & "|" & SheetCell("Metrics", "A" & (2 + teams)) & "|" & SheetCell("VelocityCheck", "A2")
     Check "flowbuild", "ten charts, on the sheet Charts", "Charts", 10, dash.ChartObjects.Count
     Check "flowbuild", "and none on the Dashboard", "Dashboard", 0, wb.Worksheets(SheetName("Dashboard")).ChartObjects.Count
-    Check "flowbuild", "DataChecks: one row per check of ChecksSpec", "28 checks (DC29 is gone)", 28, TableRows("DataChecks")
+    Check "flowbuild", "DataChecks: one row per check of ChecksSpec", "27 checks (DC14 and DC29 are gone)", 27, TableRows("DataChecks")
     Check "flowbuild", "DataChecks: the first check, and the check that needs a field is not computable", "DC01 / DC11", "DC01|OK|not computable", _
           wb.Worksheets(SheetName("DataChecks")).Range("A2").Value & "|" & wb.Worksheets(SheetName("DataChecks")).Range("J2").Value & "|" & wb.Worksheets(SheetName("DataChecks")).Range("J12").Value
-    Check "flowbuild", "FillRates: the system fields x teams x issue types (the fields not configured are left out)", "3 x 9 x 2", 54, TableRows("FillRates")
+    Check "flowbuild", "FillRates: the system fields x teams x issue types (the fields not configured are left out)", "3 x 2 x 2", 12, TableRows("FillRates")
     Check "flowbuild", "IssueLinks is a table even without any link", "rows", 1, TableRows("IssueLinks")
     Check "flowbuild", "one series per team in the Velocity chart", "Velocity", teams, dash.ChartObjects("velocity").Chart.SeriesCollection.Count
     Check "flowbuild", "the Velocity chart writes the value above the bars of its first series (a 0 has no bar), the Flow Time chart does not", "labels", "yes|no", _
@@ -1620,7 +1617,7 @@ Public Sub T_FlowBuild()
     Check "flowbuild", "the formulas give the issue keys", "ItemFlow.Key", "TTT-1|AAA-1", _
           wb.Worksheets(SheetName("ItemFlow")).ListObjects("ItemFlow").ListColumns("Key").DataBodyRange.Cells(1, 1).Value & "|" & _
           wb.Worksheets(SheetName("ItemFlow")).ListObjects("ItemFlow").ListColumns("Key").DataBodyRange.Cells(2, 1).Value
-    Check "flowbuild", "the Program is the team ART, a team project its own team", "ItemFlow.Team", "ART|AAA", _
+    Check "flowbuild", "a Feature is the team ART, any other ticket the team of its project", "ItemFlow.Team", "ART|AAA", _
           wb.Worksheets(SheetName("ItemFlow")).ListObjects("ItemFlow").ListColumns("Team").DataBodyRange.Cells(1, 1).Value & "|" & _
           wb.Worksheets(SheetName("ItemFlow")).ListObjects("ItemFlow").ListColumns("Team").DataBodyRange.Cells(2, 1).Value
     Check "flowbuild", "the mode is read from Config", "Controls!B2", "A", wb.Worksheets(SheetName("Controls")).Range("B2").Value
@@ -1631,9 +1628,10 @@ Public Sub T_FlowBuild()
     dash.Range("B2").Value = "Nowhere"
     BuildFlowSheetsIn wb
     Check "flowbuild", "smaller data: ItemFlow shrinks", "1 issue", 1, TableRows("ItemFlow")
-    Check "flowbuild", "smaller data: DailyLoad and Metrics shrink", "14 days, 1 iteration", (14 * teams) & "|" & teams, TableRows("DailyLoad") & "|" & TableRows("Metrics")
+    Check "flowbuild", "smaller data: DailyLoad and Metrics shrink, the teams follow the tickets", "14 days, 1 iteration, the ART alone", "14|1", _
+          TableRows("DailyLoad") & "|" & TableRows("Metrics")
     Check "flowbuild", "smaller data: StatusIntervals", "1 interval", 1, TableRows("StatusIntervals")
-    Check "flowbuild", "smaller data: FillRates follows the issue types", "3 x 9 x 1", 27, TableRows("FillRates")
+    Check "flowbuild", "smaller data: FillRates follows the teams and the issue types", "3 x 1 x 1", 3, TableRows("FillRates")
     Check "flowbuild", "the sheets are the same", "count", sheetCount, wb.Worksheets.Count
     Check "flowbuild", "still ten charts", "Charts", 10, dash.ChartObjects.Count
     BuildTablesIn wb
@@ -1642,10 +1640,10 @@ Public Sub T_FlowBuild()
     BuildChartsIn wb
     Check "flowbuild", "3. Draw: the ten charts again from the tables", "10 charts", "10|yes", dash.ChartObjects.Count & "|" & IIf(SheetExists(wb, "ChartData"), "yes", "no")
     Check "flowbuild", "an unknown team in the selector goes back to All teams", "Nowhere", "All teams", dash.Range("B2").Value
-    dash.Range("B2").Value = "AAA"
+    dash.Range("B2").Value = "ART"
     wb.Worksheets(SheetName("PIs")).Range("A2:C3").Value = PiRows()                 ' two PIs, the later one first: the PI axis lists them by Start
     BuildFlowSheetsIn wb
-    Check "flowbuild", "a known team stays selected", "AAA", "AAA", dash.Range("B2").Value
+    Check "flowbuild", "a known team stays selected", "ART", "ART", dash.Range("B2").Value
     Check "flowbuild", "the PI axis lists the PIs of the sheet PIs by Start, not in the order of the rows", "PI#02-2026, PI#01-2026", "PI#01-2026|PI#02-2026", _
           AxisEnds(dash.ChartObjects("feature_predictability").Chart, False)
     Check "flowbuild", "PIMetrics: one row per PI, its dates looked up in the sheet PIs, a date or an ISO text", "two PIs", _
@@ -1942,12 +1940,6 @@ Public Sub T_ProjectsJql()
     Dim c As New Collection
     c.Add "ABC": c.Add " DEF "
     Check "jira", "projects JQL", "ABC, DEF", "project in (""ABC"",""DEF"") ORDER BY key ASC", ProjectsJql(c)
-    Dim raised As Boolean
-    On Error Resume Next
-    ProjectsJql New Collection
-    raised = (Err.Number <> 0): Err.Clear
-    On Error GoTo 0
-    Check "jira", "no project raises", "(empty)", True, raised
 End Sub
 
 Public Sub T_SearchUrl()
@@ -2472,8 +2464,6 @@ Private Function ProposalBook() As Object
     ' A scratch workbook with the parameter sheets (what the person has typed) and the proposal sheets (what Jira gave).
     Dim wb As Object
     Set wb = Workbooks.Add
-    PutRows wb, "Projects", Array(Array("Project", "Role", "Team"), Array("PRG", "Program", "ART"), Array("TA", "Team", "Team A"), _
-                                  Array("TB", "Team", "Team B"))
     PutRows wb, "Workflows", Array(Array("Workflow", "Status", "Category", "IsEnd", "IsFree"), _
                                    Array("Team", "Open", "Backlog", "", 0), Array("Team", "Doing", "", "", 0))
     PutRows wb, "Transitions", Array(Array("Workflow", "From", "To"), Array("Team", "Open", "Doing"))
@@ -2606,19 +2596,20 @@ Public Sub T_ReadSprints()
 End Sub
 
 Public Sub T_TeamNames()
-    ' The teams of the charts: ART, then the team of each Team project, once; an empty Team is the project key (AL, 2026-11-18).
-    Dim ws As Object, rows As New Collection, names As Collection
-    Set ws = ThisWorkbook.Worksheets("TestScratch")
-    rows.Add Array("PRG", "Program", "")
-    rows.Add Array("TA", "Team", "Team A")
-    rows.Add Array("TB", "Team", "")
-    rows.Add Array("TC", "Team", "Team A")
-    rows.Add Array("TD", "Team", " ")
-    WriteTable ws, Array("Project", "Role", "Team"), rows
-    Set names = TeamNames(ws, "ART")
-    Check "teams", "ART, the team of a project, the key of a project without team (a blank cell too), each once", "PRG TA TB TC TD", "4|ART|Team A|TB|TD", _
-          names.Count & JoinNames(names)
-    ws.Cells.Clear
+    ' The teams of the tables (AL, 2026-12-06: no sheet Projects): ART, then the project keys of the tickets that are not Features, each once, in binary
+    ' order (blueprint.team_names); a Feature of any project is the ART.
+    Dim wb As Object, names As Collection
+    Set wb = Workbooks.Add
+    PutRows wb, "Config", Array(Array("Parameter", "Value", "Example", "Mandatory", "Description"), Array("FeatureTypes", "Feature", "Feature", "True", ""))
+    PutRows wb, "Issues", Array(Array("Key", "Type", "Project"), Array("TB-1", "Story", "TB"), Array("PRG-1", "Feature", "PRG"), Array("TA-1", "Story", "TA"), _
+        Array("TB-2", "Bug", "TB"), Array("Ta-1", "Story", "Ta"), Array("TC-1", "Feature", "TC"), Array("TD-1", "Story", " TD "))
+    Set names = TeamNames(wb, "ART")
+    Check "teams", "ART, then the projects of the tickets that are not Features, each once, binary order, trimmed; a project of Features only adds nothing", _
+          "TB TA TB Ta TD; PRG TC Features", "5|ART|TA|TB|TD|Ta", names.Count & JoinNames(names)
+    PutRows wb, "Issues", Array(Array("Key", "Type", "Project"))
+    Set names = TeamNames(wb, "ART")
+    Check "teams", "no ticket: the ART alone", "empty Issues", "1|ART", names.Count & JoinNames(names)
+    CloseBook wb
 End Sub
 
 Public Sub T_ReadStatusCatalog()
@@ -2649,6 +2640,45 @@ Public Sub T_ReadStatusCatalog()
     Application.DisplayAlerts = False
     wb.Close False
     Application.DisplayAlerts = True
+End Sub
+
+Public Sub T_FilterProjectKeys()
+    ' The projects whose configuration is read (AL, 2026-12-06: no sheet Projects): those of the tickets of the sheet Issues, else those of the tickets
+    ' the Filter returns (the field project only, every page); an empty Filter stops before any call.
+    Dim cfg As Object, base As String, wb As Object, keys As Collection, e As Variant, calls As Long, raised As Long, jql As String
+    Set cfg = TestConfig(): base = cfg("BaseUrl")
+    Set wb = Workbooks.Add
+    PutRows wb, "Config", Array(Array("Parameter", "Value", "Example", "Mandatory", "Description"), Array("Filter", "project in (TB, TA) AND updated >= -90d", "", "True", ""))
+    PutRows wb, "Issues", Array(Array("Key", "Id", "Project"), Array("TB-1", "1", "TB"), Array("TA-1", "2", " TA "), Array("TB-2", "3", "TB"))
+    FakeReset
+    Set keys = FilterProjectKeys(cfg, wb)
+    For Each e In gHttpLog
+        calls = calls + 1
+    Next e
+    Check "filterkeys", "the projects of the sheet Issues, each once, in the order of the tickets, trimmed; no call to Jira", "TB, TA, TB", "|TB|TA|0", _
+          JoinNames(keys) & "|" & calls
+    PutRows wb, "Issues", Array(Array("Key", "Id", "Project"))
+    jql = "(project in (TB, TA) AND updated >= -90d) ORDER BY key ASC"
+    FakeReset
+    FakeAdd "GET", JiraSearchUrl(base, jql, "", JIRA_PAGE_SIZE, "project", ""), 200, _
+        J("{'issues':[{'id':'1','key':'TA-1','fields':{'project':{'key':'TA'}}},{'id':'2','key':'TA-2','fields':{'project':{'key':'TA'}}}],'isLast':false,'nextPageToken':'p2'}")
+    FakeAdd "GET", JiraSearchUrl(base, jql, "p2", JIRA_PAGE_SIZE, "project", ""), 200, _
+        J("{'issues':[{'id':'3','key':'TB-9','fields':{'project':{'key':'TB'}}}],'isLast':true}")
+    Check "filterkeys", "no ticket in Issues: the projects of the tickets the Filter returns, every page, each once", "TA, TA / TB", "|TA|TB", _
+          JoinNames(FilterProjectKeys(cfg, wb))
+    PutRows wb, "Config", Array(Array("Parameter", "Value", "Example", "Mandatory", "Description"), Array("Filter", "", "", "True", ""))
+    FakeReset
+    On Error Resume Next
+    FilterProjectKeys cfg, wb
+    raised = Err.Number - vbObjectError: Err.Clear
+    On Error GoTo 0
+    calls = 0
+    For Each e In gHttpLog
+        calls = calls + 1
+    Next e
+    Check "filterkeys", "no ticket in Issues and an empty Filter: 608, before any call", "Filter empty", "608|0", raised & "|" & calls
+    CloseBook wb
+    FakeOff
 End Sub
 
 Public Sub T_ReadWorkflowRules()
@@ -2692,25 +2722,6 @@ Public Sub T_ReadWorkflowRules()
     Application.DisplayAlerts = False
     wb.Close False
     Application.DisplayAlerts = True
-    ' A key that Jira does not give back (AL, 2026-11-26: a project NAME typed for its key passes JQL, not project/search): a WARN with the
-    ' counts in the log, never the key (the status of Read the Jira configuration names it).
-    Dim two As New Collection, saved As String, logPath As String, text As String
-    two.Add "PRG": two.Add "Train Phoenix"
-    FakeReset
-    FakeAdd "GET", ProjectSearchUrl(base, two, 1, 0), 200, J("{'startAt':0,'isLast':true,'values':[{'id':'10100','key':'PRG','issueTypes':[]}]}")
-    saved = gLogPath
-    logPath = Environ$("TEMP") & "\j2d_keys_test_" & Format$(Now, "hhnnss") & Int(Rnd() * 1000) & ".log"
-    gLogPath = logPath
-    Set starts = Dict(): Set frees = Dict()
-    Check "rules", "a key Jira does not give back refuses nothing", "PRG, Train Phoenix", 0, ReadWorkflowRules(cfg, two, starts, frees)
-    gLogPath = saved
-    text = FileText(logPath)
-    Check "rules", "the key Jira does not give back is counted in the log, never named", "Train Phoenix", "yes|no", _
-          IIf(InStr(text, " WARN J2D-CFG-016 | project keys not found in Jira: 1 of 2 (sheet Projects_from_user: the keys, not the names)") > 0, _
-              "yes", "no") & "|" & IIf(InStr(text, "Phoenix") > 0, "yes", "no")
-    On Error Resume Next
-    Kill logPath
-    On Error GoTo 0
     FakeOff
 End Sub
 
@@ -2738,10 +2749,9 @@ Private Function LinkTypesBook(ByVal pointsValue As String, ByVal blocksValue As
     ' The Config rows (Value = Example: the delivered default) and what Jira says about the issue types and the link types.
     Dim wb As Object
     Set wb = Workbooks.Add
-    PutRows wb, "Projects", Array(Array("Project", "Role", "Team"), Array("PRG", "Program", "ART"), Array("TA", "Team", "Team A"))
     PutRows wb, "Config", Array(Array("Parameter", "Value", "Example", "Mandatory", "Description"), _
         Array("SubTaskTypes", "Sub-task", "Sub-task", "False", ""), Array("FeatureTypes", "Feature", "Feature", "True", ""), _
-        Array("ParentRequiredTypes", "Story,Task", "Story,Task", "False", ""), Array("PointsRequiredTypes", pointsValue, "Story", "False", ""), _
+        Array("ParentRequiredTypes", "Story,Task,Gadget", "Story,Task,Gadget", "False", ""), Array("PointsRequiredTypes", pointsValue, "Story", "False", ""), _
         Array("BlocksLinkType", blocksValue, "Blocks", "True", ""))
     PutRows wb, "JiraIssueTypes", Array(Array("Project", "IssueType", "Workflow", "Subtask", "HierarchyLevel", "ProjectStyle"), _
         Array("PRG", "Epic", "WF", "No", 1, "classic"), Array("PRG", "Feature", "WF", "No", 2, "classic"), Array("PRG", "Enabler", "WF", "No", 2, "classic"), _
@@ -2764,8 +2774,8 @@ Public Sub T_ProposeTypes()
     summary = ProposeFromSheets(wb)
     Set wsC = wb.Worksheets(SheetName("Config"))
     Check "propose", "the sub-tasks of Jira replace the default", "SubTaskTypes", "Sub-task,Technical task", CStr(wsC.Cells(2, 2).Value)
-    Check "propose", "the types of the Program at its highest level replace the default", "FeatureTypes", "Feature,Enabler", CStr(wsC.Cells(3, 2).Value)
-    Check "propose", "a type that no Team project has is taken out of the rule", "ParentRequiredTypes", "Story", CStr(wsC.Cells(4, 2).Value)
+    Check "propose", "the types at the highest hierarchy level, in any project, replace the default", "FeatureTypes", "Feature,Enabler", CStr(wsC.Cells(3, 2).Value)
+    Check "propose", "a type that no project has is taken out of the rule", "ParentRequiredTypes", "Story,Task", CStr(wsC.Cells(4, 2).Value)
     Check "propose", "Jira agrees with the default: nothing written", "PointsRequiredTypes", "Story|" & -4142, CStr(wsC.Cells(5, 2).Value) & "|" & wsC.Cells(5, 2).Interior.ColorIndex
     Check "propose", "the link type that blocks agrees with the default: nothing written", "BlocksLinkType", "Blocks|" & -4142, CStr(wsC.Cells(6, 2).Value) & "|" & wsC.Cells(6, 2).Interior.ColorIndex
     Check "propose", "a replaced default is yellow with the note", "SubTaskTypes", yellow & "|To confirm: proposed from Jira", wsC.Cells(2, 2).Interior.Color & "|" & wsC.Cells(2, 2).Comment.Text
@@ -2849,7 +2859,7 @@ Private Function HealthBook(ByVal clean As Boolean) As Object
     PutRows wb, "ItemFlow", Array(Array("Key", "Team", "DoneUtc", "DC03", "Workflow", "StartUtc"), _
                                   Array("K1", "Team A", done1, 0, "Team", IIf(clean, t0 + 1, "")), Array("K2", "Team A", outside, 0, "Team", ""), _
                                   Array("K3", IIf(clean, "Team A", ""), "", IIf(clean, 0, "=NA()"), "Team", ""), _
-                                  Array("K4", "Team A", done1 + 2, IIf(clean, 0, "=NA()"), "Team", ""))
+                                  Array("K4", "ART", done1 + 2, IIf(clean, 0, "=NA()"), "Team", ""))
     ' K1 enters its start status (Weird) in the second of its backlog entry (not clean) or a day later (clean); K3 enters Odd after AsOf (not clean)
     ' EnteredUtc as dates, as the extraction writes them (a cell read back is a Date, not a number)
     PutRows wb, "StatusIntervals", Array(Array("Key", "Status", "Category", "EnteredUtc", "IsStart"), Array("K1", "Open", "Backlog", CDate(t0), 0), _
@@ -2882,16 +2892,17 @@ Private Function HealthBook(ByVal clean As Boolean) As Object
 End Function
 
 Private Function ProgramBook(ByVal withFeatures As Boolean) As Object
-    ' ItemFlow of a Program: Features (team ART) or none, and sub-tasks (team "ART (other types)"), a Config with FeatureTypes, the sheet Iterations.
+    ' ItemFlow: a Feature (team ART) or an Epic, and tickets of the team TTT, a Config with FeatureTypes, the sheets Iterations and Issues.
     Dim wb As Object, ws As Object, done As Double
     Set wb = Workbooks.Add
     done = CDbl(DateSerial(2026, 1, 5))
     PutRows wb, "Iterations", Array(Array("Iteration-label", "Start", "End"), Array("I1", "2026-01-01", "2026-01-15"))
     PutRows wb, "Config", Array(Array("Parameter", "Value", "Example", "Mandatory", "Description"), Array("FeatureTypes", "Feature", "Feature", "True", ""))
     PutRows wb, "ItemFlow", Array(Array("Key", "Type", "Team", "DoneUtc"), _
-        Array("P-1", IIf(withFeatures, "Feature", "Epic"), IIf(withFeatures, "ART", "ART (other types)"), done), _
-        Array("P-2", "Sous-tache", "ART (other types)", done + 1), Array("P-3", "Sous-tache", "ART (other types)", CDbl(DateSerial(2026, 3, 1))), _
-        Array("P-4", "Technique", "ART (other types)", ""))
+        Array("P-1", IIf(withFeatures, "Feature", "Epic"), IIf(withFeatures, "ART", "TTT"), done), _
+        Array("P-2", "Sous-tache", "TTT", done + 1), Array("P-3", "Sous-tache", "TTT", CDbl(DateSerial(2026, 3, 1))), _
+        Array("P-4", "Technique", "TTT", ""))
+    PutRows wb, "Issues", Array(Array("Key", "Type"), Array("P-1", "x"), Array("P-2", "x"), Array("P-3", "x"), Array("P-4", "x"))
     For Each ws In wb.Worksheets
         If ws.Name = SheetName("ItemFlow") Then ws.ListObjects.Add(1, ws.UsedRange, , 1).Name = "ItemFlow"
     Next ws
@@ -2970,8 +2981,8 @@ Private Function Moves(ParamArray pairs() As Variant) As Collection
 End Function
 
 Public Sub T_JiraWorkflowNames()
-    ' The column JiraWorkflows of StatusRules (flow/jira_workflows.jira_workflow_names, the same case in tests/unit/test_jira_workflows.py): PRG is
-    ' the Program; WF-T and WF-T2 are both Team workflows that hold "To do": joined in the order of the rows; a workflow no issue type follows is no one's.
+    ' The column JiraWorkflows of StatusRules (flow/jira_workflows.jira_workflow_names, the same case in tests/unit/test_jira_workflows.py): Feature is
+    ' the Feature type; WF-T and WF-T2 are both Team workflows that hold "To do": joined in the order of the rows; a workflow no issue type follows is no one's.
     Dim types(1 To 4, 1 To 3) As Variant, flows(1 To 7, 1 To 2) As Variant, names As Object
     types(1, 1) = "Project": types(1, 2) = "IssueType": types(1, 3) = "Workflow"
     types(2, 1) = "PRG": types(2, 2) = "Feature": types(2, 3) = "WF-P"
@@ -2984,11 +2995,14 @@ Public Sub T_JiraWorkflowNames()
     flows(5, 1) = "WF-T2": flows(5, 2) = "To do"
     flows(6, 1) = "WF-T2": flows(6, 2) = "Doing"
     flows(7, 1) = "WF-X": flows(7, 2) = "Lost"
-    Set names = JiraWorkflowNames(types, 3, flows, 6, "PRG")
-    Check "jiraworkflows", "Feature: the Program's workflow; Team: the workflows of the team projects, in the order of the rows", _
+    Set names = JiraWorkflowNames(types, 3, flows, 6, Dict("Feature", True))
+    Check "jiraworkflows", "Feature: the workflow of the Feature type; Team: the workflows of the other types, in the order of the rows", _
           "Feature|To do, Feature|Doing, Team|To do, Team|Doing, count", "WF-P|WF-P|WF-T, WF-T2|WF-T2|4", _
           names("Feature|To do") & "|" & names("Feature|Doing") & "|" & names("Team|To do") & "|" & names("Team|Doing") & "|" & names.Count
-    Check "jiraworkflows", "no workflow read: no name", "0 rows", 0, JiraWorkflowNames(types, 3, flows, 0, "PRG").Count
+    Check "jiraworkflows", "no workflow read: no name", "0 rows", 0, JiraWorkflowNames(types, 3, flows, 0, Dict("Feature", True)).Count
+    Set names = JiraWorkflowNames(types, 3, flows, 6, Dict("Story", True))
+    Check "jiraworkflows", "FeatureTypes Story: the workflows of the stories are of kind Feature, in any project", "Story", "WF-T, WF-T2|WF-T2|WF-P|WF-P|4", _
+          names("Feature|To do") & "|" & names("Feature|Doing") & "|" & names("Team|To do") & "|" & names("Team|Doing") & "|" & names.Count
 End Sub
 
 Public Sub T_StatusRules()
@@ -3098,18 +3112,18 @@ End Sub
 
 Public Sub T_RefreshRules()
     ' 2. Compute the metrics makes the rules again from what the extraction kept of Jira under the sheet Workflows, and the columns of StatusIntervals that
-    ' follow: an exception, a role of Projects or AsOf changed after the extraction takes effect without reading Jira (AL, 2026-11-22).
+    ' follow: an exception, FeatureTypes or AsOf changed after the extraction takes effect without reading Jira (AL, 2026-11-22; 2026-12-06: no sheet Projects).
     Dim wb As Object, ws As Object, d0 As Date, d1 As Date, row As Variant, found As String, n As Long
     d0 = DateSerial(2026, 10, 1): d1 = DateSerial(2026, 10, 3)
     Set wb = Workbooks.Add
-    PutRows wb, "Config", Array(Array("Parameter", "Value", "Example", "Mandatory", "Description"), Array("AsOf", "'2026-10-11", "", "True", ""))
-    PutRows wb, "Projects", Array(Array("Project", "Role", "Team"), Array("TTT", "Program", ""), Array("AAA", "Team", "Alpha"))
+    PutRows wb, "Config", Array(Array("Parameter", "Value", "Example", "Mandatory", "Description"), Array("AsOf", "'2026-10-11", "", "True", ""), _
+                                Array("FeatureTypes", "Feature", "Feature", "True", ""))
     PutRows wb, "Workflows", Array(Array("Workflow", "Status", "Category", "IsEnd", "IsFree"), Array("", "Review", "Wait", "", ""))
     PutRows wb, "JiraStatusCatalog", Array(Array("Id", "Status", "JiraCategory"), Array("1", "Todo", "TODO"), Array("2", "Doing", "IN_PROGRESS"), _
                                            Array("3", "Review", "IN_PROGRESS"), Array("4", "Done", "DONE"))
     PutRows wb, "JiraWorkflows", Array(Array("Workflow", "Status", "IsStart", "IsFree"), Array("WF", "Doing", 1, 0))
-    PutRows wb, "Issues", Array(Array("Key", "Project", "Status", "StatusCategory"), Array("TTT-1", "TTT", "Doing", "indeterminate"), _
-                                Array("AAA-1", "AAA", "Review", "indeterminate"))
+    PutRows wb, "Issues", Array(Array("Key", "Project", "Type", "Status", "StatusCategory"), Array("TTT-1", "TTT", "Feature", "Doing", "indeterminate"), _
+                                Array("AAA-1", "AAA", "Story", "Review", "indeterminate"))
     PutRows wb, "StatusIntervals", Array(Array("Key", "Workflow", "Seq", "Status", "Category", "EnteredUtc", "LeftUtc", "DurationDays", "IsOpen", "ChangeId", "Check"), _
                                          Array("TTT-1", "Feature", 1, "Todo", "Backlog", d0, d1, 2, False, "c1", ""), _
                                          Array("TTT-1", "Feature", 2, "Doing", "Unclassified", d1, "", 99, True, "", ""), _
@@ -3128,10 +3142,10 @@ Public Sub T_RefreshRules()
     Check "rules", "the open intervals get the categories of the rules and their duration up to AsOf; a closed one keeps its own", "Active 8, Wait 10", _
           "Backlog|2|Active|8|Team|Wait|10", ws.Cells(2, 5).Value & "|" & ws.Cells(2, 8).Value & "|" & ws.Cells(3, 5).Value & "|" & ws.Cells(3, 8).Value & "|" & _
           ws.Cells(4, 2).Value & "|" & ws.Cells(4, 5).Value & "|" & ws.Cells(4, 8).Value
-    PutRows wb, "Projects", Array(Array("Project", "Role", "Team"), Array("TTT", "Team", "Beta"), Array("AAA", "Program", ""))
+    wb.Worksheets(SheetName("Config")).Range("B3").Value = "Story"
     wb.Worksheets(SheetName("Config")).Range("B2").Value = "'2026-10-13"
     RefreshRules wb
-    Check "rules", "a role of Projects and AsOf changed after the extraction", "Team | Feature, 10 | 12", "Team|Feature|10|12", _
+    Check "rules", "FeatureTypes and AsOf changed after the extraction", "Team | Feature, 10 | 12", "Team|Feature|10|12", _
           ws.Cells(3, 2).Value & "|" & ws.Cells(4, 2).Value & "|" & ws.Cells(3, 8).Value & "|" & ws.Cells(4, 8).Value
     PutRows wb, "Workflows", Array(Array("Workflow", "Status", "Category", "IsEnd", "IsFree"))
     RefreshRules wb
@@ -3181,22 +3195,22 @@ Public Sub T_WorkflowExceptions()
     Check "rules", "an empty sheet gives no exception", "0", 0, WorkflowExceptions(ThisWorkbook.Worksheets("TestScratch")).Count
 End Sub
 
-Public Sub T_NotFeatures()
-    ' The Program tickets that are not Features are told (count, team, where to find them), and a FeatureTypes that matches nothing is named.
+Public Sub T_NoFeature()
+    ' Tickets read and none of a type of FeatureTypes: the types read are named (flow/health.no_feature); every done ticket counts outside the iterations.
     Dim wb As Object, text As String
     Set wb = ProgramBook(True)
     text = HealthFields(wb)
-    Check "health", "the tickets of the Program that are not Features, among the Program tickets", "3 of 4", True, _
-          InStr(text, " | Not Features: 3 of 4 tickets of the Program (team ART (other types) in ItemFlow_from_excel, left out of the ART metrics)") > 0
     Check "health", "with a Feature in the ART there is no word about FeatureTypes", "no", False, InStr(text, "FeatureTypes") > 0
-    Check "health", "the done tickets of that team are not counted as outside the iterations", "none", False, InStr(text, "Done outside the iterations") > 0
+    Check "health", "the done tickets of every team count outside the iterations (no team is left out)", "1 of 3", True, _
+          InStr(text, " | Done outside the iterations: 1 of 3 done tickets") > 0
     Application.DisplayAlerts = False
     wb.Close False
     Set wb = ProgramBook(False)
     text = HealthFields(wb)
     Check "health", "no Feature at all: FeatureTypes matches no ticket and the types read are named", "Epic, Sous-tache, Technique", True, _
-          InStr(text, " | Not Features: 4 of 4 tickets of the Program (team ART (other types) in ItemFlow_from_excel, left out of the ART metrics)" & _
-                      " | FeatureTypes ""Feature"" matches no ticket of the Program (types read: Epic, Sous-tache, Technique): type the name of the Feature type of Jira in Config_from_user") > 0
+          InStr(text, " | FeatureTypes ""Feature"" matches no ticket (types read: Epic, Sous-tache, Technique): type the name of the Feature type of Jira in Config_from_user") > 0
+    wb.Worksheets(SheetName("Issues")).Range("A2:A5").ClearContents
+    Check "health", "no ticket read: nothing to match", "empty Issues", False, InStr(HealthFields(wb), "FeatureTypes") > 0
     wb.Close False
     Application.DisplayAlerts = True
 End Sub
@@ -3208,7 +3222,6 @@ Public Sub T_HealthFields()
     text = HealthFields(wb)
     Check "health", "done tickets that no iteration holds", "1 of 3", True, _
           InStr(text, " | Done outside the iterations: 1 of 3 done tickets (no metric counts them): add iterations to Iterations_from_user") > 0
-    Check "health", "a ticket without a team", "1", True, InStr(text, " | Without a team: 1 tickets (a ticket takes its team from Projects_from_user)") > 0
     Check "health", "a PI of the sheet PIs without dates, named once", "PI#11-2027 x 2", True, _
           InStr(text, " | PIs without dates: 1 (PI#11-2027): left out of the metrics, type their Start and End in PIs_from_user") > 0
     Check "health", "the statuses the sheet Workflows lacks, each once", "Weird, Odd", True, _
@@ -3225,7 +3238,7 @@ Public Sub T_HealthFields()
     wb.Worksheets(SheetName("Workflows")).Range("B2").Formula = "=NA()"     ' an error cell in Workflows: that field goes, the others stay
     text = HealthFields(wb)
     Check "health", "an error cell in the sheet Workflows takes no other field down", "#N/A", "no|yes|yes", _
-          IIf(InStr(text, "Statuses unknown to Jira") > 0, "yes", "no") & "|" & IIf(InStr(text, " | Without a team: 1") > 0, "yes", "no") & "|" & _
+          IIf(InStr(text, "Statuses unknown to Jira") > 0, "yes", "no") & "|" & IIf(InStr(text, " | PIs without dates: 1") > 0, "yes", "no") & "|" & _
           IIf(InStr(text, " | Fields empty in every ticket: 1") > 0, "yes", "no")
     Check "health", "no Wait status", "no Wait", True, InStr(text, " | No Wait status (no Flow Efficiency): set Category = Wait on the statuses where the work waits " & _
           "in Workflows_from_user") > 0
@@ -3236,7 +3249,7 @@ Public Sub T_HealthFields()
     Check "health", "a row of VelocityCheck whose Gap is not 0", "1 of 2", True, InStr(text, " | VelocityCheck gap: 1 of 2 rows (sheet VelocityCheck_from_excel)") > 0
     Check "health", "the rules first, then the tickets, then the checks", "order", True, _
           InStr(text, " | No start status") < InStr(text, " | No Wait status") And InStr(text, " | No Wait status") < InStr(text, " | Done outside") And _
-          InStr(text, " | Done outside") < InStr(text, " | PIs without dates") And InStr(text, " | PIs without dates") < InStr(text, " | Without a team") And _
+          InStr(text, " | Done outside") < InStr(text, " | PIs without dates") And InStr(text, " | PIs without dates") < InStr(text, " | Statuses not in") And _
           InStr(text, " | Statuses not in") < InStr(text, " | Started in the second") And InStr(text, " | AsOf before") < InStr(text, " | VelocityCheck gap")
     wb.Worksheets(SheetName("Config")).Range("B2").Value = "'x"           ' an AsOf that cannot be read: that field says nothing, the others stay
     text = HealthFields(wb)
@@ -3935,13 +3948,6 @@ Public Sub T_JiraConfig()
     Check "jiraconfig", "fields filled: 4 fields for each of 3 projects", "rows", 13, LastRow(wsG)
     Check "jiraconfig", "summary counts", "3 of 4 keys, 2 workflows, 2 fields", True, _
           InStr(summary, "Jira configuration read | Projects: 3 | Workflows: 2 | Fields: 2 | ") = 1
-    Check "jiraconfig", "a key that Jira does not know is named, with the real sheet (AL, 2026-11-26: a count only, and the sheet Projects)", "XX", _
-          True, InStr(summary, " | Not found in Jira: 1 of 4 project keys of the sheet Projects_from_user: XX. Type the key of each project " & _
-                               "(ABC as in the issue ABC-123), not its name") > 0
-    Check "jiraconfig", "the keys Jira did not give back: in the order of the sheet, case ignored", "prg, B, a, c / PRG, A", "|B|c", _
-          JoinNames(MissingKeys(ColOf("prg", "B", "a", "c"), JsonParse(J("[{'key':'PRG'},{'key':'A'}]"))))
-    Check "jiraconfig", "no project given back: every key is missing", "X, Y / none", "|X|Y", JoinNames(MissingKeys(ColOf("X", "Y"), New Collection))
-    Check "jiraconfig", "every key given back: none is missing", "A / A", 0, MissingKeys(ColOf("A"), JsonParse(J("[{'key':'A'}]"))).Count
     Check "jiraconfig", "a project whose workflows cannot be read is told", "401 on TB", True, InStr(summary, " | Workflows not read: 1 project(s), ") > 0
     Check "jiraconfig", "issue type of the first page", "PRG", "PRG|Feature|WF-A|No|1|classic", RowText(wsT, 2, 6)
     Check "jiraconfig", "one project, two workflows: the story", "TA Story", "TA|Story|WF-A|No|0|next-gen", RowText(wsT, 3, 6)
@@ -3984,7 +3990,7 @@ Public Sub T_JiraConfig()
     ReadJiraConfiguration cfg, New Collection, ThisWorkbook
     raised = Err.Number - vbObjectError
     On Error GoTo 0
-    Check "jiraconfig", "no project in the Projects sheet is refused", "no key", 620, raised
+    Check "jiraconfig", "no project (the Filter returns no ticket) is refused", "no key", 620, raised
     ' A project/search that never says isLast stops after 100 pages.
     one.Add "K"
     FakeReset
@@ -4062,8 +4068,12 @@ Private Function MockConfig() As Object
 End Function
 
 Private Function MockProjects() As Collection
-    ' The projects come from the Projects sheet of the workbook, the Program first (the fake Jira holds them).
-    Set MockProjects = ProjectKeys(ThisWorkbook.Worksheets(SheetName("Projects")))
+    ' The projects of the fake Jira (mockjira/generator.FAKE_PROJECTS: tests/unit/test_mockjira_domain.py reads this line), the Program (the Features) first.
+    Dim out As New Collection, k As Variant
+    For Each k In Split("TTT,AAA,EEE,FFFF,TTTT,SSSS,SSS,TETET,CCCC", ",")
+        out.Add CStr(k)
+    Next k
+    Set MockProjects = out
 End Function
 
 Private Sub MockFault(ByVal cfg As Object, ByVal path As String, ByVal status As Long, ByVal times As Long, _
@@ -4106,19 +4116,20 @@ Public Sub M_SearchAll()
 End Sub
 
 Private Function RoleMismatches(ByVal issues As Collection) As Long
-    ' Features are in the Program project of the Projects sheet and nowhere else; the Program holds nothing but Features.
+    ' Features are in the Program project of the fake Jira (its first project) and nowhere else; the Program holds nothing but Features.
     Dim issue As Variant, program As String
-    program = ProgramProject(ThisWorkbook.Worksheets(SheetName("Projects")))
+    program = MockProjects()(1)
     For Each issue In issues
         If (JPath(issue, "fields.issuetype.name") = "Feature") <> (JPath(issue, "fields.project.key") = program) Then RoleMismatches = RoleMismatches + 1
     Next issue
 End Function
 
 Public Sub M_FilterFromConfig()
-    ' The Filter of the Config sheet is a JQL restriction; the fake Jira applies it, so only Features come back.
-    Dim cfg As Object, names As Object, issues As Collection, issue As Variant, notFeature As Long
+    ' The Filter of the Config sheet is the whole JQL (AL, 2026-12-06); the fake Jira applies it, so only Features come back.
+    Dim cfg As Object, names As Object, issues As Collection, issue As Variant, notFeature As Long, ws As Object
     Set cfg = MockConfig()
-    Set issues = JiraSearchAll(cfg, ProjectsJql(MockProjects(), "issuetype = Feature AND updated >= -3650d"), names)
+    Set ws = ThisWorkbook.Worksheets("TestScratch")
+    Set issues = JiraSearchAll(cfg, ExtractionJql(ConfigRows(ws, Array("Filter", "issuetype = Feature AND updated >= -3650d"))), names)
     For Each issue In issues
         If JPath(issue, "fields.issuetype.name") <> "Feature" Then notFeature = notFeature + 1
     Next issue
@@ -4126,7 +4137,8 @@ Public Sub M_FilterFromConfig()
     Check "mock", "some Features come back", "count", True, issues.Count > 0
     Check "mock", "fewer issues than without the filter", "count", True, issues.Count < mMockIssues
     Check "mock", "a filter the fake Jira cannot read is a 400", "assignee = x", 400, _
-          HttpRequest(cfg, "GET", JiraSearchUrl(mMockUrl, ProjectsJql(MockProjects(), "assignee = x"), ""))("Status")
+          HttpRequest(cfg, "GET", JiraSearchUrl(mMockUrl, ExtractionJql(ConfigRows(ws, Array("Filter", "assignee = x"))), ""))("Status")
+    ws.Cells.Clear
 End Sub
 
 Private Function FirstOpenHasNullResolution(ByVal issues As Collection) As Boolean
@@ -4335,7 +4347,7 @@ Public Sub M_JiraConfig()
         got(row("Workflow") & "|" & row("From") & "|" & row("To")) = True
     Next row
     Check "mock", "JiraTransitions gives back the moves of Transitions", "Workflow|From|To", SortedKeys(want), SortedKeys(got)
-    program = ProgramProject(ThisWorkbook.Worksheets(SheetName("Projects")))
+    program = MockProjects()(1)
     For Each row In ReadTable(ThisWorkbook.Worksheets(SheetName("JiraIssueTypes")))
         If (row("Project") = program) <> (row("Workflow") = "Feature") Or Len(row("Workflow") & "") = 0 Then wrong = wrong + 1
     Next row
@@ -4435,11 +4447,6 @@ Public Function IssueRow(ByVal issue As Variant, ByVal fieldIds As Collection) A
     IssueRow = v
 End Function
 
-' (from modJira)
-Public Function ExtractionJqlFromWorkbook() As String
-    ExtractionJqlFromWorkbook = ExtractionJql(ThisWorkbook.Worksheets(SheetName("Projects")), ThisWorkbook.Worksheets(SheetName("Config")))
-End Function
-
 ' (from modParams)
 Public Function FlaggedStatus(ByVal wsWorkflows As Object, ByVal workflow As String, ByVal flagColumn As String) As String
     ' First status of the workflow whose flag column (IsStart, IsEnd or IsFree) is 1. Empty text if none.
@@ -4464,16 +4471,6 @@ Public Function TransitionAllowed(ByVal wsWorkflows As Object, ByVal wsTransitio
         End If
     Next row
     If StatusHasFlag(wsWorkflows, workflow, toStatus, "IsFree") Then Cov "PRM09": TransitionAllowed = True
-End Function
-
-' (from modParams)
-Public Function TeamOfProject(ByVal wsProjects As Object, ByVal projectKey As String) As String
-    ' Team name of a project. Empty text for the Program and for an unknown project.
-    Cov "PRM20"
-    Dim row As Variant
-    For Each row In ReadTable(wsProjects)
-        If TrimWhite(CStr(row("Project"))) = projectKey Then TeamOfProject = TrimWhite(CStr(row("Team") & "")): Exit Function
-    Next row
 End Function
 
 ' (from modParams)

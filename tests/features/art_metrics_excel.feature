@@ -64,8 +64,8 @@ Fonctionnalité: Le scénario art-metrics du faux Jira donne, dans le classeur l
     Soit le faux Jira du scénario art-metrics
     Et le classeur à livrer rempli pour ce scénario
     Quand j'extrais et calcule
-    Alors la feuille Projects ne contient que le projet du programme, la feuille Workflows que les trois statuts Wait, la feuille Transitions rien, et les feuilles lues dans Jira que le workflow du programme
-    Et chaque graphique par équipe de la feuille Charts n'a que la série ART
+    Alors la feuille Workflows ne contient que les trois statuts Wait, la feuille Transitions rien, et les feuilles lues dans Jira que le workflow du programme
+    Et chaque graphique par équipe de la feuille Charts n'a que les séries ART et TTT
 
   @excel
   Scénario: Le contrôle DC28 juge les passages d'après le workflow Jira du ticket quand la feuille Transitions est vide
@@ -91,7 +91,7 @@ Fonctionnalité: Le scénario art-metrics du faux Jira donne, dans le classeur l
     Quand j'extrais et calcule
     Alors la table VelocityCheck donne pour chaque itération de l'ART autant de passages vers l'état de fin que de Features livrées, sans création ni réouverture
     Et la table VelocityCheck est celle du calcul de référence et son écart est 0
-    Et les sous-tâches du Program sont dans l'équipe « ART (other types) » et aucun chiffre de l'ART ne les compte
+    Et les sous-tâches du Program sont dans l'équipe de leur projet TTT et aucun chiffre de l'ART ne les compte
     Et chaque ticket est dans un seul compte de ItemFlow et les comptes sont ceux calculés à la main
     Et les listes de la feuille MetricItems sont celles calculées à la main et leur nombre de lignes est la vélocité
     Et tous les contrôles de la feuille Reconciliation sont OK avec les chiffres calculés à la main et le recensement des types est le bon
@@ -101,8 +101,8 @@ Fonctionnalité: Le scénario art-metrics du faux Jira donne, dans le classeur l
     Soit le faux Jira du scénario art-metrics
     Et le classeur à livrer rempli pour ce scénario
     Quand j'extrais et calcule
-    Alors le graphique Velocity écrit la valeur au-dessus des barres de l'ART et sa note compte 6 points à 0
-    Et les graphiques Flow Time et Flow Efficiency ont 6 trous expliqués par l'absence de ticket terminé
+    Alors le graphique Velocity écrit la valeur au-dessus des barres de l'ART et sa note compte 28 points à 0, 6 de l'ART et 22 de l'équipe TTT
+    Et les graphiques Flow Time et Flow Efficiency ont 28 trous expliqués par l'absence de ticket terminé
 
   @excel
   Scénario: Les 5 graphiques de la feuille IterationCharts montrent les chiffres de la table

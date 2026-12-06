@@ -3,8 +3,9 @@
     project in ("A","B") [AND (<restriction> [AND <restriction>]...)] [ORDER BY key|created|updated [ASC|DESC]]
 
 A restriction is `created` / `updated` (>=, >, <=, < a date "2026-10-01" or a relative `-30d`, `-2w`),
-`issuetype` or `status` (= X, or in (X, Y)). Like Jira, an unbounded query (no project) is refused. Anything
-else is refused with a clear message instead of being silently misread.
+`issuetype` or `status` (= X, or in (X, Y)). Like Jira, an unbounded query (no restriction at all, such as `ORDER BY key` alone) is
+refused; a restriction without project is bounded (OpenAPI of search/jql, checked 2026-12-06) and reads every project. Anything else is
+refused with a clear message instead of being silently misread.
 """
 import datetime as dt
 import re
@@ -33,7 +34,7 @@ class Condition:
 
 @dataclass(frozen=True)
 class Query:
-    projects: tuple[str, ...]
+    projects: tuple[str, ...] | None            # None: no project clause, every project
     order_by: str = "key"
     descending: bool = False
     conditions: tuple[Condition, ...] = ()
@@ -123,8 +124,6 @@ def parse(jql: str) -> Query:
         if projects is not None:
             raise _bad("Error in the JQL Query: mock Jira supports one project clause only.")
         projects = found
-    if not projects:
-        raise _bad("Unbounded JQL queries are not allowed here. Please add a search restriction to your query.")
     return Query(projects, order_by, descending, tuple(conditions))
 
 
@@ -137,7 +136,7 @@ def _bound(condition: Condition, as_of: dt.datetime) -> dt.datetime:
 
 def matches(issue, query: Query, as_of: dt.datetime) -> bool:
     """True if the issue is in a queried project and satisfies every restriction."""
-    if issue.project not in query.projects:
+    if query.projects is not None and issue.project not in query.projects:
         return False
     for c in query.conditions:
         if c.field == "issuetype" and issue.type.casefold() not in {v.casefold() for v in c.values}:

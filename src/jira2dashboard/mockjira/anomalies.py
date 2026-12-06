@@ -9,7 +9,6 @@ import dataclasses
 import datetime as dt
 
 from jira2dashboard.mockjira.dataset import Dataset, Issue, Sprint, issue
-from jira2dashboard.params.model import load_all
 
 FIRST_NUMBER = 9001                       # keys of the cases: <project>-9001 ... (the generated ones stay far below)
 CHAIN = (("2026-10-02T10:00", "En analyse"), ("2026-10-03T10:00", "Prêt"), ("2026-10-04T10:00", "Planifié"),
@@ -24,15 +23,10 @@ PI_WINDOW = (dt.datetime(2026, 6, 1), dt.datetime(2026, 12, 31))      # the row 
 FEATURE_DATES = dict(target_start=dt.date(2026, 9, 1), target_end=dt.date(2026, 12, 20))
 
 
-def team_of(project: str) -> str:
-    projects = next(s for s in load_all() if s.name == "Projects")
-    return next(team for key, _role, team in projects.rows if key == project)
-
-
 def known_anomalies(projects: tuple[str, ...]) -> dict[Issue, frozenset[str]]:
-    """The cases, in the Program project (features) and two team projects, with the ids of the checks they fail."""
+    """The cases, in the project of the features and two team projects, with the ids of the checks they fail."""
     if len(projects) < 3:
-        raise ValueError("the known anomalies need the Program and two team projects (params/projects.md has them)")
+        raise ValueError("the known anomalies need the project of the features and two team projects (generator.project_keys has them)")
     program, alpha, beta = projects[0], projects[1], projects[2]
     cases: list[tuple[Issue, frozenset[str]]] = []
     counter = [FIRST_NUMBER - 1]
@@ -51,7 +45,7 @@ def known_anomalies(projects: tuple[str, ...]) -> dict[Issue, frozenset[str]]:
         return add(issue(key(program), **{**base, **fields}), ids)
 
     def story(parent: str | None, *ids: str, project: str = alpha, **fields) -> Issue:
-        base = dict(moves=CHAIN[:2], parent=parent, story_points=3, team=team_of(project), sprints=(ACTIVE,))
+        base = dict(moves=CHAIN[:2], parent=parent, story_points=3, team=project, sprints=(ACTIVE,))
         return add(issue(key(project), project=project, **{**base, **fields}), ids)
 
     clean = feature()                                               # a clean feature: the parent of the clean stories
@@ -71,14 +65,13 @@ def known_anomalies(projects: tuple[str, ...]) -> dict[Issue, frozenset[str]]:
     story(clean.key, "DC05", resolution_override=(dt.datetime(2026, 10, 3, 10, 0),))
     story(clean.key, "DC11", story_points=None)
     story(clean.key, "DC13", team=None)
-    story(clean.key, "DC14", team="Another team")
     story(clean.key, "DC15", sprints=())
     story(clean.key, "DC16", sprints=CLOSED + (ACTIVE,))
     story(clean.key, "DC27", key_changes=(dt.datetime(2026, 10, 5, 10, 0),))
     story(clean.key, pi="PI#1-2026")                               # one digit: a PI like any other, nothing to flag (DC29 is gone, AL 2026-11-25)
     story(None, "DC01")
     story(story(clean.key).key, "DC02")                             # the parent is a story: wrong level
-    wrong = issue(key(alpha), project=alpha, moves=CHAIN[:2], parent=clean.key, story_points=3, team=team_of(alpha),
+    wrong = issue(key(alpha), project=alpha, moves=CHAIN[:2], parent=clean.key, story_points=3, team=alpha,
                   sprints=(ACTIVE,))
     add(dataclasses.replace(wrong, changes=(wrong.changes[0], dataclasses.replace(wrong.changes[1], from_status="Planifié"))),
         ("DC06",))

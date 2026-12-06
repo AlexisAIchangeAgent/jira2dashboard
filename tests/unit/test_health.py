@@ -9,7 +9,7 @@ from pathlib import Path
 from jira2dashboard import sheet_names as S
 from jira2dashboard.flow import health as H
 from jira2dashboard.flow.itemflow import item_flow
-from jira2dashboard.flow.model import ART, OTHER_TYPES, Change, FlowIssue, Iteration, Rules, StatusRule
+from jira2dashboard.flow.model import ART, Change, FlowIssue, Iteration, Rules, StatusRule
 from jira2dashboard.flow.velocity_check import VelocityCheck
 
 I1 = Iteration("I1", dt.datetime(2025, 5, 1), dt.datetime(2025, 5, 11))
@@ -64,20 +64,20 @@ def test_no_wait_status_is_told():
                                     f"{S.of('Workflows')}"]
 
 
-def test_the_tickets_of_the_program_that_are_not_features_and_a_feature_types_that_matches_none():
-    sub = issue("F-2", [("2025-05-02T00:00", "Build")], workflow="Feature", team=OTHER_TYPES, type_="Sub-task")
-    assert fields(CLEAN + [sub]) == [f" | Not Features: 1 of 2 tickets of the Program (team {OTHER_TYPES} in {S.of('ItemFlow')}, left out of the ART metrics)"]
-    epic = issue("F-3", [], workflow="Feature", team=OTHER_TYPES, type_="Epic")
+def test_a_feature_types_that_matches_no_ticket_is_named_with_the_types_read():
+    """AL, 2026-11-27: the client's Features are "Fonctionnalité"; a FeatureTypes that matches no ticket leaves the ART empty."""
+    sub = issue("T-2", [("2025-05-02T00:00", "Dev")], type_="Sub-task")
+    epic = issue("T-3", [], type_="Epic")
+    assert fields(CLEAN + [sub]) == []                                                  # one Feature (F-1) at least: nothing to say
     got = fields(CLEAN[:1] + [sub, epic], feature_types="Fonctionnalite")
-    assert got == [f" | Not Features: 2 of 2 tickets of the Program (team {OTHER_TYPES} in {S.of('ItemFlow')}, left out of the ART metrics)"     # one field
-                   f' | FeatureTypes "Fonctionnalite" matches no ticket of the Program (types read: Sub-task, Epic): type the name of the Feature '
+    assert got == [f' | FeatureTypes "Fonctionnalite" matches no ticket (types read: Story, Sub-task, Epic): type the name of the Feature '
                    f"type of Jira in {S.of('Config')}"]
+    assert fields([], feature_types="Fonctionnalite") == []                              # no ticket at all: nothing to match
 
 
-def test_the_tickets_done_outside_the_iterations_but_not_those_of_the_other_types():
+def test_the_tickets_done_outside_the_iterations():
     late = issue("T-2", [("2025-05-12T00:00", "Dev"), ("2025-05-13T00:00", "Done")])
-    sub = issue("F-2", [("2025-05-12T00:00", "Build"), ("2025-05-13T00:00", "Shipped")], workflow="Feature", team=OTHER_TYPES, type_="Sub-task")
-    got = fields(CLEAN + [late, sub])
+    got = fields(CLEAN + [late])
     assert f" | Done outside the iterations: 1 of 3 done tickets (no metric counts them): add iterations to {S.of('Iterations')}" in got
 
 
@@ -88,11 +88,6 @@ def test_the_pis_without_dates_are_named_left_out_of_the_metrics():
         f" | PIs without dates: 1 (PI#11-2027): left out of the metrics, type their Start and End in {S.of('PIs')}"]
     assert fields(CLEAN, undated_pis=names) == [f" | PIs without dates: 6 (PI#11-2027, PI#3-2024, PI#4.1-2024, PI#4.2-2024, PI#5-2025, ...): "
                                                 f"left out of the metrics, type their Start and End in {S.of('PIs')}"]
-
-
-def test_the_tickets_without_a_team():
-    lost = issue("X-1", [], team="")
-    assert fields(CLEAN + [lost]) == [f" | Without a team: 1 tickets (a ticket takes its team from {S.of('Projects')})"]
 
 
 def test_the_statuses_no_rule_knows_are_named_once_in_their_order():
@@ -115,8 +110,8 @@ def test_status_changes_after_asof_say_that_asof_is_before_the_data():
 
 
 def test_a_velocity_check_with_a_gap_and_the_controls_to_review():
-    ok = VelocityCheck("I1", "Alpha", 1, 0, 0, 0, 1, 0, 0, 0)
-    gap = VelocityCheck("I1", ART, 1, 1, 0, 0, 0, 0, 0, 1)
+    ok = VelocityCheck("I1", "Alpha", 1, 0, 0, 1, 0, 0, 0)
+    gap = VelocityCheck("I1", ART, 1, 1, 0, 0, 0, 0, 1)
     assert fields(CLEAN, checks=[ok, gap]) == [f" | VelocityCheck gap: 1 of 2 rows (sheet {S.of('VelocityCheck')})"]
     assert fields(CLEAN, verdicts=["OK", "REVIEW", "INFO", "REVIEW"]) == [
         f" | Reconciliation: 2 of 4 controls to review (sheet {S.of('Reconciliation')})"]
@@ -124,9 +119,9 @@ def test_a_velocity_check_with_a_gap_and_the_controls_to_review():
 
 def test_the_fields_come_in_the_order_of_the_vba():
     rules = Rules({k: StatusRule(r.category, False, r.is_end, False) for k, r in RULES._rows.items()})
-    lost = issue("X-1", [("2025-05-02T00:00", "Odd")], team="")
+    lost = issue("X-1", [("2025-05-02T00:00", "Odd")])
     got = [f.split(":")[0] for f in fields(CLEAN + [lost], rules, as_of=day("2025-05-03T12:00"), verdicts=["REVIEW"], undated_pis=["PI#11-2027"])]
-    assert got == [" | No start status", " | PIs without dates", " | Without a team", " | Statuses not in Workflows", " | AsOf before the data",
+    assert got == [" | No start status", " | PIs without dates", " | Statuses not in Workflows", " | AsOf before the data",
                    " | Reconciliation"]
 
 
@@ -135,7 +130,7 @@ def test_the_vba_says_the_same_words():
     for text in H.VBA_TEXTS:
         assert f'"{text}"' in vba, text
     order = vba.split("Public Function HealthFields", 1)[1].split("Exit Function", 1)[0]
-    names = ("NoStartStatus", "NoWaitStatus", "NotFeatures", "OutsideIterations", "PisWithoutDates", "WithoutTeam", "UnclassifiedStatuses", "UnknownStatuses",
+    names = ("NoStartStatus", "NoWaitStatus", "NoFeature", "OutsideIterations", "PisWithoutDates", "UnclassifiedStatuses", "UnknownStatuses",
              "EmptyFields", "SameSecondStarts",
              "AsOfBeforeData", "VelocityCheckGap", "ReconciliationFindings")
     assert [order.index(n + "(") for n in names] == sorted(order.index(n + "(") for n in names)

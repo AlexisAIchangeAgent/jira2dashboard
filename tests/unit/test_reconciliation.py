@@ -8,7 +8,7 @@ import pytest
 
 from jira2dashboard.flow.itemflow import item_flow
 from jira2dashboard.flow.metrics import team_iteration_metrics
-from jira2dashboard.flow.model import OTHER_TYPES, Change, FlowIssue, Iteration, Rules, StatusRule
+from jira2dashboard.flow.model import Change, FlowIssue, Iteration, Rules, StatusRule
 from jira2dashboard.flow.reconciliation import CARRY_OVER, START_STATUS, WAIT_STATUS, Control, census, reconcile, unclassified
 from jira2dashboard.flow.trace import MetricItems, metric_items
 
@@ -40,14 +40,14 @@ ISSUES = [
                   ("2025-05-06T00:00", "Terminé")]),                                                                      # reopened: done in I1, not in the flow time
     issue("C-1", [("2025-05-09T00:00", "En analyse"), ("2025-05-10T20:00", "Terminé")]),                                  # 4 h before the end of I1
     issue("A-3", [("2025-05-02T00:00", "En analyse"), ("2025-05-25T00:00", "Terminé")]),                                  # done after every iteration
-    issue("S-1", [("2025-05-02T00:00", "En analyse"), ("2025-05-06T00:00", "Terminé")], team=OTHER_TYPES, type_="Sous-tâche"),   # not a Feature
+    issue("S-1", [("2025-05-02T00:00", "En analyse"), ("2025-05-06T00:00", "Terminé")], team="TTT", type_="Sous-tâche"),   # not a Feature: team TTT
     issue("O-1", [("2025-05-02T00:00", "En analyse")]),                                                                   # open
 ]
 
 
 def controls(issues=ISSUES, flags=None, rules=RULES):
     items = [item_flow(i, AS_OF, rules) for i in issues]
-    metrics = [team_iteration_metrics(items, "ART", it, "A", AS_OF) for it in ITERATIONS]
+    metrics = [team_iteration_metrics(items, team, it, "A", AS_OF) for it in ITERATIONS for team in ("ART", "TTT")]
     return {c.name: c for c in reconcile(issues, items, metrics, ITERATIONS, PIS, rules, flags or {})}
 
 
@@ -59,21 +59,20 @@ def test_the_population_is_complete_and_every_ticket_sits_in_one_account():
 
 def test_the_velocity_is_recounted_from_the_list_in_total_and_for_each_iteration_and_team():
     got = controls()
-    # done in an iteration, team ART: A-1, W-2, C-1 (I1); S-1 is of the other team and A-3 is outside: Velocity I1 = 3, I2 = 0
-    assert (got["Velocity of all iterations = tickets of the Done list"].expected, got["Velocity of all iterations = tickets of the Done list"].found) == (3, 3)
+    # done in an iteration: A-1, W-2, C-1 (I1, team ART), S-1 (I1, team TTT); A-3 is outside: Velocity I1 = 3 + 1, I2 = 0
+    assert (got["Velocity of all iterations = tickets of the Done list"].expected, got["Velocity of all iterations = tickets of the Done list"].found) == (4, 4)
     assert got["Velocity of each iteration and team recounted from the list (largest difference)"].found == 0
-    assert (got["Flow Time count = tickets counted in the Done list"].expected, got["Flow Time count = tickets counted in the Done list"].found) == (2, 2)   # A-1, C-1
+    assert (got["Flow Time count = tickets counted in the Done list"].expected, got["Flow Time count = tickets counted in the Done list"].found) == (3, 3)   # A-1, C-1, S-1
     days = got["Flow Time days recounted from the list"]
-    assert days.expected == pytest.approx(4.0 + 1 + 20 / 24) and days.found == pytest.approx(days.expected)               # A-1 4 days, C-1 1 d 20 h
+    assert days.expected == pytest.approx(4.0 + 1 + 20 / 24 + 4) and days.found == pytest.approx(days.expected)           # A-1 4 days, C-1 1 d 20 h, S-1 4 d
     assert got["No ticket twice in the Done list"].found == 0
 
 
 def test_the_controls_that_ask_for_a_review_count_what_to_look_at():
     got = controls()
-    assert got["Tickets done within 24 hours of an iteration boundary (to review)"].found == 1                  # C-1; the other team's S-1 is not listed
+    assert got["Tickets done within 24 hours of an iteration boundary (to review)"].found == 1                  # C-1 (S-1 is done mid-iteration)
     assert got["Statuses of the changelog of the counted tickets all classified in Workflows"].found == 0
-    assert got["FeatureTypes matches at least one ticket of the Program"] == Control(
-        "FeatureTypes matches at least one ticket of the Program", "Classification", 1, 1)
+    assert got["FeatureTypes matches at least one ticket"] == Control("FeatureTypes matches at least one ticket", "Classification", 1, 1)
     assert got["Done tickets of ItemFlow = open end-status intervals of the changelog"].expected == 5            # A-1, W-2, C-1, A-3, S-1
     assert got["Done tickets of ItemFlow = open end-status intervals of the changelog"].found == 5
 
@@ -92,10 +91,11 @@ def test_a_workflow_without_a_start_status_and_no_wait_status_are_reviews():
     assert controls([], rules=bare)[WAIT_STATUS].verdict == "OK"                                                   # no ticket, nothing to compute
 
 
-def test_a_program_with_no_feature_fails_the_feature_types_control():
-    only_others = [issue("S-1", [("2025-05-02T00:00", "En analyse"), ("2025-05-06T00:00", "Terminé")], team=OTHER_TYPES, type_="Sous-tâche")]
-    got = controls(only_others)["FeatureTypes matches at least one ticket of the Program"]
+def test_tickets_and_no_feature_fail_the_feature_types_control():
+    only_others = [issue("S-1", [("2025-05-02T00:00", "En analyse"), ("2025-05-06T00:00", "Terminé")], team="TTT", type_="Sous-tâche")]
+    got = controls(only_others)["FeatureTypes matches at least one ticket"]
     assert (got.expected, got.found) == (1, 0)
+    assert controls([])["FeatureTypes matches at least one ticket"].passed                                                                         # no ticket at all: nothing to match
 
 
 def test_the_status_histories_control_counts_the_tickets_flagged_dc06_or_dc07():
@@ -110,8 +110,8 @@ def test_a_status_missing_from_workflows_is_counted_as_unclassified():
 
 def test_the_census_counts_each_type_by_team_and_account_in_the_order_of_the_names():
     items = [item_flow(i, AS_OF, RULES) for i in ISSUES]
-    # type, tickets, in ART, left out, done, done in an iteration
-    assert census(items, ITERATIONS, PIS) == [("Feature", 5, 5, 0, 4, 3), ("Sous-tâche", 1, 0, 1, 1, 1)]
+    # type, tickets, in ART, done, done in an iteration
+    assert census(items, ITERATIONS, PIS) == [("Feature", 5, 5, 4, 3), ("Sous-tâche", 1, 0, 1, 1)]
 
 
 def test_a_ticket_twice_in_the_ledger_is_found_by_the_uniqueness_control_and_the_totals():
@@ -121,19 +121,20 @@ def test_a_ticket_twice_in_the_ledger_is_found_by_the_uniqueness_control_and_the
     wrong = MetricItems(ledger.done + [ledger.done[0]], ledger.left_out, ledger.cutoff)                  # A-1 listed twice
     got = {c.name: c for c in reconcile(ISSUES, items, metrics, ITERATIONS, PIS, RULES, {}, lists=wrong)}
     assert got["No ticket twice in the Done list"].found == 1
-    assert not got["Velocity of all iterations = tickets of the Done list"].passed                         # 4 rows for a Velocity of 3
+    assert not got["Velocity of all iterations = tickets of the Done list"].passed                         # 5 rows for a Velocity of 4
     assert not got["Velocity of each iteration and team recounted from the list (largest difference)"].passed
 
 
 NAME_CLASSIFIED = "Statuses of the changelog of the counted tickets all classified in Workflows"
 
 
-def test_an_unknown_status_of_a_left_out_ticket_is_not_an_error_but_one_of_a_feature_is():
-    left_out = issue("S-2", [("2025-05-02T00:00", "Inconnu")], team=OTHER_TYPES, type_="Sous-tâche")
+def test_an_unknown_status_counts_for_every_ticket_a_feature_or_not():
+    """AL, 2026-12-06: every ticket the Filter returns counts (no team left out any more)."""
+    other = issue("S-2", [("2025-05-02T00:00", "Inconnu")], team="TTT", type_="Sous-tâche")
     feature = issue("U-2", [("2025-05-02T00:00", "Inconnu")])
-    assert controls([left_out])[NAME_CLASSIFIED].found == 0                    # the ART does not count that ticket
+    assert controls([other])[NAME_CLASSIFIED].found == 1
     assert controls([feature])[NAME_CLASSIFIED].found == 1
-    assert controls([left_out, feature])[NAME_CLASSIFIED].found == 1
+    assert controls([other, feature])[NAME_CLASSIFIED].found == 2
 
 
 def test_the_cut_off_control_is_a_point_of_attention_not_a_review_and_the_others_are_reviews():
@@ -144,12 +145,12 @@ def test_the_cut_off_control_is_a_point_of_attention_not_a_review_and_the_others
     assert Control("x", "Accuracy", 1, 2).verdict == "REVIEW" and Control("x", "Cut-off", 0, 0).verdict == "OK"
 
 
-def test_the_unclassified_statuses_are_listed_by_name_with_the_intervals_of_the_counted_and_of_the_left_out_tickets():
+def test_the_unclassified_statuses_are_listed_by_name_with_their_intervals():
     population = [issue("U-1", [("2025-05-02T00:00", "Inconnu"), ("2025-05-03T00:00", "Autre")]),                 # Inconnu 1 interval, Autre 1 (open)
                   issue("U-2", [("2025-05-02T00:00", "Inconnu")]),                                                  # Inconnu 1 (open)
-                  issue("S-3", [("2025-05-02T00:00", "Inconnu")], team=OTHER_TYPES, type_="Sous-tâche")]            # Inconnu 1, left out
+                  issue("S-3", [("2025-05-02T00:00", "Inconnu")], team="TTT", type_="Sous-tâche")]                  # Inconnu 1, another team
     items = [item_flow(i, AS_OF, RULES) for i in population]
-    assert unclassified(items) == [("Autre", 1, 0), ("Inconnu", 2, 1)]
+    assert unclassified(items) == [("Autre", 1), ("Inconnu", 3)]
     assert unclassified([item_flow(i, AS_OF, RULES) for i in ISSUES]) == []
 
 

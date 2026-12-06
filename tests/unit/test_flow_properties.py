@@ -10,7 +10,7 @@ from jira2dashboard.flow.metrics import flow_metrics
 from jira2dashboard.flow.model import NOT_COMPUTABLE, Iteration, Rules
 from jira2dashboard.mockjira.flow_adapter import to_flow_issues
 from jira2dashboard.mockjira.generator import generate
-from jira2dashboard.params.model import load_all, project_keys
+from jira2dashboard.mockjira.generator import project_keys
 
 STATIC_RULES = Rules.from_params()
 
@@ -53,8 +53,7 @@ def test_the_data_is_rich_enough_for_the_properties(items):
     assert sum(1 for i in items if i.done) > 100 and sum(1 for i in items if i.removed) > 5
     assert sum(1 for i in items if i.backlog_returns and i.start and i.done) > 3
     assert sum(1 for i in items if i.reopened) == 0            # the generator never reopens: the hand cases cover it
-    projects = next(s for s in load_all() if s.name == "Projects")
-    assert {i.team for i in items} == set(blueprint.team_names([tuple(r) for r in projects.rows]))
+    assert {i.team for i in items} == set(blueprint.team_names([(i.team, i.type) for i in items], frozenset({"Feature"})))
 
 
 def test_program_issues_are_the_art_team_and_nobody_else_is(issues):

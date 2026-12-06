@@ -15,7 +15,7 @@ from jira2dashboard.flow import metric_checks as MC
 from jira2dashboard.flow import velocity_check as VC
 from jira2dashboard.flow import reconciliation as R
 from jira2dashboard.flow import trace as T
-from jira2dashboard.flow.model import ART, OTHER_TYPES
+from jira2dashboard.flow.model import ART
 from jira2dashboard.flow.refs import (HALF, IF_, IS, PIS_LAST, SI, TRANSITIONS_LAST, bounded, jira_range, last_row_cell,
                                       row_index)
 
@@ -102,13 +102,10 @@ ITEMFLOW_COLUMNS = (
     ("Project", f"=INDEX({IS}[Project],{_row_index(IF_)})"),
     ("Type", f"=INDEX({IS}[Type],{_row_index(IF_)})"),
     ("WorkType", f'=IF(INDEX({IS}[WorkType],{_row_index(IF_)})="","",INDEX({IS}[WorkType],{_row_index(IF_)}))'),
-    ("Role", '=IFERROR(INDEX(Projects_from_user!$B:$B,MATCH([@Project],Projects_from_user!$A:$A,0)),"")'),
-    ("Workflow", '=IF([@Role]="Program","Feature","Team")'),
-    # the team of a ticket of the Program: ART for a Feature (type in Config.FeatureTypes), "ART (other types)" for the rest (sub-tasks...: no metric of
-    # the ART counts them); of a Team project: its column Team, or the project key when that cell is empty (AL, 2026-11-18)
-    ("Team", f'=IF([@Role]="Program",IF({C.in_list("[@Type]", "FeatureTypes")},"{ART}","{OTHER_TYPES}"),'
-             'IFERROR(IF(INDEX(Projects_from_user!$C:$C,MATCH([@Project],Projects_from_user!$A:$A,0))="",[@Project],'
-             'INDEX(Projects_from_user!$C:$C,MATCH([@Project],Projects_from_user!$A:$A,0))),""))'),
+    # AL, 2026-12-06 (no sheet Projects): a ticket whose type is in Config.FeatureTypes is a Feature of the team ART (Feature workflow); any other
+    # ticket belongs to the team named by its project key (Team workflow). Read again at each calculation: a FeatureTypes fixed needs no extraction
+    ("Workflow", f'=IF({C.in_list("[@Type]", "FeatureTypes")},"Feature","Team")'),
+    ("Team", f'=IF([@Workflow]="Feature","{ART}",[@Project])'),
     ("CreatedUtc", f"=INDEX({IS}[CreatedUtc],{_row_index(IF_)})"),
     ("LastBacklogUtc", f'=MAXIFS({SI}[EnteredUtc],{SI}[Key],[@Key],{SI}[Category],"Backlog")'),
     ("FirstStartUtc", f'=IF(COUNTIFS({SI}[Key],[@Key],{SI}[IsStart],1)=0,"",'
@@ -139,8 +136,8 @@ ITEMFLOW_COLUMNS = (
     ("DoneIterationStart", '=IF([@DoneIterationRow]="","",INDEX(Metrics[IterationStart],[@DoneIterationRow]))'),
     ("DoneIterationEnd", '=IF([@DoneIterationRow]="","",INDEX(Metrics[IterationEnd],[@DoneIterationRow]))'),
     ("DonePI", f'=IF([@DoneUtc]="","",IFERROR(INDEX(PIMetrics[PI],MATCH(1,IFERROR((PIMetrics[Start]-{HALF}<=[@DoneUtc])*([@DoneUtc]<PIMetrics[End]-{HALF}),0),0)),""))'),
-    ("Account", f'=IF([@Team]="{OTHER_TYPES}","{T.ACCOUNT_OTHER}",IF([@DoneUtc]<>"",IF([@DoneIteration]<>"","{T.ACCOUNT_COUNTED}","{T.ACCOUNT_OUTSIDE}"),'
-                f'IF([@RemovedUtc]<>"","{T.ACCOUNT_REMOVED}","{T.ACCOUNT_OPEN}")))'),
+    ("Account", f'=IF([@DoneUtc]<>"",IF([@DoneIteration]<>"","{T.ACCOUNT_COUNTED}","{T.ACCOUNT_OUTSIDE}"),'
+                f'IF([@RemovedUtc]<>"","{T.ACCOUNT_REMOVED}","{T.ACCOUNT_OPEN}"))'),
     # why a done ticket has no start: no IsStart status in the rules of its workflow (a setting), never in a start status, or back to the backlog
     # after its start (FirstStartUtc: the first entry into a start status, ever)
     ("WhyNotInFlowTime", f'=IF([@Excluded]=0,"",TEXTJOIN(", ",TRUE,IF([@Reopened]>0,"{T.REOPENED}",""),IF([@SkippedStart]="Y",'
@@ -234,9 +231,6 @@ VELOCITYCHECK_KEYS = METRICS_KEYS
 VELOCITYCHECK_COLUMNS = (
     ("Velocity", f"=COUNTIFS({DONE_IN})"),
     ("VelocityFeatures", f"=COUNTIFS({DONE_IN},{IF_}[IsFeature],1)"),
-    # the tickets of the Program that are not Features, done in the iteration (the ART rows only): the team "ART (other types)" of ItemFlow
-    ("OtherTypes", f'=IF([@Team]="{ART}",COUNTIFS({IF_}[DoneUtc],">="&([@IterationStart]-{HALF}),{IF_}[DoneUtc],"<"&([@IterationEnd]-{HALF}),'
-                   f'{IF_}[Team],"{OTHER_TYPES}"),0)'),
     ("CreatedDone", f"=COUNTIFS({_END_IN},{SI}[Seq],1,{SI}[IsOpen],TRUE)"),
     ("ChangedToEnd", f'=COUNTIFS({_END_IN},{SI}[Seq],">1")'),
     ("ChangedToEndFeatures", f'=COUNTIFS({_END_IN},{SI}[Seq],">1",{SI}[ItemIsFeature],1)'),
@@ -244,7 +238,7 @@ VELOCITYCHECK_COLUMNS = (
     ("Gap", "=[@Velocity]-[@CreatedDone]-([@ChangedToEnd]-[@ReopenedLater])"),
     # why the Velocity differs from Jira's count of the changes into an end status, or that nothing was done (flow/velocity_check.velocity_reason)
     ("Reason", f'=TEXTJOIN("; ",TRUE,IF([@Velocity]=0,"{VC.NO_ITEM}",""),IF([@CreatedDone]>0,[@CreatedDone]&"{VC.CREATED_DONE}",""),'
-               f'IF([@ReopenedLater]>0,[@ReopenedLater]&"{VC.REOPENED}",""),IF([@OtherTypes]>0,[@OtherTypes]&"{VC.OTHER_TYPES_DONE}",""))'),
+               f'IF([@ReopenedLater]>0,[@ReopenedLater]&"{VC.REOPENED}",""))'),
 )
 
 # --- the table FlowTimeCheck: why the Flow Time of each iteration and team is what it is (AL, 2026-11-22) ----------------------------------------
@@ -330,7 +324,7 @@ FLOWDISTRIBUTIONCHECK_COLUMNS = (
 # fall in an account, sorted. No VBA writes a key: the lists follow the data. Reference: flow/trace.metric_items.
 _C = f'({IF_}[Account]="{T.ACCOUNT_COUNTED}")'
 _LEFT_OUT = f'({IF_}[DoneUtc]<>"")*({IF_}[Account]<>"{T.ACCOUNT_COUNTED}")'
-_NEAR = f'ISNUMBER({IF_}[BoundaryHours])*({IF_}[BoundaryHours]<={T.CUTOFF_HOURS})*({IF_}[Account]<>"{T.ACCOUNT_OTHER}")'
+_NEAR = f'ISNUMBER({IF_}[BoundaryHours])*({IF_}[BoundaryHours]<={T.CUTOFF_HOURS})'
 
 
 def _col(column: str, cond: str, sort: tuple[str, ...], wrap: str = "{}") -> str:
@@ -428,8 +422,8 @@ RECONCILIATION_FORMULAS = {
                          "IterationFeatures[Engaged]),IterationFeatures[CarryOver])))"),
     R.UNIQUE: ("=0", f'=COUNTIF({_LEDGER["key"]},"?*")-IFERROR(ROWS(UNIQUE(FILTER({_LEDGER["key"]},{_LEDGER["key"]}<>""))),0)'),
     R.CUTOFF: ("=0", f'=COUNTIF({metricitems_cell(2, "Key")},"?*")'),
-    R.CLASSIFIED: ("=0", f'=COUNTIFS({SI}[Category],"Unclassified",{SI}[Team],"<>{OTHER_TYPES}")'),
-    R.FEATURE_TYPES: ("=1", f'=IF(COUNTIFS(ItemFlow[Role],"Program")=0,1,MIN(1,COUNTIFS(ItemFlow[Team],"{ART}")))'),
+    R.CLASSIFIED: ("=0", f'=COUNTIFS({SI}[Category],"Unclassified")'),
+    R.FEATURE_TYPES: ("=1", f'=IF(COUNTIF(ItemFlow[Key],"?*")=0,1,MIN(1,COUNTIFS(ItemFlow[Team],"{ART}")))'),
     R.START_STATUS: ("=0", "=" + "+".join(f'(COUNTIFS(ItemFlow[Workflow],"{k}",ItemFlow[Key],"?*")>0)*({_starts_of(chr(34) + k + chr(34))}=0)'
                                           for k in ("Feature", "Team"))),
     R.WAIT_STATUS: ("=1", f'=IF(COUNTIF(ItemFlow[Key],"?*")=0,1,MIN(1,COUNTIF({RULES_SHEET}!$C$2:$C$5000,"Wait")))'),
@@ -445,7 +439,6 @@ CENSUS_COLUMNS = (
     ("Type", '=IFERROR(SORT(UNIQUE(ItemFlow[Type])),"")'),
     ("Tickets", f'=IFERROR(COUNTIFS(ItemFlow[Type],{_TYPES}),"")'),
     ("InART", f'=IFERROR(COUNTIFS(ItemFlow[Type],{_TYPES},ItemFlow[Team],"{ART}"),"")'),
-    ("LeftOut", f'=IFERROR(COUNTIFS(ItemFlow[Type],{_TYPES},ItemFlow[Team],"{OTHER_TYPES}"),"")'),
     ("Done", f'=IFERROR(COUNTIFS(ItemFlow[Type],{_TYPES},ItemFlow[DoneUtc],">0"),"")'),
     ("DoneInAnIteration", f'=IFERROR(COUNTIFS(ItemFlow[Type],{_TYPES},ItemFlow[DoneIteration],"?*"),"")'),
 )
@@ -568,13 +561,11 @@ MODE_CELL = '=UPPER(TRIM(SUBSTITUTE(CLEAN(' + CONFIG_VALUE.format(name="FlowLoad
 PREDICTABILITY_MODE_CELL = '=UPPER(TRIM(SUBSTITUTE(CLEAN(' + CONFIG_VALUE.format(name="PredictabilityMode") + '),CHAR(160)," ")))'
 TRANSITIONS_LAST_CELL, PIS_LAST_CELL = last_row_cell("Transitions"), last_row_cell("PIs")
 
-# the statuses that no rule classifies, by name (spilled formulas right of the census, from column O): the intervals of the counted tickets (what the
-# control counts) and of the tickets left out
+# the statuses that no rule classifies, by name (spilled formulas right of the census, from column O), and their intervals (what the control counts)
 _UNK = "$O$2#"
 UNCLASSIFIED_COLUMNS = (
     ("Status", f'=IFERROR(SORT(UNIQUE(FILTER({SI}[Status],{SI}[Category]="Unclassified"))),"")'),
-    ("IntervalsOfCounted", f'=IFERROR(COUNTIFS({SI}[Status],{_UNK},{SI}[Category],"Unclassified",{SI}[Team],"<>{OTHER_TYPES}"),"")'),
-    ("IntervalsOfLeftOut", f'=IFERROR(COUNTIFS({SI}[Status],{_UNK},{SI}[Category],"Unclassified",{SI}[Team],"{OTHER_TYPES}"),"")'),
+    ("Intervals", f'=IFERROR(COUNTIFS({SI}[Status],{_UNK},{SI}[Category],"Unclassified"),"")'),
 )
 # the statuses that end the flow (IsEnd = 1 in the rules) and the tickets that sit in each now (spilled from column S): the person declares as exceptions the Done
 # statuses of Jira that are no delivery
@@ -586,7 +577,6 @@ DONE_STATUS_COLUMNS = (
 # the parameters in force: what the figures read, written next to them so that the person can compare it with Jira
 PARAMETERS_IN_FORCE = (
     ("FeatureTypes (the types of the ART)", "=" + CONFIG_VALUE.format(name="FeatureTypes")),
-    ("Program project(s)", '=TEXTJOIN(", ",TRUE,FILTER(Projects_from_user!$A$2:$A$300,Projects_from_user!$B$2:$B$300="Program",""))'),
     ("Statuses that start the flow (IsStart)", f'=TEXTJOIN(", ",TRUE,UNIQUE(FILTER({RULES_SHEET}!$B$2:$B$5000,{RULES_SHEET}!$D$2:$D$5000=1,"")))'),
     ("Statuses that end it (IsEnd)", f'=TEXTJOIN(", ",TRUE,UNIQUE(FILTER({RULES_SHEET}!$B$2:$B$5000,{RULES_SHEET}!$E$2:$E$5000=1,"")))'),
     ("Statuses declared Wait or Removed", f'=TEXTJOIN(", ",TRUE,UNIQUE(FILTER({RULES_SHEET}!$B$2:$B$5000,'

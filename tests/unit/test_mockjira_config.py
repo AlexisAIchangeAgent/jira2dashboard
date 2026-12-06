@@ -4,7 +4,8 @@ import pytest
 from jira2dashboard.mockjira import config
 from jira2dashboard.mockjira.errors import ApiError
 from jira2dashboard.mockjira.generator import generate
-from jira2dashboard.params.model import load_all, project_keys
+from jira2dashboard.params.model import load_all
+from jira2dashboard.mockjira.generator import project_keys
 
 SHEETS = {s.name: s for s in load_all()}
 DS = generate(seed=11, issues=250)                    # projects PRG (the Program), TA, TB

@@ -36,7 +36,7 @@ def world():
 def test_the_stack_is_the_active_and_wait_statuses_the_features_visited_in_the_order_of_the_flow(world):
     """The regression of 2026-11-18: the sheet Workflows of the scenario holds the three Wait exceptions only (Jira says the rest), so the stack
     cannot come from it. todo and deferred are Backlog, released is Done: not in the stack."""
-    assert [r[1] for r in get("art-metrics").dataset.sheets[4].rows] == ["ready4PI", "ready2test", "ready2deploy"]
+    assert [r[1] for r in next(s for s in get("art-metrics").dataset.sheets if s.name == "Workflows").rows] == ["ready4PI", "ready2test", "ready2deploy"]
     assert world["statuses"] == CHAIN
 
 
@@ -170,4 +170,4 @@ def test_a_status_without_depth_comes_after_the_ones_that_have_one_then_by_posit
 
 def test_only_the_features_the_active_and_wait_statuses_and_every_status_once_make_the_stack():
     assert feature_statuses([visits("analyzing", "doing", "analyzing", "released")]) == ["analyzing", "doing"]    # released is Done, once each
-    assert feature_statuses([visits("analyzing", team="ART (other types)")]) == []                                   # the sub-tasks are not Features
+    assert feature_statuses([visits("analyzing", team="TTT")]) == []                                                 # the sub-tasks are not Features

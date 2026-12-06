@@ -9,11 +9,11 @@ import pytest
 
 from jira2dashboard.mockjira.generator import generate
 from jira2dashboard.mockjira.server import MOCK_EMAIL, MOCK_TOKEN, MockJira
-from jira2dashboard.params.model import load_all, project_keys
+from jira2dashboard.mockjira.generator import filter_of, project_keys
 from jira2dashboard.standalone import jira_api as J
 from jira2dashboard.standalone.http_winhttp import JiraClient, WinHttp
 
-PROJECTS = [row for s in load_all() if s.name == "Projects" for row in s.rows]
+JQL = J.extraction_jql(filter_of(project_keys()))
 AUTH = J.basic_auth(MOCK_EMAIL, MOCK_TOKEN)
 
 
@@ -36,7 +36,7 @@ def client(base_url, waits, auth=AUTH, retries=4, proxy="", windows_auth=True, t
 def test_every_page_of_the_search_and_of_the_changelogs(jira, dataset):
     waits = []
     c = client(jira.base_url, waits)
-    issues = c.search_all(J.projects_jql(PROJECTS), J.search_fields("", {}))
+    issues = c.search_all(JQL, J.search_fields("", {}))
     assert sorted(i["key"] for i in issues) == sorted(i.key for i in dataset.issues) and waits == []
     statuses = {i["fields"]["status"]["name"] for i in issues}
     assert "Terminé" in statuses or "À déployer" in statuses               # UTF-8 read from the bytes of the answer
@@ -58,7 +58,7 @@ def test_the_login_check_reads_the_account_first(dataset):
     with MockJira(dataset, credentials=(MOCK_EMAIL, MOCK_TOKEN), anonymous=True) as server:
         client(server.base_url, []).require_login()
         wrong = client(server.base_url, [], auth=J.basic_auth(MOCK_EMAIL, "wrong"))
-        assert wrong.search_all(J.projects_jql(PROJECTS), J.search_fields("", {})) == []    # the trap: no error, no ticket
+        assert wrong.search_all(JQL, J.search_fields("", {})) == []    # the trap: no error, no ticket
         with pytest.raises(J.JiraError, match=r"HTTP 401 after 1 attempt\(s\).*Config_from_user check Email and ApiToken") as error:
             wrong.require_login()
         assert error.value.support_code == "J2D-JIRA-401"

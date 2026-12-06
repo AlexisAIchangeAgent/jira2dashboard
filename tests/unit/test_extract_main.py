@@ -7,7 +7,7 @@ import pytest
 from jira2dashboard import mock_workbook as M
 from jira2dashboard.mockjira.generator import generate
 from jira2dashboard.mockjira.server import MOCK_EMAIL, MOCK_TOKEN, MockJira
-from jira2dashboard.params.model import project_keys
+from jira2dashboard.mockjira.generator import project_keys
 from jira2dashboard.standalone import __main__ as X
 from jira2dashboard.standalone import xlsx_write
 from jira2dashboard.standalone.proxy import Detected
@@ -61,9 +61,9 @@ def test_the_log_gives_the_inputs_and_the_time_of_each_step_and_of_the_run(tmp_p
     code, log = run(tmp_path, params(tmp_path, jira.base_url))
     assert code == 0
     assert log.splitlines()[0].endswith(" | jira2dashboard unknown")              # a workbook without J2D_Version
-    assert "PARAM ProxyServer = DIRECT\n" in log and "PARAM MaxRetries = 1\n" in log and "PARAM Filter = (empty)\n" in log
+    assert "PARAM ProxyServer = DIRECT\n" in log and "PARAM MaxRetries = 1\n" in log and "PARAM Filter = project in (" in log
     assert "PARAM ApiToken = (set)\n" in log and MOCK_TOKEN not in log
-    assert "PARAM sheet Projects = " in log and "PARAM sheet Iterations = " in log
+    assert "PARAM sheet Transitions = " in log and "PARAM sheet Iterations = " in log and "sheet Projects" not in log
     timed = re.compile(r" \| \d+\.\d{3} s$")
     ends = [line for line in log.splitlines() if " END " in line or " RUN end " in line]
     assert len(ends) >= 6 and all(timed.search(line) for line in ends), ends
@@ -101,9 +101,9 @@ def test_an_empty_as_of_needs_the_date_of_jira(tmp_path, jira, monkeypatch):
 
 def test_parameter_lines_never_show_the_token():
     config = xlsx_write.Sheet("Config", ("Parameter", "Value"), [("ApiToken", "secret"), ("Email", "a@b.c"), ("Filter", None)])
-    lines = X.parameter_lines([config, xlsx_write.Sheet("Projects", ("Key",), [("A",), ("B",)]),
+    lines = X.parameter_lines([config, xlsx_write.Sheet("Transitions", ("Key",), [("A",), ("B",)]),
                                xlsx_write.Sheet("PIs", ("PI",), [("PI#01-2026",)]), xlsx_write.Sheet("Iterations", ("Name",), [])])
-    assert lines == ["ApiToken = (set)", "Email = a@b.c", "Filter = (empty)", "sheet Projects = 2 rows", "sheet PIs = 1 row",
+    assert lines == ["ApiToken = (set)", "Email = a@b.c", "Filter = (empty)", "sheet Transitions = 2 rows", "sheet PIs = 1 row",
                      "sheet Iterations = 0 rows"]
 
 

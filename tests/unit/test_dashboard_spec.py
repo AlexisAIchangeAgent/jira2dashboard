@@ -3,7 +3,7 @@ import re
 
 from jira2dashboard.flow import dashboard_spec as d
 from jira2dashboard.flow import formulas as f
-from jira2dashboard.params.model import load_all
+from jira2dashboard.mockjira.generator import project_keys
 
 METRICS_COLUMNS = set(f.TABLES["Metrics"])
 
@@ -48,7 +48,7 @@ def test_not_computable_becomes_a_gap_not_a_zero():
 
 
 def test_no_team_name_is_written_in_the_formulas():
-    names = {row[2] for row in next(s for s in load_all() if s.name == "Projects").rows if row[2]}
+    names = set(project_keys())                                       # the teams are project keys (AL, 2026-12-06)
     text = d.bucket_point("Feature", "$A6") + d.team_point("Velocity", "$A6", "B$5")
     for name in names - {"ART"}:
         assert f'"{name}"' not in text

@@ -108,7 +108,7 @@ Excel tables keep the logical names (`Config`, `Issues[Key]`); `sheet_names.py` 
 |---|---|---|
 | `Dashboard_from_excel`, `Manual_from_excel`, `Charts_from_excel` | Progress bar and buttons stacked in `A2:A14` (the three steps: 1. Extract from Jira, 2. Compute the metrics, 3. Draw the charts; then Cancel), status `A22` and one row per field under it; user manual; the 10 charts and their team `B2` | build |
 | `ErrorCodes_from_excel`, `Steps_from_excel` | The support codes (what each means and what to check); the steps of the last run | build, VBA |
-| `Config_from_user`, `Projects_from_user`, `Iterations_from_user`, `PIs_from_user`, `Workflows_from_user`, `Transitions_from_user` | Parameters | build, then user |
+| `Config_from_user`, `Iterations_from_user`, `PIs_from_user`, `Workflows_from_user`, `Transitions_from_user` | Parameters | build, then user |
 | `Issues_from_Jira`, `StatusIntervals_from_Jira`, `IssueLinks_from_Jira` | Raw data (values) | VBA |
 | `Controls_from_excel`, `ItemFlow_from_excel`, `DailyLoad_from_excel`, `Metrics_from_excel`, `PIMetrics_from_excel`, `PIStatusTime_from_excel`, `VelocityCheck_from_excel`, `FlowTimeCheck_from_excel`, `FlowEfficiencyCheck_from_excel`, `FlowLoadCheck_from_excel`, `FlowDistCheck_from_excel`, `MetricItems_from_excel`, `Reconciliation_from_excel`, `IterationFeatures_from_excel`, `IterationCharts_from_excel`, `FillRates_from_excel`, `DataChecks_from_excel`, `ChartData_from_excel` | Results (formulas) | VBA |
 | `FlowFormulas_from_excel`, `ChartSpec_from_excel`, `ChecksSpec_from_excel`, `RawTypesSpec_from_excel` | The plan. Do not edit. | build |
@@ -184,7 +184,7 @@ publishes); `activate.cmd` opens a console with `.venv` activated. `_launch.cmd`
 | `check-machine` | 24 checks: Python, Excel, VBA project access, what Excel writes stays on disk, compile, macro of the built workbook | `--workbook` |
 | `diagnose` | Report to paste into a ticket when the macros are blocked | `--workbook` |
 | `mock-jira` | The fake Jira on `http://127.0.0.1:8099`, or one scenario alone (`--scenario art-metrics`, port 8101) | `--anomalies`, `--issues`, `--port`, `--scenario` |
-| `mock-workbook` | Writes the manual-test copy (with `--scenario`, the copy of that scenario with only its own Projects, Workflows, Iterations and PIs; `--run`: unattended) | `--workbook`, `--port`, `--scenario`, `--run` |
+| `mock-workbook` | Writes the manual-test copy (with `--scenario`, the copy of that scenario with only its own Workflows, Iterations and PIs; `--run`: unattended) | `--workbook`, `--port`, `--scenario`, `--run` |
 | `build` | Builds `out\release\jira2dashboard.xlsm` | `--out` (to `out\inter`) |
 | `clean` | Empties `out\inter`, keeps the test caches | none |
 | `extract` | Reads Jira with Python, writes `jira2dashboard.xlsx` | `--workbook`, `--out`, `--team` |
@@ -223,8 +223,7 @@ Parameters are workbook sheets. Their sources are the files of `params/`, which 
 
 | Sheet | Source | Holds |
 |---|---|---|
-| `Config` | [`config.md`](params/config.md) | Connection, proxy, field ids, check settings, log level |
-| `Projects` | [`projects.md`](params/projects.md) | Projects to extract: one `Program`, the others `Team` |
+| `Config` | [`config.md`](params/config.md) | Connection, proxy, the Filter (the whole JQL), field ids, check settings, log level |
 | `Iterations` | [`iterations.md`](params/iterations.md) | Short cycles inside a PI, `[Start, End[` (empty in the repo) |
 | `PIs` | [`pis.md`](params/pis.md) | Long cycles (PI), each holding several iterations (empty in the repo) |
 | `Workflows` | [`workflows.md`](params/workflows.md) | Exceptions to Jira: a status Wait, Removed, a Done that is no end |

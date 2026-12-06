@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 
 from jira2dashboard.flow.formulas import CHANGELOG_PERSON_FIELDS, CHANGELOG_TEXT_MAX
 from jira2dashboard.flow.intervals import build_intervals
-from jira2dashboard.flow.model import ART, Change, FlowIssue, PIChange, Rules, change_order, program_team
+from jira2dashboard.flow.model import ART, Change, FlowIssue, PIChange, Rules, change_order, kind_of, team_of
 
 _NUMBER_TEXT = re.compile(r"[0-9.+-]+")
 _LEADING_NUMBER = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)")
@@ -394,21 +394,14 @@ def key_change_counts(items, id_to_key: dict[str, str]) -> dict[str, int]:
     return out
 
 
-def program_project(projects: list[tuple[str, str, str]]) -> str:
-    return next((row[0] for row in projects if (row[1] or "").strip().lower() == "program"), "")
-
-
-def flow_issue(row: tuple, changes: list[Change], projects: list[tuple[str, str, str]], blocks: tuple[str, ...],
-               fix_versions: tuple[str, ...], pi_history: list[PIChange] = (), feature_types: frozenset[str] | None = None) -> FlowIssue:
-    """The issue as the flow reference reads it: Program issues follow the Feature workflow and report under ART when their type is in
-    `feature_types` (None: every type), under "ART (other types)" otherwise; the others follow the Team workflow under the team of their
-    project (sheet Projects)."""
+def flow_issue(row: tuple, changes: list[Change], blocks: tuple[str, ...], fix_versions: tuple[str, ...], pi_history: list[PIChange] = (),
+               feature_types: frozenset[str] = frozenset()) -> FlowIssue:
+    """The issue as the flow reference reads it (AL, 2026-12-06: no sheet Projects): a ticket whose type is in `feature_types` (Config.FeatureTypes)
+    follows the Feature workflow under the team ART; any other ticket follows the Team workflow under its project key."""
     (key, _id, project, type_, work_type, created, status, parent, category, resolved, _versions, points, pi, value,
      team_value, sprint_state, sprint_start, sprint_end, sprint_count, target_start, target_end, key_changes) = row
-    program = project == program_project(projects)
-    team = next(((row_[2] or "").strip() or row_[0] for row_ in projects if row_[0] == project), "")     # an empty Team is the project key
-    return FlowIssue(key=key, team=program_team(type_, feature_types) if program else team, type=type_, work_type=work_type,
-                     workflow="Feature" if program else "Team", created=created, status=status,
+    return FlowIssue(key=key, team=team_of(type_, project or "", feature_types), type=type_, work_type=work_type,
+                     workflow=kind_of(type_, feature_types), created=created, status=status,
                      changes=tuple(changes), parent=parent, resolved=resolved, status_category=category or "",
                      fix_versions=fix_versions,
                      story_points=points, pi=pi, business_value=value, team_value=team_value,
@@ -458,17 +451,16 @@ class Extract:
     wire: list = field(default_factory=list)  # three INFO lines: the JSON type Jira sent for each field read (wire_lines)
 
 
-def extracted(issues: list[dict], changelog_pages: list[dict], ids: FieldIds, projects: list[tuple[str, str, str]],
-              link_type: str, user_fields=frozenset(), feature_types: frozenset[str] | None = None, status_names: dict[str, str] | None = None) -> Extract:
-    """The issues of the search pages with their changelogs. The Program issues come first, as the VBA writes them. `status_names`: status id -> its
-    name now (the catalog), so that a renamed status is one status."""
+def extracted(issues: list[dict], changelog_pages: list[dict], ids: FieldIds, link_type: str, user_fields=frozenset(),
+              feature_types: frozenset[str] = frozenset(), status_names: dict[str, str] | None = None) -> Extract:
+    """The issues of the search pages with their changelogs. The Features come first, as the VBA writes their intervals. `status_names`: status id ->
+    its name now (the catalog), so that a renamed status is one status."""
     id_to_key = {str(i.get("id")): i.get("key") for i in issues}
     items = changelog_items(changelog_pages)
     changes, moved = status_changes(items, id_to_key, status_names), key_change_counts(items, id_to_key)
     pi_history = pi_changes(items, id_to_key, ids.pi)
     links = block_links(issues, link_type)
-    program = program_project(projects)
-    ordered = sorted(issues, key=lambda i: ((i.get("fields") or {}).get("project") or {}).get("key") != program)
+    ordered = sorted(issues, key=lambda i: ((i.get("fields") or {}).get("issuetype") or {}).get("name") not in feature_types)
     blocked_by: dict[str, list[str]] = {}
     for blocker, blocked in links:
         blocked_by.setdefault(blocker, []).append(blocked)
@@ -477,7 +469,7 @@ def extracted(issues: list[dict], changelog_pages: list[dict], ids: FieldIds, pr
         row = issue_row(issue, ids, moved)
         rows.append(row)
         blocks = tuple(blocked_by.get(row[0], ()))
-        flow.append(flow_issue(row, changes.get(row[0], []), projects, blocks,
+        flow.append(flow_issue(row, changes.get(row[0], []), blocks,
                                versions_of(issue.get("fields") or {}), pi_history.get(row[0], []), feature_types))
     date_key = date_key_of(changelog_pages)
     return Extract(rows, flow, links, len(items), *unreadable_status_dates(items), changelog_rows(items, id_to_key, user_fields),

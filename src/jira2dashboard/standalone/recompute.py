@@ -99,8 +99,8 @@ def unreadable(changelog: list[tuple]) -> tuple[int, str]:
     return sum(shapes.values()), "; ".join(f"{shape} x {count}" for shape, count in shapes.items())
 
 
-def flow_of(rows: list[tuple], changelog: list[tuple], links: list[tuple[str, str]], projects: list[tuple[str, str, str]], pi_field: str,
-            feature_types: frozenset[str] | None, names: dict[str, str] | None = None) -> list[FlowIssue]:
+def flow_of(rows: list[tuple], changelog: list[tuple], links: list[tuple[str, str]], pi_field: str,
+            feature_types: frozenset[str], names: dict[str, str] | None = None) -> list[FlowIssue]:
     """The flow issues of the rows of Issues, as `mapping.extracted` makes them: the status changes and the changes of the PI field (Config.PIField)
     of the sheet Changelog (a change whose date could not be read is left out), the blocking links, the fix versions of the row. `names`: status id ->
     its name now (JiraStatusCatalog): the sheet Changelog keeps the text Jira sent, a renamed status takes its name of now (mapping.status_name)."""
@@ -117,7 +117,7 @@ def flow_of(rows: list[tuple], changelog: list[tuple], links: list[tuple[str, st
     blocked_by: dict[str, list[str]] = {}
     for blocker, blocked in links:
         blocked_by.setdefault(blocker, []).append(blocked)
-    return [flow_issue(row, changes.get(row[0], []), projects, tuple(blocked_by.get(row[0], ())),
+    return [flow_issue(row, changes.get(row[0], []), tuple(blocked_by.get(row[0], ())),
                        tuple(v.strip() for v in row[10].split(",")) if row[10] else (), pi_history.get(row[0], []), feature_types)
             for row in rows]
 

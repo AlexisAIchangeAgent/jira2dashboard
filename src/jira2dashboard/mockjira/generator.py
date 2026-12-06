@@ -16,7 +16,10 @@ from jira2dashboard.params.model import ParamSheet, load_all
 AS_OF = dt.datetime(2026, 11, 3, 18, 0)       # the reference date of the generated data (Config AsOf)
 SINCE = dt.datetime(2026, 6, 1)               # the first issue is created after this date
 PIS = ("PI#01-2026", "PI#02-2026")             # the PI field of an issue: one of them, or none
-DEFAULT_PROJECTS = ("PRG", "TA", "TB")      # the first project is the Program (features), the others are teams
+DEFAULT_PROJECTS = ("PRG", "TA", "TB")      # the first project holds the features, the others the work of the teams
+# the projects of the fake Jira of the scenarios and of the manual test: the anonymised keys of the old extraction script, the first one holds the
+# Features (AL, 2026-12-06: the workbook has no sheet Projects any more, its Filter names them)
+FAKE_PROJECTS = ("TTT", "AAA", "EEE", "FFFF", "TTTT", "SSSS", "SSS", "TETET", "CCCC")
 AUTHORS = (("Ann Martin", "acc-ann"), ("Bob Durand", "acc-bob"), ("Chloe Petit", "acc-chloe"),
            ("Dan Roux", "acc-dan"), ("Eva Blanc", "acc-eva"))
 P_STEP_BACK, P_DETOUR, P_CANCEL_AT_DETOUR = 0.12, 0.06, 0.3
@@ -195,6 +198,15 @@ def generate(seed: int = 1, issues: int = 1200, as_of: dt.datetime = AS_OF,
             features.append(key)
         elif type_ == "Story":
             stories[project].append(key)
-    teams = {row[0]: row[2] or row[0] for row in sheets_by_name["Projects"].rows if row[1] == "Team"}
-    return Dataset(tuple(_decorate(result, seed, as_of, teams)), as_of,
+    return Dataset(tuple(_decorate(result, seed, as_of, {team: team for team in teams})), as_of,
                    StatusCatalog.from_params(list(sheets_by_name.values())), fields or FieldIds())
+
+
+def project_keys() -> tuple[str, ...]:
+    """The projects of the fake Jira (FAKE_PROJECTS), the one of the Features first: what the Filter of a filled workbook names."""
+    return FAKE_PROJECTS
+
+
+def filter_of(projects) -> str:
+    """The Filter of Config that reads these projects: project in (TTT, AAA, ...)."""
+    return f"project in ({', '.join(projects)})"

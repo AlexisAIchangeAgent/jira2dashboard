@@ -62,12 +62,16 @@ NOT_IN_SHEET = {"PI-5": 3}
 
 # --- the flow metrics of the ART (a Feature counts for the ART) --------------------------------------------------------------
 VELOCITY = {label: sum(1 for released in RELEASED.values() if released == label) for label in ITERATION_STARTS}
-# the 3 sub-tasks of the Program (TTT-26, 27 done in IT-2-1; TTT-28 in IT-3-4) are not Features: team "ART (other types)", counted by no ART figure
-OTHER_TYPES_DONE = {"IT-2-1": 2, "IT-3-4": 1}
+# the 3 sub-tasks of the project TTT (TTT-26, 27 done in IT-2-1; TTT-28 in IT-3-4) are not Features: since 2026-12-06 (AL, no sheet Projects) they are the
+# team TTT, the key of their project, and counted there (Team workflow); no figure of the ART counts them
 SUBTASKS = ("TTT-26", "TTT-27", "TTT-28")
+SUBTASK_TEAM = "TTT"
+SUBTASK_VELOCITY = {"IT-2-1": 2, "IT-3-4": 1}                  # the Velocity of the team TTT, 0 in every other iteration
 SUBTASK_ITERATION = {"TTT-26": "IT-2-1", "TTT-27": "IT-2-1", "TTT-28": "IT-3-4"}
-# the population by account (every ticket in exactly one): the 19 released Features, the 3 sub-tasks, the 6 deferred Features (open: a Backlog status)
-ACCOUNTS = {"Done in an iteration": 19, "Done outside the iterations": 0, "Left out: not a Feature": 3, "Removed": 0, "Open": 6}
+SUBTASK_FLOW_TIME_DAYS = 2           # analyzing (day -2) and doing (day -1) start the flow of the Team workflow, released at day 0: 2 days, both Active
+# the population by account (every ticket in exactly one): the 19 released Features and the 3 sub-tasks done in an iteration, the 6 deferred Features (open: a
+# Backlog status)
+ACCOUNTS = {"Done in an iteration": 22, "Done outside the iterations": 0, "Removed": 0, "Open": 6}
 FLOW_TIME_DAYS = 8                                              # 7 statuses of 1 day, one of them lasting 2 days
 FLOW_EFFICIENCY = {"PI-1": 5 / 8, "PI-2": 5 / 8, "PI-3": 5 / 8, "PI-4": 4 / 8}      # Active: analyzing, doing, testing, deploying
 

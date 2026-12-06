@@ -75,8 +75,21 @@ def test_unsupported_jql_is_refused_not_misread():
         jql.parse("project = TA ORDER BY priority")
     with pytest.raises(ApiError, match="one project clause"):
         jql.parse("project = TA AND project = TB")
-    with pytest.raises(ApiError, match="Unbounded"):
-        jql.parse("status = Done")
+
+
+def test_a_restriction_without_project_is_bounded_as_jira_says():
+    """OpenAPI of search/jql (checked 2026-12-06): a bounded query is a query with a search restriction, not necessarily a project."""
+    query = jql.parse("updated >= -90d ORDER BY key ASC")
+    assert query.projects is None and query.conditions == (jql.Condition("updated", op=">=", bound="-90d"),)
+    assert jql.parse("status = Done").projects is None
+
+
+def test_a_query_without_project_matches_every_project():
+    import datetime as dt
+    from types import SimpleNamespace
+    issue = SimpleNamespace(project="ZZZ", type="Story", status="Done", created=dt.datetime(2026, 1, 1), updated=dt.datetime(2026, 1, 1))
+    assert jql.matches(issue, jql.parse("status = Done"), dt.datetime(2026, 2, 1))
+    assert not jql.matches(issue, jql.parse("project = AAA AND status = Done"), dt.datetime(2026, 2, 1))
 
 
 def test_jql_with_a_filter_restriction_is_parsed_into_conditions():
@@ -265,3 +278,11 @@ def test_jira_time_formats_negative_and_zero_offsets():
     moment = dt.datetime(2026, 1, 2, 3, 4, 5, 678000)
     assert api.jira_time(moment, 0) == "2026-01-02T03:04:05.678+0000"
     assert api.jira_time(moment, -330) == "2026-01-01T21:34:05.678-0530"
+
+
+def test_the_vba_tests_know_the_projects_of_the_fake_jira():
+    """modTests.MockProjects types the projects of the fake Jira (no sheet Projects since 2026-12-06): the same list, in the same order."""
+    from jira2dashboard.mockjira.generator import FAKE_PROJECTS
+    from jira2dashboard.paths import REPO_ROOT
+    text = (REPO_ROOT / "vba" / "modTests.bas").read_text(encoding="ascii")
+    assert f'    For Each k In Split("{",".join(FAKE_PROJECTS)}", ",")\n' in text.split("Private Function MockProjects()", 1)[1].split("End Function", 1)[0]

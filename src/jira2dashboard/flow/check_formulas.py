@@ -94,7 +94,6 @@ FLAGS = {
                   "StoryPointsField", "SprintField"),
     "DC12": _flag('AND([@IsSubTask]=1,[@StoryPoints]<>"")', "StoryPointsField"),
     "DC13": _flag('AND(OR([@IsFeature]=1,[@IsParentType]=1),[@TeamValue]="")', "TeamField"),
-    "DC14": _flag('AND([@Workflow]="Team",[@TeamValue]<>"",[@TeamValue]<>[@Team])', "TeamField"),
     "DC15": _flag('AND([@Workflow]="Team",[@StatusCategory]="indeterminate",[@SprintCount]=0)', "SprintField"),
     "DC16": _flag("[@SprintCount]>=3", "SprintField"),
     "DC17": _flag('AND([@IsFeature]=1,[@PI]="")', "PIField"),

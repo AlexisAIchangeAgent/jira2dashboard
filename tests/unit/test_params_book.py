@@ -42,7 +42,8 @@ def test_the_sheets_come_back_in_the_form_of_the_md_files(tmp_path):
     assert named(sheets, "Iterations").rows[0] == ("I1", "2026-06-01", "2026-06-15")       # dates typed in Excel: serials
     assert named(sheets, "PIs").rows == (("PI#01-2026", "2026-06-01", "2026-12-31"), ("PI#02-2026", "2026-06-01", "2026-12-31"))
     md = {s.name: s for s in load_all()}
-    for name in ("Projects", "Workflows", "Transitions"):
+    assert config["Filter"] == "project in (TTT, AAA, EEE, FFFF, TTTT, SSSS, SSS, TETET, CCCC)"     # what the fake Jira holds
+    for name in ("Workflows", "Transitions"):
         assert named(sheets, name).rows == md[name].rows, name
 
 
@@ -55,7 +56,7 @@ def test_the_settings_of_a_run(tmp_path):
     assert settings.fields["StoryPointsField"] == "customfield_10016" and settings.blocks_link_type == "Blocks"
     assert settings.rules.rule("Team", "En analyse").category == ACTIVE
     assert settings.checks.ready(next(c for c in CHECKS if c.id == "DC18"))
-    assert settings.projects[0][1] == "Program"
+    assert settings.filter == "project in (TTT, AAA, EEE, FFFF, TTTT, SSSS, SSS, TETET, CCCC)"
 
 
 def test_an_empty_mandatory_value_stops_with_the_message_of_the_vba(tmp_path):
@@ -141,12 +142,12 @@ def test_the_rules_of_the_md_files_apply_to_the_sheets(tmp_path):
 def test_a_missing_sheet_or_column_is_named(tmp_path):
     def broken(sheets):
         sheets.remove(named(sheets, "PIs"))
-        projects = named(sheets, "Projects")
-        replace(sheets, "Projects", Sheet(S.of("Projects"), ("Project", "Team"), [(r[0], r[2]) for r in projects.rows]))
+        transitions = named(sheets, "Transitions")
+        replace(sheets, "Transitions", Sheet(S.of("Transitions"), ("Workflow", "To"), [(r[0], r[2]) for r in transitions.rows]))
     with pytest.raises(ParamsError) as error:
         P.read_params(book(tmp_path, change=broken))
     assert "The workbook has no sheet PIs" in str(error.value)
-    assert "Sheet Projects_from_user: no column Role in its first row" in str(error.value)
+    assert "Sheet Transitions_from_user: no column From in its first row" in str(error.value)
 
 
 def test_no_iteration_stops_the_run(tmp_path):
