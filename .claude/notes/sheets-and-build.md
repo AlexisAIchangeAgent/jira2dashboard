@@ -27,19 +27,19 @@ Part of CLAUDE.md (section Architecture), moved here on 2026-11-29 to keep CLAUD
   `Config` columns: Parameter | Value | Example | Mandatory | Description (formulas read A and B; the rest by header). An empty Mandatory=True value
   stops the buttons before any call to Jira (`modParams.RequireMandatory`, error 608).
   A new Config parameter: its row in `params/config.md` and `params/model.CONFIG_PARAMETERS` (`test_params_match_docs`), `modLog.SHOWN_PARAMETERS`,
-  the row count of `params.feature`, `mockjira/config.py` when the fake Jira answers it, and the parts `keep`/`skip` of `rovo_prompt` if Rovo must not ask it.
+  the row count of `params.feature`, `mockjira/config.py` when the fake Jira answers it.
 - **Controls of the parameter sheets (AL, 2026-11-29).** `src/jira2dashboard/params/controls.py` (pure spec), written by `params.write.write_controls` at the DELIVERY
   build only (the vba-tests workbook has none): a check box IN the cell (`Range.CellControl.SetCheckbox`, Microsoft 365) for ProxyWindowsAuth,
   IsUserProjectAdmin, OpenLogOnError, whose cell holds TRUE/FALSE (`IsYes` reads "Vrai"; `ParameterText` logs True/False); **a writer of such a cell
-  writes a boolean** (`RovoCsvApply` when the cell is a Boolean, `mock_workbook.write_config`, `set_config` of the Excel steps): a text hides the box.
+  writes a boolean** (`mock_workbook.write_config`, `set_config` of the Excel steps): a text hides the box.
   Lists (data validation) for FlowLoadMode, PredictabilityMode, LogLevel; a date validation 2000-2099 on AsOf and Start/End of Iterations and PIs (rows
   2-500); three Form spinners right of AsOf (`spinAsOfYear/Day/Hour` -> `modActions.SpinAsOf*` -> `modParams.SpinAsOf`, `ShiftMoment`): a spinner
   holds at most 30 000, so it has NO linked cell, its macro reads how far it moved from `SPIN_MIDDLE` and puts it back. **A validation formula is read
   in the language of Excel** (COM too): "73050.99999" is refused on the French PC, a list is joined with `Application.International[xlListSeparator]`
   (";" here): keep the bounds whole serials. Scenarios: `config_controls.feature`.
-- **Dashboard and Charts.** Top left, one under the other (AL's order): the progress bar `A2`, the buttons Prompt for Rovo
-  `A3`, Load settings CSV `A5`, Read the Jira configuration `A7`, Propose values from Jira `A9`, then the three steps `1. Extract from Jira` `A11`,
-  `2. Compute the metrics` `A13`, `3. Draw the charts` `A15`, Cancel `A17`, and last Figures for Rovo `A19` (AL, 2026-11-29) (cells and captions in
+- **Dashboard and Charts.** Top left, one under the other (AL's order): the progress bar `A2`, the buttons Read the Jira
+  configuration `A3`, Propose values from Jira `A5`, then the three steps `1. Extract from Jira` `A7`, `2. Compute the metrics` `A9`,
+  `3. Draw the charts` `A11`, Cancel `A13` (the Rovo buttons: removed 2026-12-06, AL) (cells and captions in
   `dashboard_spec`, the captions also in `modActions`: a test). A
   final status is `Title | Name: value | ...`: `A22` (name `dashStatus`) shows the title and `A23:B42` one row per field (`modText.StatusParts`, `modActions.ShowProgress`; `ProgressSnapshot` rebuilds the line from the
   cells for the tests). The 10 charts, their notes and the team selector `B2` (name `dashTeam`) are on the sheet `Charts`, made

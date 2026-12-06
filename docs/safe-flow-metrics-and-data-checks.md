@@ -217,7 +217,7 @@ sometimes put on features. The workbook must show "not computable" and list what
 5. Tests: for each metric, a `Tests_Metrics` sheet with a small fixture (5-10 issues with hand-computed
    expected values) and the OK/KO row in `TestResults`.
 
-## 3. Data checks catalogue (same ids in Excel, Rovo prompts, saved filters and automations)
+## 3. Data checks catalogue (same ids in Excel, saved filters and automations)
 
 Severity: **Blocker** (metric or Plans wrong), **Major** (metric biased), **Minor** (hygiene).
 The JQL is a starting point: field names differ per site; take the real ids from `FieldCatalog`
@@ -255,12 +255,12 @@ The JQL is a starting point: field names differ per site; take the real ids from
 | DC28 | Status transition not in `Transitions` | Major | Workflow bypassed, intervals unreliable | an interval change (From, To) with no matching `Transitions` row (same workflow) and `To` not `IsFree` | (Excel only) |
 | DC29 | Removed (AL, 2026-11-25): the format of the name of a PI is no problem, any name is a PI; the id is not used again | - | - | - | - |
 
-Each check writes rows to `DataChecks` with the same Id, so the Excel results, the Rovo agents and the Jira
+Each check writes rows to `DataChecks` with the same Id, so the Excel results and the Jira
 saved filters (`DQ DC01 ...`) can be compared.
 
 ## 4. "What is missing" report (sheet `MissingData`)
 
-Copilot must produce, and Rovo prompts must ask for, a list of what is missing to steer the train:
+Copilot must produce a list of what is missing to steer the train:
 
 1. **Missing objects**: PI Objective items (none today), PI / iteration calendar (Config table if not in Jira),
    active/wait status categories (statuses 2 to 7), feature types list.
@@ -290,7 +290,7 @@ What Plans uses (Documented, Atlassian Plans / Advanced Roadmaps docs; verify th
 **Proposal (cleaning order):** 1) status categories (`Workflows` sheet); 2) hierarchy (DC01-DC03);
 3) teams (DC13-DC14); 4) sprints (DC15-DC16); 5) estimates (DC11-DC12); 6) PI and fixed dates (DC17-DC20);
 7) business value moved to objectives (DC21); 8) dependencies (DC22-DC23); 9) re-extract, recompute
-metrics, compare; 10) switch on the workflow validators and the Jira automations that prevent regressions (see `rovo-guide.md` section 6).
+metrics, compare; 10) switch on the workflow validators and the Jira automations that prevent regressions.
 
 ## 6. Tests required for this part
 

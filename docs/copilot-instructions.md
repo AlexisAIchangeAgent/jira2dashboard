@@ -14,7 +14,6 @@ You have no internet access. These files are your only API sources. Read them be
 | `cookbook_python.md` | Every Python file of the kit (bootstrap extractor, `xlsm_ref.py` helpers, machine readiness check, VBA test harness), each with its MD5 |
 | `jira-cloud-api-vba-reference.md` | Jira Cloud endpoints, limits, auth, proxy, rate limits, workbook layout, extraction flow, VBA traps |
 | `safe-flow-metrics-and-data-checks.md` | The six SAFe flow metrics, intermediate tables, traceability, data checks DC01-DC28 (DC29 removed on 2026-11-25), missing data, Jira Plans readiness |
-| `rovo-guide.md` | Rovo prompts, agents, skills and Jira automations (mostly for the developer; section 9 is for you) |
 
 **The project:** a macro-enabled workbook that extracts all issues and change logs of a SAFe train from
 Jira Cloud (one Program project with features, several team projects), checks data quality, and computes
@@ -351,6 +350,6 @@ and section 12 (definition of done). Fix what fails. Do not list this check in y
 3. Status intervals -> `ItemFlow` -> metrics, all as visible Excel formulas:
    `safe-flow-metrics-and-data-checks.md` section 2.
 4. Data checks and the missing data report: sections 3 and 4. Plans readiness: section 5.
-5. Rovo alignment (same check ids, `JiraJql` column, `RovoCompare` sheet): `rovo-guide.md` section 9.
+5. Same check ids everywhere (the Excel results, the `JiraJql` column, the saved filters).
 6. Build in small steps: Config + extraction first, then intervals, then checks, then metrics.
    Each step: code + tests + coverage, then ask the developer to run it at the client and report.

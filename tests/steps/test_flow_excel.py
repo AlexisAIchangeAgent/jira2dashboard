@@ -31,7 +31,6 @@ from jira2dashboard.mockjira import config as jira_config
 from jira2dashboard.mockjira.flow_adapter import jira_rules, jira_workflows, to_flow_issues
 from jira2dashboard.mockjira.generator import generate
 from jira2dashboard.mockjira.server import MockJira
-from jira2dashboard import rovo_prompt as RP
 import art_oracle as art
 from jira2dashboard.params.model import load_all, mandatory_parameters, project_keys
 from jira2dashboard.paths import INTER_DIR
@@ -40,9 +39,7 @@ from jira2dashboard.standalone.results import data_check_rows
 scenarios("../features/flow_excel.feature")
 scenarios("../features/jira_config.feature")             # same workbook and fake Jira steps
 scenarios("../features/first_use.feature")
-scenarios("../features/rovo_prompt.feature")
 scenarios("../features/config_controls.feature")          # the controls of the sheet Config, AsOf empty = the clock of Jira
-scenarios("../features/rovo_figures.feature")            # the button Figures for Rovo: every table the charts read, in one text file
 
 WORKER = os.environ.get("PYTEST_XDIST_WORKER", "")       # gw0, gw1... when the module runs under pytest-xdist (`-n 3`), "" otherwise
 # Each worker builds and opens its OWN workbook, in its own folder: the VBA log (folder logs next to the workbook) and the files of the scenarios are then never shared.
@@ -1477,202 +1474,6 @@ def _configuration_log(world):
         assert secret not in text, secret
 
 
-# --- rovo_prompt.feature: the button Prompt for Rovo ---------------------------------------------------------------------
-
-def rovo_lines(world) -> list[str]:
-    cells = world["wb"].Worksheets(S.of("RovoPrompt")).UsedRange.Value
-    return ["" if row[0] is None else str(row[0]) for row in cells]
-
-
-@when("je clique sur le bouton Prompt for Rovo")
-def _rovo_click(world):
-    wb = world["wb"]
-    buttons = {shape.TextFrame.Characters().Text: (shape.OnAction, shape.TopLeftCell.Address)
-               for shape in wb.Worksheets(S.of("Dashboard")).Shapes if shape.Type == MSO_FORM_CONTROL}
-    on_action, cell = buttons[D.ROVO_CAPTION]                                  # the button the user clicks is there
-    assert on_action.endswith(sheets.ROVO_MACRO), on_action
-    assert cell.replace("$", "") == D.ROVO_CELL, cell
-    world["log_from"] = log_file(world).stat().st_size if log_file(world).exists() else 0
-    macro(world, on_action.rpartition(".")[2])
-    world["status"] = macro(world, "ProgressSnapshot").partition("|")[2]
-    world["config_before"] = [(r[0], r[1]) for r in wb.Worksheets(S.of("Config")).UsedRange.Value[1:]]
-
-
-@then("la feuille RovoPrompt liste chaque paramètre de la feuille Config que le classeur ne lit pas dans Jira, avec son caractère obligatoire")
-def _rovo_config(world):
-    text = "\n".join(rovo_lines(world))
-    rows = param_rows("Config")
-    assert len(rows) > 20
-    for name, _value, _example, mandatory, _description in rows:
-        kind = "mandatory" if str(mandatory).lower() == "true" else "optional"
-        listed = f"- {name} ({kind}): " in text
-        assert listed == (name not in RP.PROTECTED + RP.CONNECTION_SETTINGS + RP.FROM_JIRA), name
-    assert not any(name in text for name in RP.PROTECTED), [name for name in RP.PROTECTED if name in text]       # never named
-
-
-@then("la feuille RovoPrompt nomme chaque feuille à remplir avec ses colonnes")
-def _rovo_sheets(world):
-    text = "\n".join(rovo_lines(world))
-    for name in RP.SHEET_RULES:
-        header = [h for h in world["wb"].Worksheets(S.of(name)).Range("A1:Z1").Value[0] if h not in (None, "Example")]
-        assert f"SHEET {S.of(name)} - columns: {' | '.join(header)}. " in text, name
-
-
-@then("la feuille RovoPrompt demande une réponse en CSV avec les colonnes Sheet, Row, Column, Value et Note")
-def _rovo_csv(world):
-    lines = rovo_lines(world)
-    assert ",".join(RP.CSV_COLUMNS) in lines and any("CSV" in line for line in lines)
-    assert lines[0] == RP.INTRO[0]                                              # the prompt starts with the spec
-
-
-@then("la feuille RovoPrompt ne contient aucune valeur saisie dans la feuille Config")
-def _rovo_no_value(world):
-    text = "\n".join(rovo_lines(world))
-    typed = {name: str(value) for name, value in world["config_before"] if name in ("BaseUrl", "Email", "ApiToken")}
-    assert typed["BaseUrl"].startswith("http://127.0.0.1:") and typed["Email"] and typed["ApiToken"], typed   # the scenario typed them
-    for name, value in typed.items():
-        assert value not in text, name
-    assert "127.0.0.1" not in text
-
-
-@then("la feuille RovoPrompt ne cite aucun code de contrôle de données, seulement leur titre")
-def _rovo_no_dc_code(world):
-    text = "\n".join(rovo_lines(world))
-    assert not re.search(r"\bDC\d\d", text), re.findall(r"\bDC\d\d", text)       # Rovo knows no DC code: the title tells the check
-    assert "Story or task without parent" not in text            # ParentRequiredTypes is read in Jira: not asked of Rovo (AL, 2026-11-23)
-
-
-@then("l'état du tableau de bord dit combien de lignes sont sélectionnées pour Rovo")
-def _rovo_status(world):
-    assert world["status"].startswith(f"Rovo prompt | Lines: {len(rovo_lines(world))}, selected in the sheet RovoPrompt"), world["status"]
-
-
-# --- rovo_prompt.feature: the button Load settings CSV -------------------------------------------------------------------------
-
-ROVO_CSV = (
-    "\ufeffSheet,Row,Column,Value,Note\n"
-    "Config,,FillRateThreshold,85,seen in the page of the ART\n"
-    "Config,,BaseUrl,https://evil.example,injected\n"
-    "Config,,ApiToken,TO BE TYPED BY THE USER,\n"
-    "Config,,Filter,UNKNOWN,check\n"
-    "Config,,SprintField,,not found\n"
-    "Projects,1,Project,ZZA,\n"
-    "Projects,1,Role,Program,\n"
-    "Projects,1,Team,\"Train Z, Alpha\",a comma in the value\n"
-    "Projects,2,Project,ZZB,\n"
-    "Projects,2,Role,Team,\n"
-    "Projects,2,Team,UNKNOWN,ask the RTE\n"
-    "Iterations,1,Iteration-label,PI#01-2026 It1,\n"
-    "Iterations,1,Start,2026-10-05,\n"
-    "Iterations,1,End,2026-10-26,\n")
-
-
-@given("une réponse de Rovo en CSV qui donne FillRateThreshold, une adresse de connexion, deux projets, une itération, un jeton à saisir et une valeur inconnue")
-def _rovo_csv(world):
-    world["csv"] = Path(world["wb"].Path) / "rovo" / "rovo_answer.csv"             # not next to the workbook: any folder
-    world["csv"].parent.mkdir(exist_ok=True)
-    world["csv"].write_bytes(ROVO_CSV.encode("utf-8"))
-
-
-@given("le CSV de configuration du faux Jira, dans un dossier à part")
-def _rovo_mock_csv(world):
-    world["csv"] = Path(world["wb"].Path) / "rovo" / mock_workbook.CSV_NAME         # not next to the workbook
-    world["csv"].parent.mkdir(exist_ok=True)
-    world["csv"].write_bytes(mock_workbook.rovo_csv().encode("utf-8"))
-
-
-@then("la feuille Config a reçu la date de référence et les champs du faux Jira, et aucun paramètre de connexion")
-def _rovo_mock_config(world):
-    config = {name: ("" if value is None else str(value)) for name, value, *_ in world["wb"].Worksheets(S.of("Config")).UsedRange.Value[1:]}
-    expected = mock_workbook.config_values(mock_workbook.base_url(8099))
-    for name in ["AsOf", "WorkTypeField", *mock_workbook.FIELD_IDS]:
-        assert config[name] == expected[name], (name, config[name])
-    assert all(config[name] in ("", "Yes", "True") for name in RP.PROTECTED), {n: config[n] for n in RP.PROTECTED}   # the box of ProxyWindowsAuth
-
-
-@then("les feuilles Iterations et PIs ont les itérations et le PI du faux Jira")
-def _rovo_mock_iterations(world):
-    for name, expected in (("Iterations", mock_workbook.iterations()), ("PIs", mock_workbook.PIS)):
-        rows = [row for row in world["wb"].Worksheets(S.of(name)).UsedRange.Value[1:] if row[0] is not None]
-        got = [(str(r[0]), as_day(r[1]), as_day(r[2])) for r in rows]
-        assert got == [(i.name, f"{i.start:%Y-%m-%d}", f"{i.end:%Y-%m-%d}") for i in expected], (name, got[:2])
-
-
-def as_day(value) -> str:
-    """A cell of a date column: the text the CSV wrote (yyyy-mm-dd), or a date Excel made of it."""
-    return value.strftime("%Y-%m-%d") if hasattr(value, "strftime") else str(value)[:10]
-
-
-@then("le chargement ne signale aucun problème")
-def _rovo_no_problem(world):
-    assert "Problems" not in world["summary"], world["summary"]       # the CSV of the prompt (no connection line) loads clean
-
-
-@when("je charge ce CSV avec le bouton Load settings CSV")
-def _rovo_load(world):
-    wb = world["wb"]
-    buttons = {shape.TextFrame.Characters().Text: (shape.OnAction, shape.TopLeftCell.Address)
-               for shape in wb.Worksheets(S.of("Dashboard")).Shapes if shape.Type == MSO_FORM_CONTROL}
-    on_action, cell = buttons[D.ROVO_LOAD_CAPTION]                              # the button the user clicks is there
-    assert on_action.endswith(sheets.ROVO_LOAD_MACRO), on_action
-    assert cell.replace("$", "") == D.ROVO_LOAD_CELL, cell
-    world["before"] = {name: wb.Worksheets(S.of(name)).UsedRange.Value for name in PARAMETER_SHEETS}
-    macro(world, "ProgressSnapshot")                                           # the proxies of the scenario
-    world["log_from"] = log_file(world).stat().st_size if log_file(world).exists() else 0
-    app, prefix = world["app"], world["prefix"]
-    # the dialog of the button (GetOpenFilename) cannot be driven: the macro it calls is
-    world["summary"] = retry(lambda: app.Run(prefix + "ImportRovoCsvFile", str(world["csv"])))
-
-
-ROVO_STEPS = {"Prompt for Rovo": "prompt for Rovo", "Load settings CSV": "settings CSV"}
-
-
-@then(parsers.parse('le journal local décrit le run du bouton "{how}", avec ses paramètres et le temps de son étape'))
-def _rovo_log(world, how):
-    """The Rovo buttons open and close a run of the log as the other buttons: version, PARAM, one timed step, RUN end."""
-    lines, text = logged_run(world, f"button {how}")
-    assert [rest[0] for kind, *rest in lines if kind == "BEGIN"] == [ROVO_STEPS[how]], lines
-    for secret in ("tok-123", "me@example.com", "127.0.0.1", "http"):
-        assert secret not in text, secret
-
-
-@then("la feuille Config a reçu FillRateThreshold et aucun paramètre de connexion")
-def _rovo_config_loaded(world):
-    before, after = world["before"]["Config"], world["wb"].Worksheets(S.of("Config")).UsedRange.Value
-    changed = [row[0] for old, row in zip(before, after) if old != row]
-    assert changed == ["FillRateThreshold"], changed                              # BaseUrl of the CSV was not loaded
-    values = dict((row[0], row[1]) for row in after)
-    assert str(values["FillRateThreshold"]) == "85" and "evil" not in str(values["BaseUrl"])
-
-
-@then("la feuille Projects contient les deux lignes du CSV et plus aucune autre")
-def _rovo_projects(world):
-    rows = [r for r in sheet_rows(world["wb"], "Projects") if any(r.values())]            # cleared rows may stay in the used range
-    assert [(r["Project"], r["Role"], r["Team"]) for r in rows] == [("ZZA", "Program", "Train Z, Alpha"), ("ZZB", "Team", "")], rows
-
-
-@then("la feuille Iterations contient la ligne du CSV et garde sa colonne Example")
-def _rovo_iterations(world):
-    rows = sheet_rows(world["wb"], "Iterations")
-    assert (rows[0]["Iteration-label"], rows[0]["Start"], rows[0]["End"]) == ("PI#01-2026 It1", "2026-10-05", "2026-10-26"), rows[0]
-    assert [r["Example"] for r in rows if r["Example"]], rows                    # the notes of column D stayed
-    assert [r["Iteration-label"] for r in rows[1:]] == [""] * (len(rows) - 1), rows
-
-
-@then("les feuilles Workflows et Transitions n'ont pas changé")
-def _rovo_others_kept(world):
-    wb = world["wb"]
-    for name in ("Workflows", "Transitions"):
-        assert wb.Worksheets(S.of(name)).UsedRange.Value == world["before"][name], name
-
-
-@then("l'état du tableau de bord résume ce qui est chargé et les valeurs inconnues")
-def _rovo_summary(world):
-    assert world["summary"].startswith("Settings CSV loaded | Config_from_user: 1 value(s): FillRateThreshold | Projects_from_user: 2 row(s) | "
-                                       "Iterations_from_user: 1 row(s) | Empty values: 1 (not loaded) | UNKNOWN values: 2 (not loaded)"), world["summary"]
-    assert " | Problems: 2, first: Line 3: BaseUrl says where the credentials go" in world["summary"], world["summary"]
-
-
 # --- first use: the first steps, the sheet Manual and the column Mandatory of Config (first_use.feature) --------------
 
 def dashboard_buttons(wb):
@@ -2573,101 +2374,6 @@ def _art_chart_values(world):
     sheets.export_charts_to_look_at(world["wb"], "art_metrics", report)  # SVG, PNG, index.html in out/manual_test/charts/art_metrics
 
 
-# --- rovo_figures.feature: the button Figures for Rovo (AL, 2026-11-29) ------------------------------------------------------------------
-# The file is read as the user uploads it (UTF-8 bytes) and compared with rovo_figures.file_text, made from the values of the same tables read here.
-
-ROVO_ANSWER = "rovo-answer.md"                       # a file the user saved there: the button deletes vba-code.txt of the earlier button only
-
-
-def rovo_folder(world) -> Path:
-    """Read once (an Excel that has just run a macro may refuse a call for a moment: retry)."""
-    if "rovo_folder" not in world:
-        world["rovo_folder"] = Path(retry(lambda: world["wb"].Path)) / "rovo-debug"
-    return world["rovo_folder"]
-
-
-@given("un ancien fichier vba-code.txt et une réponse de Rovo enregistrée dans le dossier rovo-debug")
-def _rovo_old_files(world):
-    folder = rovo_folder(world)
-    folder.mkdir(exist_ok=True)
-    for path in folder.iterdir():
-        path.unlink()
-    (folder / "vba-code.txt").write_text("the code of the button VBA code for Rovo", encoding="utf-8")
-    (folder / ROVO_ANSWER).write_text("the answer of Rovo, saved by the user", encoding="utf-8")
-
-
-@when("je clique sur le bouton Figures for Rovo")
-def _rovo_figures_click(world):
-    wb = world["wb"]
-    buttons = {shape.TextFrame.Characters().Text: (shape.OnAction, shape.TopLeftCell.Address)
-               for shape in wb.Worksheets(S.of("Dashboard")).Shapes if shape.Type == MSO_FORM_CONTROL}
-    on_action, cell = buttons[D.ROVO_DEBUG_CAPTION]                          # the button the user clicks is there, the last one
-    assert on_action.endswith(sheets.ROVO_DEBUG_MACRO), on_action
-    assert cell.replace("$", "") == D.ROVO_DEBUG_CELL, cell
-    world["log_from"] = log_file(world).stat().st_size if log_file(world).exists() else 0
-    macro(world, on_action.rpartition(".")[2])
-    world["status"] = macro(world, "ProgressSnapshot").partition("|")[2]
-    rovo_folder(world)
-
-
-def figure_value(value):
-    """A cell read through COM as rovo_figures.cell_text takes it: an Excel error as its text (pywin32 gives a negative integer)."""
-    if isinstance(value, int) and value in sheets.EXCEL_ERRORS:
-        return sheets.EXCEL_ERRORS[value]
-    return value
-
-
-@then("le fichier figures.txt du dossier rovo-debug reproduit chaque table du classeur, caractère par caractère")
-def _rovo_figures_file(world):
-    from jira2dashboard import rovo_figures as RF
-    got = (rovo_folder(world) / RF.FILE_NAME).read_bytes()
-    assert not got.startswith(b"\xef\xbb\xbf") and b"\r\n" not in got                     # UTF-8 without BOM, LF
-    wb = world["wb"]
-    version = retry(lambda: wb.Application.Run(f"'{wb.Name}'!modLog.WorkbookVersion", wb))
-    tables = []
-    for name in RF.TABLES:
-        table = wb.Worksheets(S.of(name)).ListObjects(name)
-        header = tuple(table.HeaderRowRange.Value[0])
-        body = table.DataBodyRange.Value if table.DataBodyRange is not None else ()
-        tables.append((S.of(name), header, [tuple(figure_value(v) for v in row) for row in body]))
-    want = RF.file_text(version, tables)
-    text = got.decode("utf-8")
-    if text != want:                                                                        # the first line that differs, not the whole file
-        bad = next(n for n, (a, b) in enumerate(zip(text.split("\n"), want.split("\n"))) if a != b)
-        raise AssertionError((bad, text.split("\n")[bad], want.split("\n")[bad], len(text), len(want)))
-    world["figures"] = text
-    assert "===== Metrics_from_excel (" in text and "===== Reconciliation_from_excel (" in text and "ART" in text
-    assert "tok-" not in text and "me@example.com" not in text and "127.0.0.1" not in text                # nothing of the connection
-
-
-@then(parsers.parse("le fichier tient en moins de {limit:d} caractères"))
-def _rovo_figures_size(world, limit):
-    assert len(world["figures"]) < limit, len(world["figures"])
-
-
-@then("l'ancien fichier vba-code.txt est effacé et la réponse de Rovo est gardée")
-def _rovo_figures_old_files(world):
-    folder = rovo_folder(world)
-    assert not (folder / "vba-code.txt").exists() and (folder / ROVO_ANSWER).exists()
-
-
-@then("l'état du tableau de bord donne le fichier, ses tables, ses lignes et le dossier")
-def _rovo_figures_status(world):
-    from jira2dashboard import rovo_figures as RF
-    status = world["status"]
-    assert status.startswith(f"{D.ROVO_DEBUG_CAPTION} | File: {RF.FILE_NAME}, {len(RF.TABLES)} tables, "), status
-    assert f"Folder: {rovo_folder(world)}" in status and "Next: in Rovo Chat" in status
-
-
-@then('le journal local décrit le run du bouton "Figures for Rovo", sans aucun chemin')
-def _rovo_figures_log(world):
-    from jira2dashboard import rovo_figures as RF
-    lines, text = logged_run(world, "button " + D.ROVO_DEBUG_CAPTION)
-    ends = [rest[0] for kind, *rest in lines if kind == "END"]
-    assert any(end.startswith(f"figures for Rovo: {len(RF.TABLES)} tables, ") for end in ends), ends
-    assert str(rovo_folder(world)) not in text                                              # no path (the home folder)
-
-
 # --- the controls of the sheet Config, AsOf empty = the clock of Jira (AL, 2026-11-29: config_controls.feature) ---------------------------
 
 def config_cell(wb, name):
@@ -2739,24 +2445,6 @@ def _click_arrow(world, name, direction):
 @then(parsers.parse('AsOf vaut "{text}"'))
 def _as_of_is(world, text):
     assert same_moment(config_cell(world["wb"], "AsOf").Value2, dt.datetime.fromisoformat(text))
-
-
-@when(parsers.parse('je charge un CSV qui donne "{value}" à OpenLogOnError'))
-def _csv_box(world, value, tmp_path):
-    path = tmp_path / "settings.csv"
-    path.write_text(f"Sheet,Row,Column,Value\n{S.of('Config')},,OpenLogOnError,{value}\n", encoding="utf-8")
-    world["status"] = macro_with(world, "ImportRovoCsvFile", str(path))
-
-
-def macro_with(world, name, *args):
-    wb = world["wb"]
-    return wb.Application.Run(f"'{wb.Name}'!modActions.{name}", *args)
-
-
-@then("OpenLogOnError est une case décochée")
-def _unchecked(world):
-    cell = config_cell(world["wb"], "OpenLogOnError")
-    assert (cell.Value, cell.CellControl.Type) == (False, XL_TYPE_CHECKBOX), world.get("status")
 
 
 @given(parsers.parse("un faux Jira avec {n:d} tickets générés dont l'horloge marque la date de référence"))

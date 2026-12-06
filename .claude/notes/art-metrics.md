@@ -15,7 +15,7 @@ Part of CLAUDE.md (section Architecture), moved here on 2026-11-29 to keep CLAUD
   `None`: not in `/field`, not in the issues, empty in its Config). The product rule was relaxed for it (`params/model.shape_problems`):
   the Team workflow is needed only when a Team project exists, and a Team project is no longer required. Its fake Jira listens on its own
   port (`Scenario.port` = 8101; the generic one keeps 8099, both can run), its copy is `out\manual_test\art-metrics\jira2dashboard4art-metrics.xlsm`
-  (own `logs\`, own Rovo CSV; `mock_workbook.copy_path`, `fill_workbook` is the one writer of the parameter sheets, also used by the Excel
+  (own `logs\`; `mock_workbook.copy_path`, `fill_workbook` is the one writer of the parameter sheets, also used by the Excel
   steps). **Run it alone:** `scripts\manual-test.ps1 -Scenario art-metrics` (fake Jira + copy + Excel, you click; `-Python` = no macro) or
   `-Scenario art-metrics -Run` (nothing to click: `mock-workbook --scenario art-metrics --run` serves it in-process, extracts with the
   macros, exports the charts to `out\manual_test\charts\art_metrics\`, saves the copy with its results, closes Excel, opens the page);

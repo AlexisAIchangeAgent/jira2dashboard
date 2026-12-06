@@ -22,8 +22,8 @@ USER = ("Config", "Projects", "Iterations", "PIs", "Workflows", "Transitions")
 JIRA = ("Issues", "StatusIntervals", "IssueLinks", "JiraIssueTypes", "JiraStatuses", "JiraWorkflows", "JiraTransitions",
         "JiraFields", "JiraProjectWorkflows", "JiraProjectFields", "JiraFieldUsage", "JiraSprints", "JiraLinkTypes", "JiraStatusCatalog", "Changelog", "PIIntervals")
 EXCEL = ("Dashboard", "Charts", "Manual", "ErrorCodes", "Steps", "StatusRules", "ItemFlow", "DailyLoad", "Metrics", "PIMetrics",
-         "PIStatusTime", "VelocityCheck", "FlowTimeCheck", "FlowEfficiencyCheck", "FlowLoadCheck", "FlowDistCheck", "MetricItems", "Reconciliation", "IterationFeatures", "IterationCharts", "DataChecks", "FillRates", "Controls", "ChartData", "FlowFormulas", "ChartSpec", "ChecksSpec", "RawTypesSpec", "RovoPromptSpec",
-         "RovoPrompt", "Run", "Errors")                  # Run and Errors: the sheets of the Python path only
+         "PIStatusTime", "VelocityCheck", "FlowTimeCheck", "FlowEfficiencyCheck", "FlowLoadCheck", "FlowDistCheck", "MetricItems", "Reconciliation", "IterationFeatures", "IterationCharts", "DataChecks", "FillRates", "Controls", "ChartData", "FlowFormulas", "ChartSpec", "ChecksSpec", "RawTypesSpec",
+         "Run", "Errors")                  # Run and Errors: the sheets of the Python path only
 
 
 def source(name: str) -> str | None:

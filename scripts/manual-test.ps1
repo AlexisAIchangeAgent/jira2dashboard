@@ -115,7 +115,7 @@ if ($LASTEXITCODE -ne 0) {
     if ($Run) { Fail "J2D-SCR-053" "the unattended run of the scenario failed (see above and scripts\logs\manual-test.log)." }
     Fail "J2D-SCR-021" "the copy could not be prepared (see above)."
 }
-# The folder of a scenario is its own: its copy, its Rovo CSV, its results (the Python path writes its xlsx next to the copy).
+# The folder of a scenario is its own: its copy, its results (the Python path writes its xlsx next to the copy).
 $folder = Join-Path $root "out\manual_test"
 $copyName = "jira2dashboard4manualtest.xlsm"
 if ($Scenario) { $folder = Join-Path $folder $Scenario; $copyName = "jira2dashboard4$Scenario.xlsm" }

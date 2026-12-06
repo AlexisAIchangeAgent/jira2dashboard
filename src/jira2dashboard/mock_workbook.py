@@ -6,10 +6,7 @@ the two PIs of the fake data in PIs. The workbook given is never changed: the on
 empty. out\\manual_test is never emptied by clean, build or vba-tests; the copy is rewritten at each run.
 With --scenario the copy is the one of that scenario alone, in out/manual_test/<scenario>/: its own Projects, Workflows,
 Transitions, Iterations and PIs (nothing of params/*.md), its fake Jira on its own port; --run also extracts and exports its charts.
-Next to it, rovo_mock_jira.csv: the same configuration as Rovo would answer it (the CSV of the button Load settings CSV), to
-try that button by hand. The connection (address, account, token, proxy) is not in it: the button never loads it.
 """
-import csv
 import datetime as dt
 import io
 import shutil
@@ -17,7 +14,6 @@ import sys
 import time
 from pathlib import Path
 
-from jira2dashboard import rovo_prompt as RP
 from jira2dashboard import sheet_names as S
 from jira2dashboard.cli.args import parser
 from jira2dashboard.excel import com
@@ -37,8 +33,6 @@ from jira2dashboard.standalone.xlsx_write import Sheet, write_xlsx
 
 COPY_NAME = "jira2dashboard4manualtest.xlsm"
 COPY = MANUAL_TEST_DIR / COPY_NAME
-CSV_NAME = "rovo_mock_jira.csv"
-CSV_NOTE = "configuration of the fake Jira (run.ps1 mock-jira)"
 FIELD_IDS = {"StoryPointsField": "story_points", "BusinessValueField": "business_value", "PIField": "pi",
              "TeamField": "team", "SprintField": "sprint", "TargetStartField": "target_start",
              "TargetEndField": "target_end"}          # Config parameter of a data check -> attribute of FieldIds
@@ -60,14 +54,10 @@ def config_values(url: str, fields: FieldIds = FieldIds(), as_of: dt.datetime = 
 
 def copy_path(scenario: Scenario | None = None) -> Path:
     """The copy to open: the generic one, or the one of a scenario in its own folder out\\manual_test\\<scenario>\\ (a separate
-    instance: its logs, its Rovo CSV and its results are not mixed with the generic copy)."""
+    instance: its logs and its results are not mixed with the generic copy)."""
     if scenario is None:
         return COPY
     return COPY.parent / scenario.name / f"jira2dashboard4{scenario.name}.xlsm"
-
-
-def csv_path(scenario: Scenario | None = None) -> Path:
-    return COPY.parent / CSV_NAME if scenario is None else copy_path(scenario).parent / f"rovo_{scenario.name}.csv"
 
 
 def iterations(first: dt.datetime = SINCE, as_of: dt.datetime = AS_OF, days: int = 14) -> list[Iteration]:
@@ -108,35 +98,6 @@ def params_book(url: str, values: dict[str, str] | None = None, scenario: Scenar
 
 def write_params_book(path: Path, url: str, values: dict[str, str] | None = None, scenario: Scenario | None = None) -> Path:
     return write_xlsx(path, params_book(url, values, scenario))
-
-
-def csv_value(value) -> str:
-    """A cell of a parameter sheet as Rovo writes it: a date as yyyy-mm-dd (with the time when it has one)."""
-    if isinstance(value, dt.datetime):
-        return f"{value:%Y-%m-%d}" if value.time() == dt.time() else f"{value:%Y-%m-%d %H:%M}"
-    return "" if value is None else str(value)
-
-
-CSV_SHEETS = (*RP.SHEET_RULES, *RP.LOADED_TOO)      # the sheets of the configuration CSV of the fake Jira: those the prompt asks and those it may load
-
-
-def rovo_csv(port: int = 8099, scenario: Scenario | None = None) -> str:
-    """The whole configuration of the fake Jira in the CSV the button Load settings CSV reads (rovo_prompt.CSV_COLUMNS), a stand-in for
-    the answer of Rovo that fills the copy of the manual test: the Config values of config_values but the connection (rovo_prompt.PROTECTED,
-    never loaded from a CSV), then every row of CSV_SHEETS (more than the prompt asks: the workbook would read them in Jira), with a BOM as
-    Excel writes a UTF-8 CSV."""
-    out = io.StringIO()
-    writer = csv.writer(out, lineterminator="\r\n")
-    writer.writerow(RP.CSV_COLUMNS)
-    for name, value in scenario_config(scenario, base_url(port)).items():
-        if name not in RP.PROTECTED:
-            writer.writerow((S.of("Config"), "", name, value, CSV_NOTE))
-    for sheet in params_book(base_url(port), scenario=scenario):
-        if S.logical(sheet.name) in CSV_SHEETS:
-            for number, row in enumerate(sheet.rows, start=1):
-                for column, value in zip(sheet.header, row):
-                    writer.writerow((sheet.name, number, column, csv_value(value), ""))
-    return "\ufeff" + out.getvalue()
 
 
 def write_iterations(ws, iterations: list[Iteration]) -> None:
@@ -278,7 +239,7 @@ def port_of(args, scenario: Scenario | None) -> int:
 
 
 def fresh_folder(folder: Path, keep: Path) -> None:
-    """The folder of a scenario before a run: the results of the previous run (xlsx of the Python path, old CSV) go, the logs stay."""
+    """The folder of a scenario before a run: the results of the previous run (xlsx of the Python path) go, the logs stay."""
     for old in folder.iterdir() if folder.is_dir() else ():
         if old.is_file() and old != keep:
             try:
@@ -314,10 +275,6 @@ def main(argv: list[str] | None = None) -> int:
         print(f"mock-workbook: {com.lost_message(copy, 'the address of the fake Jira in the sheet Config')}")
         return 1
     print(f"mock-workbook: {copy}")
-    csv_text = rovo_csv(port) if scenario is None else rovo_csv(port, scenario)
-    csv_file = csv_path(scenario)
-    csv_file.write_bytes(csv_text.encode("utf-8"))
-    print(f"mock-workbook: {csv_file} (to try Load settings CSV; type the connection by hand)")
     if args.run:
         run_scenario(copy, scenario, port, report=report_builder())
         print(f"mock-workbook: the copy holds its results: {copy}")

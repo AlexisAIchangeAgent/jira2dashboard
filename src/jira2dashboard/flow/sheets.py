@@ -16,7 +16,6 @@ from jira2dashboard.flow import dashboard_spec as D
 from jira2dashboard.flow import raw_types as RT
 from jira2dashboard import manual as M
 from jira2dashboard import error_codes as EC
-from jira2dashboard import rovo_prompt as RP
 
 EXCEL_ERRORS = {-2146826281: "#DIV/0!", -2146826246: "#N/A", -2146826259: "#NAME?", -2146826288: "#NULL!",
                 -2146826252: "#NUM!", -2146826265: "#REF!", -2146826273: "#VALUE!", -2146826254: "#CALC!"}
@@ -49,9 +48,6 @@ COMPUTE_MACRO = "modActions.BtnComputeMetrics"
 DRAW_MACRO = "modActions.BtnDrawCharts"
 CONFIG_MACRO = "modActions.BtnReadJiraConfiguration"
 PROPOSE_MACRO = "modActions.BtnProposeValues"
-ROVO_MACRO = "modActions.BtnRovoPrompt"
-ROVO_LOAD_MACRO = "modActions.BtnLoadRovoCsv"
-ROVO_DEBUG_MACRO = "modActions.BtnRovoDebug"
 
 
 def write_blueprint(wb, dash=None, button_macro: str | None = None) -> None:
@@ -71,10 +67,6 @@ def write_blueprint(wb, dash=None, button_macro: str | None = None) -> None:
     R.write_block(ws, 1, 1, [list(RT.SPEC_HEADER)] + [list(row) for row in RT.spec_rows()])
     ws.Columns("A:B").ColumnWidth = 18
     ws.Columns("F").ColumnWidth = 48
-    ws = R.add_sheet_after_last(wb, RP.SPEC_SHEET)                  # the text behind the button Prompt for Rovo
-    R.write_block(ws, 1, 1, [list(RP.SPEC_HEADER)] + [list(row) for row in RP.spec_rows()])
-    ws.Columns("A:B").ColumnWidth = 12
-    ws.Columns("C").ColumnWidth = 120
     ws = R.add_sheet_after_last(wb, "ErrorCodes")                    # the support codes: what each one means and what to check
     R.write_block(ws, 1, 1, [list(EC.HEADER)] + [list(row) for row in EC.rows()])
     ws.Range("A1:E1").Font.Bold = True
@@ -85,7 +77,7 @@ def write_blueprint(wb, dash=None, button_macro: str | None = None) -> None:
 
 def write_dashboard_frame(wb, dash, button_macro: str | None = None) -> None:
     """Title, the as-of date, the status cell (name dashStatus, its fields in the rows under it) and, with the button, the
-    buttons Rovo, Read the Jira configuration, Propose, the three steps (Extract, Compute, Draw), Cancel and the progress bar. Right after the Dashboard, the sheet
+    buttons Read the Jira configuration, Propose, the three steps (Extract, Compute, Draw), Cancel and the progress bar. Right after the Dashboard, the sheet
     Charts: its title and the team selector (B2, name dashTeam); the charts come after each extraction, on that sheet, so
     that they hide nothing of the Dashboard."""
     dash.Range("A1").Value = "Flow metrics"
@@ -116,15 +108,12 @@ def write_dashboard_frame(wb, dash, button_macro: str | None = None) -> None:
     dash.Activate()
     if button_macro:
         R.add_progress_bar(dash, D.BAR_CELL, D.BUTTON_WIDTH, D.BAR_HEIGHT)
-        for cell, caption, macro in ((D.ROVO_CELL, D.ROVO_CAPTION, ROVO_MACRO),
-                                     (D.ROVO_LOAD_CELL, D.ROVO_LOAD_CAPTION, ROVO_LOAD_MACRO),
-                                     (D.CONFIG_CELL, D.CONFIG_CAPTION, CONFIG_MACRO),
+        for cell, caption, macro in ((D.CONFIG_CELL, D.CONFIG_CAPTION, CONFIG_MACRO),
                                      (D.PROPOSE_CELL, D.PROPOSE_CAPTION, PROPOSE_MACRO),
                                      (D.EXTRACT_CELL, D.EXTRACT_CAPTION, button_macro),
                                      (D.COMPUTE_CELL, D.COMPUTE_CAPTION, COMPUTE_MACRO),
                                      (D.DRAW_CELL, D.DRAW_CAPTION, DRAW_MACRO),
-                                     (D.CANCEL_CELL, D.CANCEL_CAPTION, CANCEL_MACRO),
-                                     (D.ROVO_DEBUG_CELL, D.ROVO_DEBUG_CAPTION, ROVO_DEBUG_MACRO)):
+                                     (D.CANCEL_CELL, D.CANCEL_CAPTION, CANCEL_MACRO)):
             R.add_macro_button(dash, cell, caption, macro, D.BUTTON_WIDTH, D.BUTTON_HEIGHT)
 
 

@@ -22,12 +22,6 @@ Fonctionnalité: La feuille Config évite les fautes de frappe, et AsOf vide pre
     Alors AsOf vaut "2027-11-02 19:00"
 
   @excel
-  Scénario: Load settings CSV coche ou décoche une case sans la remplacer par un texte
-    Soit le classeur à livrer
-    Quand je charge un CSV qui donne "No" à OpenLogOnError
-    Alors OpenLogOnError est une case décochée
-
-  @excel
   Scénario: AsOf vide : l'extraction prend l'heure de Jira, le classeur la garde et les chiffres sont ceux de la référence
     Soit un faux Jira avec 60 tickets générés dont l'horloge marque la date de référence
     Et le classeur à livrer dont la feuille Config pointe sur ce faux Jira avec FlowLoadMode "A"

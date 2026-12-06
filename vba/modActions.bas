@@ -4,7 +4,6 @@ Option Explicit
 '   1. Extract from Jira     (BtnExtract)          reads Jira into the raw sheets; the results of the previous computation are deleted
 '   2. Compute the metrics   (BtnComputeMetrics)   the status rules again (modExtract.RefreshRules), then the tables and formulas; no call to Jira
 '   3. Draw the charts       (BtnDrawCharts)       the charts from the tables; no call to Jira
-' then Figures for Rovo (BtnRovoDebug, last): every table the charts read in one text file for Rovo (modRovoDebug); no call to Jira
 ' Trivial entry points (like modButtons): the scenarios of flow_excel.feature run them against the fake Jira.
 ' A button macro must be a Public Sub without arguments.
 '
@@ -26,7 +25,6 @@ Private Const CHARTS_SHEET As String = "Charts"    ' the sheet of the charts (fl
 Private Const EXTRACT_CAPTION As String = "1. Extract from Jira"        ' the captions of the buttons (flow/dashboard_spec)
 Private Const COMPUTE_CAPTION As String = "2. Compute the metrics"
 Private Const DRAW_CAPTION As String = "3. Draw the charts"
-Private Const ROVO_DEBUG_CAPTION As String = "Figures for Rovo"
 ' The mandatory parameters the metrics need (the extraction checks its own: modExtract.EXTRACT_PARAMETERS)
 Private Const COMPUTE_PARAMETERS As String = "FlowLoadMode,PredictabilityMode,FeatureTypes,FillRateThreshold"
 Private mNextProc As String                ' the string given to OnTime: Schedule:=False needs the same one
@@ -259,118 +257,6 @@ Private Sub SpinAsOfBy(ByVal unit As String)
 Failed:
     Beep                                                           ' a click on an arrow never opens a dialog
 End Sub
-
-Public Sub BtnRovoPrompt()
-    ' Writes the prompt for Rovo into the sheet RovoPrompt (modParams.WriteRovoPrompt) and selects its lines: Ctrl+C, then paste
-    ' into Rovo. The workbook never sends it anywhere. Not while an extraction runs (the sheet would change under it).
-    Dim num As Long, desc As String, n As Long, ws As Object
-    If mBusy Then Beep: Exit Sub
-    On Error GoTo Failed
-    LogRunStart "button Prompt for Rovo", LogLevelSetting()            ' a run of the log, as the other buttons
-    LogParameters ThisWorkbook
-    RequireEditable
-    LogBegin "prompt for Rovo"
-    n = WriteRovoPrompt(ThisWorkbook)
-    LogEnd "prompt for Rovo: " & n & " lines"
-    Set ws = ThisWorkbook.Worksheets(SheetName(SHEET_ROVO))
-    ws.Activate
-    ws.Range(ws.Cells(1, 1), ws.Cells(n, 1)).Select
-    ShowProgress -1, "Rovo prompt | Lines: " & n & ", selected in the sheet " & SheetName(SHEET_ROVO) & _
-                     " | Next: Ctrl+C, paste into Rovo, save its CSV answer, then click Load settings CSV and choose the file"
-    LogRunEnd "ok"
-    Exit Sub
-Failed:
-    num = Err.Number: desc = Err.Description
-    LogError "BtnRovoPrompt", num, desc
-    LogRunEnd "stopped"
-    EndRunStopped num, desc
-End Sub
-
-Public Sub BtnRovoDebug()
-    ' Figures for Rovo (AL, 2026-11-29: the code of v0.21.0 was too big a file for Rovo): writes figures.txt into the folder rovo-debug next to the
-    ' workbook (modRovoDebug.WriteFigures): every table the charts are drawn from, and the tables that count each metric again. The workbook sends
-    ' nothing: the user uploads the file into Rovo Chat. The log gets counts only.
-    Dim num As Long, desc As String, folder As String, parts() As String
-    If mBusy Then Beep: Exit Sub
-    On Error GoTo Failed
-    LogRunStart "button " & ROVO_DEBUG_CAPTION, LogLevelSetting()
-    LogParameters ThisWorkbook
-    RequireEditable
-    folder = RovoDebugFolder(ThisWorkbook.Path, Environ$("LOCALAPPDATA"), Environ$("TEMP"))
-    LogBegin "figures for Rovo"
-    parts = Split(WriteFigures(ThisWorkbook, folder), "|")
-    LogEnd "figures for Rovo: " & parts(0) & " tables, " & parts(1) & " rows, " & parts(2) & " characters"
-    ShowProgress -1, ROVO_DEBUG_CAPTION & " | File: " & FIGURES_FILE & ", " & parts(0) & " tables, " & parts(1) & " rows, " & parts(2) & _
-                     " characters | Folder: " & folder & " | Next: in Rovo Chat, + then Upload a file, then ask why a figure is what it is"
-    LogRunEnd "ok"
-    Exit Sub
-Failed:
-    num = Err.Number: desc = Err.Description
-    LogError "BtnRovoDebug", num, desc
-    LogRunEnd "stopped"
-    EndRunStopped num, desc
-End Sub
-
-Public Sub BtnLoadRovoCsv()
-    ' Asks for the CSV that Rovo answered (the prompt of the button Prompt for Rovo) in a dialog that opens in the folder of
-    ' the workbook (the file may be anywhere), then loads its values into the parameter sheets (modParams.ImportRovoCsv). The
-    ' user confirms first: the rows of the sheets in the file replace the current rows.
-    Dim num As Long, desc As String, file As Variant, summary As String, folder As String
-    If mBusy Then Beep: Exit Sub
-    On Error GoTo Failed
-    LogRunStart "button Load settings CSV", LogLevelSetting()         ' every click is a run of the log, a cancel too
-    LogParameters ThisWorkbook                                       ' the values before the load
-    RequireEditable
-    folder = ThisWorkbook.Path
-    If Len(folder) > 0 Then
-        On Error Resume Next
-        ChDrive folder: ChDir folder                                     ' the dialog opens in the folder of the workbook
-        On Error GoTo Failed
-    End If
-    file = Application.GetOpenFilename("CSV files (*.csv),*.csv", , "The CSV answered by Rovo")
-    If VarType(file) = vbBoolean Then
-        ShowProgress -1, "Settings CSV | Result: no file chosen, nothing loaded"
-        LogRunEnd "cancelled: no file chosen"
-        Exit Sub
-    End If
-    If MsgBox("Load " & Mid$(file, InStrRev(file, "\") + 1) & " into the parameter sheets?" & vbLf & vbLf & _
-              "The Value of each parameter of " & SheetName("Config") & " that the file gives replaces the current one. For every " & _
-              "other sheet in the file (" & SheetName("Projects") & ", " & SheetName("Iterations") & ", " & SheetName("PIs") & ", " & _
-              SheetName("Workflows") & ", " & SheetName("Transitions") & ") all the current rows are replaced by its rows. " & _
-              "Save a copy of the workbook first if you want to keep the current values.", vbOKCancel + vbQuestion, _
-              "Load settings CSV") <> vbOK Then
-        ShowProgress -1, "Settings CSV | Result: cancelled, nothing loaded"
-        LogRunEnd "cancelled: not confirmed"
-        Exit Sub
-    End If
-    summary = ImportRovoCsvFile(CStr(file))
-    ShowProgress -1, summary
-    LogRunEnd "ok"
-    Exit Sub
-Failed:
-    num = Err.Number: desc = Err.Description
-    LogError "BtnLoadRovoCsv", num, desc
-    LogRunEnd "stopped"
-    EndRunStopped num, desc
-End Sub
-
-Public Function ImportRovoCsvFile(ByVal path As String) As String
-    ' The work of BtnLoadRovoCsv without the dialogs (the tests and other macros use it): the step "settings CSV" of the run of
-    ' the button. Called alone (no run in progress), it is a run of its own, as a button: its RUN line, the parameters before
-    ' the load, the step and its time, RUN end. An error goes up to the caller. The summary is not logged: it quotes names
-    ' read in the CSV.
-    Dim summary As String, own As Boolean
-    own = Not LogRunActive()
-    If own Then
-        LogRunStart "button Load settings CSV", LogLevelSetting()
-        LogParameters ThisWorkbook                                   ' the values before the load
-    End If
-    LogBegin "settings CSV"
-    summary = ImportRovoCsv(ThisWorkbook, path)
-    LogEnd "settings CSV loaded"
-    If own Then LogRunEnd "ok"
-    ImportRovoCsvFile = summary
-End Function
 
 Public Sub ExtractSlice()
     ' Called by Application.OnTime: one step, then the next call is scheduled. Keep it short (UI thread).

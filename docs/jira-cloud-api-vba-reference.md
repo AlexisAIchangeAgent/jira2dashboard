@@ -112,7 +112,6 @@ Protect against double clicks with a module flag (`If gBusy Then Exit Sub`). Set
 | `DataChecks` | One row per anomaly: CheckId, Severity, IssueKey, Team, Field, Found value, Expected, Rule, Fix hint | Checks |
 | `MissingData` | Fields or objects missing for flow metrics and for Plans (see `safe-flow-metrics-and-data-checks.md`) | Checks |
 | `RawFields` | Narrow raw values for the checks: Key, FieldId, JSON (cut at 32 767), only for the fields the checks need | Extract |
-| `RovoCompare` | CheckId, Excel count, saved filter count, Rovo count, exact/estimated, difference, comment (counts typed by the user; see `rovo-guide.md` section 9) | Checks + user |
 | `ItemFlow`, `DailyLoad`, `Metrics` | Intermediate and final flow metric tables, with formulas visible | Compute |
 | `Tests_<module>` | Inputs and outputs of the tests of one module (fixtures visible to the user) | Tests |
 | `TestResults` | TestId, Area, Description, Input, Expected, Actual, Result OK/KO, RunAt | Tests |

@@ -32,7 +32,7 @@ powershell -ExecutionPolicy Bypass -File scripts\setup.ps1        # create .venv
 .\scripts\run.ps1 check-machine   # 24 checks of the machine (Excel, VBA trust, what Excel writes stays, macro of the workbook)
 .\scripts\run.ps1 diagnose        # paste-ready report when the macros are blocked (hashes, Mark of the Web, Office, security products)
 .\scripts\run.ps1 mock-jira       # fake Jira on http://127.0.0.1:8099 (--anomalies: with the known data anomalies)
-.\scripts\run.ps1 mock-workbook   # the filled copy out\manual_test\jira2dashboard4manualtest.xlsm and its Rovo CSV (--port, --workbook)
+.\scripts\run.ps1 mock-workbook   # the filled copy out\manual_test\jira2dashboard4manualtest.xlsm (--port, --workbook)
 .\scripts\run.ps1 build           # delivery workbook out\release\jira2dashboard.xlsm (--out name.xlsm: to out\inter)
 .\scripts\run.ps1 clean           # empty out\inter except the test caches and the logs (build and vba-tests do it first)
 .\scripts\run.ps1 extract         # Python path without VBA: Jira -> jira2dashboard.xlsx (values + SVG charts)
@@ -125,7 +125,6 @@ before changing it, and update it in the same change.** The rules below are thos
 | [`extraction.md`](.claude/notes/extraction.md) | AsOf empty = the clock of Jira, the VBA extraction and its three buttons, the Changelog sheet, dates and times, Propose values from Jira, Read the Jira configuration, the fake Jira |
 | [`python-path.md`](.claude/notes/python-path.md) | `run.ps1 extract` (Python without VBA) and `run.ps1 compute` (`--check`) |
 | [`support-and-logs.md`](.claude/notes/support-and-logs.md) | support codes `J2D-...`, the logs (VBA and python.log), the health fields after a run, the column types of the raw sheets |
-| [`rovo.md`](.claude/notes/rovo.md) | Prompt for Rovo and Load settings CSV, Figures for Rovo, the Rovo agents of `rovo/` |
 
 - **Python generates, Excel computes.** `build_workbook.py` writes the parameter sheets, the plan (`FlowFormulas`, `ChartSpec`, `ChecksSpec`) and
   the VBA; VBA writes only raw data; **every figure is an Excel formula**. Add a metric or a check by editing the plan (`flow/formulas.py`,
@@ -137,7 +136,7 @@ before changing it, and update it in the same change.** The rules below are thos
   (`Config_from_user`): `tests/unit/test_sheet_names_in_messages.py` refuses "the Config sheet".
 - **Parameters live in the workbook, never in code** (no status, team or column literal in VBA: a guard test). A new Config parameter: its row in
   `params/config.md` and `params/model.CONFIG_PARAMETERS`, `modLog.SHOWN_PARAMETERS`, the row count of `params.feature`, `mockjira/config.py` if the
-  fake Jira answers it, `rovo_prompt` keep/skip. A check box of Config holds a boolean: its writers write one.
+  fake Jira answers it. A check box of Config holds a boolean: its writers write one.
 - **Dates are UTC**; `modText.ParseJiraDate` = `mapping.parse_jira_date`, a date of a history is found by its value. AsOf empty = the moment of
   the EXTRACTION (kept in `J2D_AsOfUsed`), never a new now at 2. Compute.
 - **Every error carries a support code** (`error_codes.py`): a new `Err.Raise vbObjectError + n` needs its `Case n` in `modLog.ErrorCode` and a row;
@@ -147,7 +146,7 @@ before changing it, and update it in the same change.** The rules below are thos
 - **The real workbook is the proof:** `-Run` and `manual-test` use `out\release`: run `build` after a VBA change. The manual (`manual.py`) has
   pinned limits (420 characters a line, 10 500 in all).
 
-Domain decisions and the metric definitions are in `docs/` (7 md files, **never edit them** unless AL says so: he allowed it on 2026-11-18 for the removal of `FieldMapping`, `Order` and `Type`, on 2026-11-25 for the PI rule and the removal of DC29). The handoff file `claude-code-handoff.md` was deleted
+Domain decisions and the metric definitions are in `docs/` (6 md files; since 2026-12-06 AL allows editing them without asking: keep them in step with the code). The handoff file `claude-code-handoff.md` was deleted
 on 2026-11-06; its last version is `git show 6a93cdd:claude-code-handoff.md` (section 7: COM traps, 8b: open defect, 8c: Jira calls, and the roadmap).
 `README.md` (English) is the engineering guide: keep it concise,
 tables rather than code blocks for lists, never the word "client" nor the vendor or product name of the endpoint protection
@@ -165,7 +164,7 @@ then `mermaid.parse`), and check every `](#anchor)` link against the headings.
 3. Python path: `standalone/results.py` (+ its `Sheet(...)` in `__main__`) and `charts_svg.chart_pictures` (a new SERIES branch goes BEFORE the PI-axis one); its keys in `standalone/check.TABLE_KEYS` (compute --check).
 4. Pinned numbers: `test_run_vba_tests_pure` (markers, `FLB` range), `T_FlowBuild` ("N charts"), `test_blueprint` (`[CHARTS_SHEET] * n`), `test_dashboard_spec`
    (the chart list), `chart_blocks` / `_series` / the "== N" check of `tests/steps/test_flow_excel.py`, "N charts" in README, `manual.py`,
-   `rovo/confluence_flow_metrics_page.md`, `tests/art_report.py` (the figure count).
+   `tests/art_report.py` (the figure count).
 5. Then `build` before `manual-test -Run`, `vba-reviewer` before `vba-tests`, and the generic `flow_excel.feature` compares the new table with the
    reference cell by cell (check that its data holds real figures, not only gaps).
 6. **A column of `ItemFlow` reads only columns defined BEFORE it** (`test_flow_formulas` enforces it: `Team` read `[@IsFeature]`, defined later; use `check_formulas.in_list`
@@ -280,7 +279,7 @@ then `mermaid.parse`), and check every `](#anchor)` link against the headings.
   at 61507d1 on 2026-11-12, `T_FlowBuild` alone 0 in 10). Measured as this defect then; still run the A/B above before
   dismissing a new crash there. `vba-tests` loses Excel at `BEGIN flow sheets: charts` (T_FlowBuild) too: 4 runs in about 14 on
   2026-11-13, none tied to a change: rerun up to 3 times. A `T_` test that builds the tables again AFTER `T_FlowBuild` lost Excel at its
-  `BEGIN flow sheets: prepare` 7 runs in 7 as the LAST test of `vba-tests --offline` (`T_RovoDebug`, 2026-11-26), and passed right after `T_FlowBuild`: keep
+  `BEGIN flow sheets: prepare` 7 runs in 7 as the LAST test of `vba-tests --offline` (`T_RovoDebug`, 2026-11-26, since removed), and passed right after `T_FlowBuild`: keep
   such a test there. The cause was not found. Rerun before suspecting a change.
 - **Jira API documentation:** the Atlassian MCP is not connected (only its authenticate tools) and a real site is never authenticated (hard constraint). Read the
   official OpenAPI schema with Context7 (`/openapi/dac-static_atlassian_cloud_jira_platform_swagger-v3_v3_json`, and Jira Software `.../swagger.v3.json`) or WebFetch of
@@ -412,9 +411,8 @@ then `mermaid.parse`), and check every `](#anchor)` link against the headings.
 ## Roadmap not done yet (ask before starting)
 
 Real test at the client machine is still to be done by AL.
-Pending: a workflow per issue type (scenarios written, not bound; bind them once the client confirms the need); the Rovo
-agents to try at the client: Settings Analyser (its section 5) and ART Flow Steering (its section 6). For the second,
-also check whether a custom skill can be attached to a Studio agent.
+Pending: a workflow per issue type (scenarios written, not bound; bind them once the client confirms the need).
+Rovo (the buttons Prompt for Rovo, Load settings CSV, Figures for Rovo and the agents of `rovo/`) was removed on 2026-12-06 (AL).
 Pending, asked of AL (2026-11-07), not started: a lighter JSON object. The extraction of the fake Jira (1 244 issues) takes
 24 s, of which the parse of the JSON is about 15 s (5 s for the search, 10 s for the changelogs): each JSON object is a
 `Scripting.Dictionary`, and the first call on a fresh one costs about 0.65 ms on the dev machine (a `Collection` costs

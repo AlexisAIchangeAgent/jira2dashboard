@@ -50,8 +50,7 @@ def test_the_manual_names_only_sheets_of_the_workbook():
 
 def test_the_buttons_have_their_section_in_the_order_of_the_dashboard():
     headings = [text for kind, text in manual.manual(MANDATORY) if kind == manual.HEADING]
-    captions = (D.ROVO_CAPTION, D.ROVO_LOAD_CAPTION, D.CONFIG_CAPTION, D.PROPOSE_CAPTION, D.EXTRACT_CAPTION, D.COMPUTE_CAPTION, D.DRAW_CAPTION,
-                D.ROVO_DEBUG_CAPTION)
+    captions = (D.CONFIG_CAPTION, D.PROPOSE_CAPTION, D.EXTRACT_CAPTION, D.COMPUTE_CAPTION, D.DRAW_CAPTION)
     at = [headings.index(f'Button "{caption}"') for caption in captions]
     assert at == sorted(at)
 

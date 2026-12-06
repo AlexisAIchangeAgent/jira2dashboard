@@ -30,7 +30,7 @@ Part of CLAUDE.md (section Architecture), moved here on 2026-11-29 to keep CLAUD
   `Done outside the iterations: N of M` (no metric counts a ticket done outside every iteration: the usual cause of empty charts), `Without a team`,
   `Statuses not in Workflows` (their names), `Cells in error: Table.Column x n` (a formula that fails on real data; the charts' own #N/A are not read).
   Since 2026-11-22 (AL: "flow metrics are still not computable") also, in this order: `No start status: Feature, Team` and `No Wait status` first, then
-  `Started in the second of the backlog entry`, `AsOf before the data`, `VelocityCheck gap`; they run in a log step `health`. Since 2026-11-27 (AL, after Rovo read the
+  `Started in the second of the backlog entry`, `AsOf before the data`, `VelocityCheck gap`; they run in a log step `health`. Since 2026-11-27 (AL, after a reading of the
   client's log), right after `Statuses not in Workflows`: `Statuses unknown to Jira` (an exception or a start status whose key no catalog, current status or history
   holds: the client's "À déployer" for Jira's "A déployer"; `WARN J2D-CFG-017`) and `Fields empty in every ticket` (a `...Field` of Config set while its Issues column
   is empty, "not a field id" for a name such as "Activité"; `health.FIELD_COLUMNS` = the pairs of `modHealth.EmptyFields`; `WARN J2D-CFG-018`). **The Python twin is `flow/health.py`**

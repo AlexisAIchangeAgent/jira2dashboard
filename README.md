@@ -49,7 +49,6 @@ fake Jira with `.\scripts\stop-mock.ps1`. Excel may crash after the last search 
 |---|---|---|
 | `jira2dashboard.xlsm` | The workbook to deliver. Needs Excel only. Also the one file of each GitHub release. | `run.ps1 build` |
 | `jira2dashboard.xlsx` | Fallback when macros cannot run: values and SVG charts. | `run.ps1 extract` |
-| `rovo/*.md` | Rovo Studio agents that read the published figures. | Written by hand |
 
 - Windows 11, Excel for Microsoft 365 or Excel 2024 (dynamic array formulas, TEXTSPLIT). Python builds and tests the
   workbook; its runtime is pywin32 + the standard library.
@@ -107,14 +106,13 @@ Excel tables keep the logical names (`Config`, `Issues[Key]`); `sheet_names.py` 
 
 | Sheets | Content | Written by |
 |---|---|---|
-| `Dashboard_from_excel`, `Manual_from_excel`, `Charts_from_excel` | Progress bar and buttons stacked in `A2:A20` (the three steps: 1. Extract from Jira, 2. Compute the metrics, 3. Draw the charts; then Cancel and Figures for Rovo), status `A22` and one row per field under it; user manual; the 10 charts and their team `B2` | build |
+| `Dashboard_from_excel`, `Manual_from_excel`, `Charts_from_excel` | Progress bar and buttons stacked in `A2:A14` (the three steps: 1. Extract from Jira, 2. Compute the metrics, 3. Draw the charts; then Cancel), status `A22` and one row per field under it; user manual; the 10 charts and their team `B2` | build |
 | `ErrorCodes_from_excel`, `Steps_from_excel` | The support codes (what each means and what to check); the steps of the last run | build, VBA |
 | `Config_from_user`, `Projects_from_user`, `Iterations_from_user`, `PIs_from_user`, `Workflows_from_user`, `Transitions_from_user` | Parameters | build, then user |
 | `Issues_from_Jira`, `StatusIntervals_from_Jira`, `IssueLinks_from_Jira` | Raw data (values) | VBA |
 | `Controls_from_excel`, `ItemFlow_from_excel`, `DailyLoad_from_excel`, `Metrics_from_excel`, `PIMetrics_from_excel`, `PIStatusTime_from_excel`, `VelocityCheck_from_excel`, `FlowTimeCheck_from_excel`, `FlowEfficiencyCheck_from_excel`, `FlowLoadCheck_from_excel`, `FlowDistCheck_from_excel`, `MetricItems_from_excel`, `Reconciliation_from_excel`, `IterationFeatures_from_excel`, `IterationCharts_from_excel`, `FillRates_from_excel`, `DataChecks_from_excel`, `ChartData_from_excel` | Results (formulas) | VBA |
 | `FlowFormulas_from_excel`, `ChartSpec_from_excel`, `ChecksSpec_from_excel`, `RawTypesSpec_from_excel` | The plan. Do not edit. | build |
 | `JiraIssueTypes_from_Jira`, `JiraStatuses_from_Jira`, `JiraWorkflows_from_Jira`, `JiraTransitions_from_Jira`, `JiraFields_from_Jira` | Proposals read from Jira (workflows and moves end with the column Project) | VBA |
-| `RovoPromptSpec_from_excel`, `RovoPrompt_from_excel` | The text behind the button Prompt for Rovo, and the prompt it writes (a CSV answer is asked: Sheet, Row, Column, Value, Note); the button Load settings CSV loads that answer into Config and the parameter sheets | Python (spec), VBA |
 | `JiraProjectWorkflows_from_Jira`, `JiraProjectFields_from_Jira`, `JiraFieldUsage_from_Jira` | Per project: workflow and issue types; fields of the create screen; fields filled in one page of issues | VBA |
 | `PIIntervals_from_Jira` | The PI field of each ticket through time, from its changelog: one row per stretch with a PI (from, to, still open); Feature Predictability counts what was engaged at the start of the PI | VBA |
 | `Changelog_from_Jira` | Every changelog item of the tickets read (all fields, no author, texts cut at 255 characters, no value for assignee, reporter, creator), the date read and as Jira sent it | VBA |
@@ -129,12 +127,12 @@ Excel tables keep the logical names (`Config`, `Issues[Key]`); `sheet_names.py` 
 | `src/jira2dashboard/standalone/` | Python extraction without VBA |
 | `src/jira2dashboard/mockjira/` | The fake Jira |
 | `src/jira2dashboard/excel/`, `testbench/`, `cli/` | COM layer, VBA test runner, `check-machine` |
-| `src/jira2dashboard/*.py` | `build_workbook`, `clean`, `diagnose`, `error_codes`, `manual`, `mock_workbook`, `paths`, `rovo_prompt`, `version` |
+| `src/jira2dashboard/*.py` | `build_workbook`, `clean`, `diagnose`, `error_codes`, `manual`, `mock_workbook`, `paths`, `version` |
 | `vba/` | 16 modules; 13 delivered (`modTests`, `modButtons`, `modBackground` are test only) |
 | `params/` | Parameter tables (section [8](#8-configuration)) |
 | `tests/` | `unit/` (no Excel), `features/` + `steps/` (Gherkin), `integration/`, `ps/` (Pester tests of the scripts) |
 | `scripts/` | PowerShell entry points and their `.cmd` launchers (section [6](#6-scripts-and-commands)); `logs/` holds the log of the last run of each |
-| `docs/`, `rovo/` | Domain references (frozen); Rovo agents and Confluence template |
+| `docs/` | Domain references |
 | `pyproject.toml`, `requirements.txt` | pytest and coverage settings; the one list of dependencies (pywin32, test tools) |
 | `CLAUDE.md`, `.claude/`, `archive/` | Notes and settings for Claude Code, old probe scripts; left out of GitHub's "Source code" archives |
 | `out/release/`, `out/manual_test/` | Delivered files; manual-test copy; `out/manual_test/charts/index.html` opens the charts of the Excel tests (SVG, click to zoom, PNG beside), replaced at each run. Never cleaned. |

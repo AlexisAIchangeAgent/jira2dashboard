@@ -1,10 +1,7 @@
 """The copy of a workbook for a manual test against the fake Jira: what goes into Config, Iterations and PIs."""
-import csv
 import datetime as dt
-import io
 
 from jira2dashboard import clean
-from jira2dashboard import rovo_prompt as RP
 from jira2dashboard import mock_workbook as M
 from jira2dashboard import sheet_names as S
 from jira2dashboard.mockjira.anomalies import PI, PI_WINDOW
@@ -19,30 +16,6 @@ def test_the_config_points_to_the_fake_jira_on_the_port_with_its_account_and_ref
     values = M.config_values(M.base_url(8099))
     assert {k: values[k] for k in ("BaseUrl", "Email", "ApiToken", "AsOf")} == {
         "BaseUrl": "http://127.0.0.1:8099", "Email": MOCK_EMAIL, "ApiToken": MOCK_TOKEN, "AsOf": "2026-11-03 18:00"}
-
-
-def test_the_rovo_csv_gives_the_configuration_of_the_fake_jira_but_never_the_connection():
-    text = M.rovo_csv()
-    assert text.startswith("\ufeffSheet,Row,Column,Value,Note\r\n")
-    rows = list(csv.reader(io.StringIO(text.removeprefix("\ufeff"))))[1:]
-    config = {column: value for sheet, _row, column, value, _note in rows if sheet == S.of("Config")}
-    assert config["AsOf"] == f"{AS_OF:%Y-%m-%d %H:%M}" and config["StoryPointsField"] == FieldIds().story_points
-    assert not set(config) & set(RP.PROTECTED)                                  # the button never loads them anyway
-    cells = {(sheet, int(row), column): value for sheet, row, column, value, _note in rows if sheet != S.of("Config")}
-    first = M.iterations()[0]
-    assert cells[(S.of("Iterations"), 1, "Iteration-label")] == first.name and cells[(S.of("Iterations"), 1, "Start")] == f"{first.start:%Y-%m-%d}"
-    assert len([1 for sheet, row, column in cells if sheet == S.of("Iterations") and column == "End"]) == len(M.iterations())
-    assert cells[(S.of("PIs"), 1, "PI")] == PI
-    assert {S.logical(sheet) for sheet, _row, _column in cells} == set(M.CSV_SHEETS)          # more than the prompt asks: the copy is complete
-    assert set(RP.SHEET_RULES) <= set(M.CSV_SHEETS)
-    projects = next(sheet for sheet in load_all() if sheet.name == "Projects")
-    assert len([1 for sheet, _row, column in cells if sheet == S.of("Projects") and column == "Project"]) == len(projects.rows)
-
-
-def test_a_date_reads_as_rovo_writes_it():
-    assert M.csv_value(dt.datetime(2026, 10, 5)) == "2026-10-05"
-    assert M.csv_value(dt.datetime(2026, 11, 3, 18, 0)) == "2026-11-03 18:00"
-    assert M.csv_value(None) == "" and M.csv_value(3) == "3"
 
 
 def test_the_reference_date_is_the_one_of_the_generated_data():
@@ -127,7 +100,6 @@ def test_a_copy_that_does_not_hold_the_fill_is_named_with_its_code_not_left_for_
     assert M.main(["--workbook", str(source)]) == 1
     out = capsys.readouterr().out
     assert "J2D-SYS-013" in out and "endpoint protection" in out and "check-machine" in out
-    assert not (M.COPY.parent / M.CSV_NAME).exists()
 
 
 def test_the_messages_of_the_com_layer_carry_codes_of_the_table():
@@ -147,10 +119,9 @@ def test_a_scenario_has_its_own_port_folder_and_copy_so_the_generic_manual_test_
     from jira2dashboard.mockjira.scenarios import get
     scenario = get("art-metrics")
     assert scenario.port == 8101 != 8099
-    assert M.copy_path(None) == M.COPY and M.csv_path(None) == M.COPY.parent / M.CSV_NAME
+    assert M.copy_path(None) == M.COPY
     copy = M.copy_path(scenario)
     assert (copy.parent.parent, copy.parent.name, copy.name) == (M.COPY.parent, "art-metrics", "jira2dashboard4art-metrics.xlsm")
-    assert M.csv_path(scenario) == copy.parent / "rovo_art-metrics.csv"
 
 
 def test_the_scripts_use_the_port_of_the_scenario():
@@ -204,10 +175,9 @@ def test_main_writes_the_copy_of_a_scenario_in_its_own_folder(tmp_path, monkeypa
     monkeypatch.setattr(M, "fill_copy", fill)
     assert M.main(["--workbook", str(source), "--scenario", "art-metrics"]) == 0
     folder = tmp_path / "out" / "art-metrics"
-    assert (folder / "jira2dashboard4art-metrics.xlsm").is_file() and (folder / "rovo_art-metrics.csv").is_file()
+    assert (folder / "jira2dashboard4art-metrics.xlsm").is_file()
     assert seen["url"] == "http://127.0.0.1:8101"                                 # the port of the scenario, not 8099
     assert not (tmp_path / "out" / M.COPY_NAME).exists()                          # the generic copy is not touched
-    assert "rovo_art-metrics.csv" in capsys.readouterr().out
 
 
 # --- --run: the scenario alone, unattended: serve it, extract with the macros of the copy, export the charts, save, close ------
@@ -334,7 +304,7 @@ def test_a_scenario_folder_loses_the_results_of_the_last_run_but_keeps_its_logs(
     (tmp_path / "logs").mkdir()
     (tmp_path / "logs" / "jira2dashboard.log").write_text("RUN")
     (tmp_path / "jira2dashboard.xlsx").write_text("old results")
-    (tmp_path / "rovo_art-metrics.csv").write_text("old")
+    (tmp_path / "old.csv").write_text("old")
     keep = tmp_path / "jira2dashboard4art-metrics.xlsm"
     keep.write_text("copy")
     M.fresh_folder(tmp_path, keep)

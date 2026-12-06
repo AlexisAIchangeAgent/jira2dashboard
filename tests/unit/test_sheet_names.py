@@ -38,7 +38,7 @@ def test_no_sheet_is_in_two_sources_and_every_name_fits_the_31_characters_of_exc
 
 @pytest.mark.parametrize("name, source", [("Projects", "user"), ("PIs", "user"), ("StatusIntervals", "jira"),
                                           ("IssueLinks", "jira"), ("ItemFlow", "excel"), ("Dashboard", "excel"),
-                                          ("Charts", "excel"), ("Manual", "excel"), ("RovoPromptSpec", "excel")])
+                                          ("Charts", "excel"), ("Manual", "excel"), ("ChartSpec", "excel")])
 def test_the_source_of_a_sheet(name, source):
     assert S.source(name) == source
 

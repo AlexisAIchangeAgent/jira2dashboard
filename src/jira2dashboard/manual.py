@@ -8,7 +8,7 @@ buttons, and a section to check the figures.
 from jira2dashboard import sheet_names as S
 from jira2dashboard.flow.checks import CHECKS
 from jira2dashboard.flow.dashboard_spec import (CANCEL_CAPTION, COMPUTE_CAPTION, CONFIG_CAPTION, DRAW_CAPTION, EXTRACT_CAPTION, PROPOSE_CAPTION,
-                                                ROVO_CAPTION, ROVO_DEBUG_CAPTION, ROVO_LOAD_CAPTION, STATUS_CELL)
+                                                STATUS_CELL)
 from jira2dashboard.flow.reconciliation import CONTROLS
 from jira2dashboard.params.model import TYPED_AT_CLIENT
 
@@ -32,8 +32,7 @@ def first_steps() -> list[str]:
         f"First time: do these steps in this order (details: sheet {S.of(MANUAL_SHEET)})",
         f"1. Sheet {CONFIG}: fill every value whose Mandatory is True. {', '.join(TYPED_AT_CLIENT)} are empty in a new workbook.",
         f"2. Sheet {PROJECTS}: the KEYS of your Jira projects (ABC as in ABC-123; a new workbook holds example keys), one of them the "
-        f"Program. Sheets {ITERATIONS} and {PIS}: your calendar. "
-        f'"{ROVO_CAPTION}" and "{ROVO_LOAD_CAPTION}" can fill them with Rovo.',
+        f"Program. Sheets {ITERATIONS} and {PIS}: your calendar.",
         f'3. Click "{PROPOSE_CAPTION}" (or "{CONFIG_CAPTION}" to only read Jira), then check the yellow cells it wrote.',
         f"4. Sheet {WORKFLOWS}: type only what Jira cannot say (a status that waits, a Done status that is no delivery).",
         f'5. Click "{EXTRACT_CAPTION}" ("{CANCEL_CAPTION}" stops it), then "{COMPUTE_CAPTION}", then "{DRAW_CAPTION}". '
@@ -54,8 +53,8 @@ def manual(mandatory: tuple[str, ...]) -> list[tuple[str, str]]:
         ]),
         ("The sheets", [
             LEGEND,
-            f"Do not edit {S.of('FlowFormulas')}, {S.of('ChartSpec')}, {S.of('ChecksSpec')}, {S.of('RawTypesSpec')} and "
-            f"{S.of('RovoPromptSpec')}: they are the plan the workbook builds from.",
+            f"Do not edit {S.of('FlowFormulas')}, {S.of('ChartSpec')}, {S.of('ChecksSpec')} and {S.of('RawTypesSpec')}: they are the plan "
+            "the workbook builds from.",
         ]),
         ("Set up (once)", [
             f"{CONFIG}: one row per parameter. Only Value is read: tick its box, pick in its list, or move AsOf by its arrows (year, day, hour).",
@@ -74,16 +73,6 @@ def manual(mandatory: tuple[str, ...]) -> list[tuple[str, str]]:
             "Its column Workflow is a kind, not a Jira name: Feature = the tickets of the Program project, Team = those of the Team projects, empty "
             f"= both. The real Jira workflows of each status are in {STATUS_RULES}, column JiraWorkflows.",
             f"{TRANSITIONS}: extra moves to allow in the data check of the moves, when Jira's workflows cannot be read.",
-        ]),
-        (f'Button "{ROVO_CAPTION}"', [
-            f"It writes in {S.of('RovoPrompt')} a prompt that asks Rovo only what the workbook cannot read in Jira (the projects, the PIs, the "
-            "statuses that wait). It holds no value of this workbook. The lines are selected: Ctrl+C, then paste them into Rovo.",
-            "Ask Rovo to answer as CSV (Sheet, Row, Column, Value, Note).",
-        ]),
-        (f'Button "{ROVO_LOAD_CAPTION}"', [
-            f"Choose Rovo's CSV, then confirm. A parameter of {CONFIG} it names gets its Value; any other sheet of the file ({PROJECTS}, "
-            f"{ITERATIONS}, {PIS}, {WORKFLOWS}, {TRANSITIONS}) has all its rows replaced.",
-            "The connection parameters, UNKNOWN and empty values are never loaded. Save a copy first to keep the current values.",
         ]),
         (f'Button "{CONFIG_CAPTION}"', [
             f"It reads Jira (read only) for the projects of {PROJECTS} and writes {PROPOSAL_SHEETS}. It never changes the sheets you type.",
@@ -115,11 +104,6 @@ def manual(mandatory: tuple[str, ...]) -> list[tuple[str, str]]:
             f"It draws the charts in {CHARTS} (cell B2: the team of the Flow Distribution chart) and {S.of('IterationCharts')}, without "
             "calling Jira.",
             "The note under a chart counts its gaps (not computable points) and gives their most frequent cause, read in the check tables.",
-        ]),
-        (f'Button "{ROVO_DEBUG_CAPTION}"', [
-            "It writes figures.txt in the folder rovo-debug next to the workbook: every table the charts are drawn from and the check tables "
-            "(names of teams, PIs and statuses; no ticket, no setting). Click it after 2. Compute the metrics.",
-            "In Rovo Chat: +, Upload a file, then ask why a figure is what it is.",
         ]),
         ("Which button after a change", [
             f'The connection, the proxy, Filter, the projects of {PROJECTS}, a field id (...Field, WorkTypeField) or BlocksLinkType: '
@@ -156,7 +140,7 @@ def manual(mandatory: tuple[str, ...]) -> list[tuple[str, str]]:
             "Then the done tickets that no figure counts, with the reason; those done within 24 hours of an iteration boundary; those in process "
             "at the end of each iteration (the Flow Load at the end).",
             f"5. To compare with Jira: take an iteration and a team in {METRIC_ITEMS}, then search Jira for status CHANGED TO \"<end status>\" "
-            f'DURING (\"<start>\", \"<end>\"), or ask Rovo with the file of "{ROVO_DEBUG_CAPTION}". VelocityCheck explains the differences. Dates are UTC; '
+            f'DURING (\"<start>\", \"<end>\"). VelocityCheck explains the differences. Dates are UTC; '
             "the End of an iteration is excluded.",
             f"6. Most \"not computable\" come from {STATUS_RULES}: no status with IsStart = 1, or none in the category Wait. Correct it in "
             f'{WORKFLOWS} or {CONFIG}, then click "{COMPUTE_CAPTION}" and "{DRAW_CAPTION}": no new extraction.',

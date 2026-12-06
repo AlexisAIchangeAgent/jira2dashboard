@@ -17,7 +17,6 @@ Read `CLAUDE.md` (section "Architecture (big picture)") first, then the notes it
 | `vba/modLog.bas` (and the callers in `modActions`, `modHttp`) | `src/jira2dashboard/standalone/__main__.py`, `http_winhttp.py` | the RUN line (version), PARAM lines, END times, RETRY, ERROR with its support code, RUN end |
 | `vba/modLog.bas` `ErrorCode` | `src/jira2dashboard/error_codes.py`, `standalone.support_code` | every code and its cause |
 | `params/*.md` | `src/jira2dashboard/params/`, `modParams.bas`, `mockjira/config.py` | a new parameter or sheet column, its Mandatory, its use |
-| a column or chart title in `formulas.py` / `dashboard_spec.py` | `rovo/confluence_flow_metrics_page.md` | the names copied in the page template |
 | a fake Jira field (`mockjira/`) | `flow_adapter.py`, `FlowIssue` | the field the scenarios compare |
 
 For each pair touched, show where side A changed and whether side B changed the same way, citing `file:line` on both

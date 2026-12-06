@@ -43,9 +43,8 @@ restore.
 
 `grep -rnE "DC01.DC[0-9]+|[0-9]+ (data )?checks|DC[0-9]{2}" --include=*.md --include=*.py . | grep -v archive` and
 update every count and range: `README.md` (section 10, the area table), `src/jira2dashboard/manual.py` (sheet
-Manual), `claude-code-handoff.md`, `rovo/` (the check coverage of `rovo/rovo-guide.md` section 3 is the reference:
-ask AL how the new check is covered by Rovo: exact, partial, to test or workbook only), `params/config.md` if a
-parameter description names the checks. Never edit `docs/`.
+Manual), `claude-code-handoff.md`, `params/config.md` if a
+parameter description names the checks, and `docs/safe-flow-metrics-and-data-checks.md` (the catalogue: AL allows edits of `docs/` since 2026-12-06).
 
 If a `.bas` changed: update its MD5 in the table of `claude-code-handoff.md` (the post-edit hook reminds you), and
 the marker count test if `Cov` markers were added.
