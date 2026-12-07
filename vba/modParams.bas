@@ -8,6 +8,7 @@ Option Explicit
 Public Const SHEET_WORKFLOWS As String = "Workflows"
 Public Const SHEET_TRANSITIONS As String = "Transitions"
 Public Const AS_OF_USED As String = "J2D_AsOfUsed"     ' hidden name: the AsOf the last extraction used (formulas.AS_OF_USED, read by AsOfUtc)
+Public Const ROLE_ROWS As Long = 500                   ' the rows 2 to 500 of the sheet IssueTypes: those the formulas read (formulas.ROLE_ROWS)
 Public Const SPIN_MIDDLE As Long = 15000                ' params/controls.SPIN_MIDDLE: where an arrow of AsOf goes back after each click
 ' The warnings of RuleWarnings: the same texts as flow/status_rules.py (tests/unit/test_status_rules.py reads them here).
 Private Const NO_START_TEXT As String = " workflow: Flow Time, Flow Efficiency and Flow Load cannot be computed | the statuses in progress start the flow: check the Category of its statuses in the sheet Workflows_from_user and its start statuses in the sheet Config_from_user"
@@ -61,21 +62,64 @@ Public Function StatusHasFlag(ByVal wsWorkflows As Object, ByVal workflow As Str
 End Function
 
 Public Function FeatureTypeSet(ByVal wb As Object) As Object
-    ' The issue types of Config.FeatureTypes (comma-separated, each trimmed; case-sensitive, as FIND in IsFeature): a ticket of one of them is a Feature of
-    ' the ART, any other ticket belongs to the team of its project (AL, 2026-12-06: no sheet Projects). Empty when wb has no sheet Config.
-    ' Python: flow/checks._list, flow/model.kind_of and team_of.
+    ' The issue types of the Role Feature (TypesOfRole; case-sensitive, as FIND in IsFeature): a ticket of one of them is a Feature of the ART, any
+    ' other ticket belongs to the team of its project (AL, 2026-12-06: no sheet Projects). Empty when wb has no sheet IssueTypes.
+    ' Python: flow/checks.CheckSettings.feature_types, flow/model.kind_of and team_of.
     Cov "PRM18"
-    Dim out As Object, t As Variant
+    Dim out As Object, row As Variant
     Set out = CreateObject("Scripting.Dictionary")                      ' binary compare: case-sensitive
     Set FeatureTypeSet = out
-    If Not SheetExists(wb, "Config") Then Exit Function
-    For Each t In Split(ConfigValue(wb.Worksheets(SheetName("Config")), "FeatureTypes"), ",")
-        If Len(TrimWhite(CStr(t))) > 0 Then out(TrimWhite(CStr(t))) = True
-    Next t
+    For Each row In IssueTypeRows(wb)
+        If RoleKey(row(1)) = "feature" Then out(row(0)) = True
+    Next row
+End Function
+
+Public Function TypesOfRole(ByVal wb As Object, ByVal role As String) As String
+    ' The issue types of the sheet IssueTypes whose Role is role (case ignored, as Excel compares), "A,B" in the order of the sheet, each name trimmed
+    ' and once; the name keeps its case (AL, 2026-12-07: the table replaces FeatureTypes and SubTaskTypes of Config). "" when wb has no sheet
+    ' IssueTypes. Python: params/model.types_of_role; the formulas: the control cells cfg_FeatureTypes and cfg_SubTaskTypes.
+    Dim row As Variant, seen As Object, out As String
+    Set seen = CreateObject("Scripting.Dictionary")
+    For Each row In IssueTypeRows(wb)
+        If RoleKey(row(1)) = RoleKey(role) And Not seen.Exists(row(0)) Then
+            seen(row(0)) = True
+            out = out & IIf(Len(out) > 0, ",", "") & row(0)
+        End If
+    Next row
+    TypesOfRole = out
+End Function
+
+Public Function IssueTypeRows(ByVal wb As Object) As Collection
+    ' Array(IssueType, Role) of the rows 2 to ROLE_ROWS of the sheet IssueTypes whose type is not empty (trimmed, a non-breaking space a space), read
+    ' as the formulas read them: by the columns IssueType and Role, an error cell (#N/A) as no text. Empty without the sheet or its two columns.
+    Dim out As New Collection, ws As Object, cType As Long, cRole As Long, names As Variant, roles As Variant, r As Long, name As String
+    Set IssueTypeRows = out
+    If Not SheetExists(wb, "IssueTypes") Then Exit Function
+    Cov "PRM62"
+    Set ws = wb.Worksheets(SheetName("IssueTypes"))
+    cType = HeaderColumn(ws, "IssueType"): cRole = HeaderColumn(ws, "Role")
+    If cType = 0 Or cRole = 0 Then Exit Function
+    names = ws.Range(ws.Cells(2, cType), ws.Cells(ROLE_ROWS, cType)).Value
+    roles = ws.Range(ws.Cells(2, cRole), ws.Cells(ROLE_ROWS, cRole)).Value
+    For r = 1 To UBound(names, 1)
+        name = TrimWhite(Replace(ValueText(names(r, 1)), ChrW(160), " "))
+        If Len(name) > 0 Then out.Add Array(name, ValueText(roles(r, 1)))
+    Next r
+End Function
+
+Public Function RoleKey(ByVal value As Variant) As String
+    ' A Role or an issue type as Excel compares it in the sheet IssueTypes: a non-breaking space is a space, trimmed, case ignored (params/model.role_key).
+    RoleKey = LCase$(TrimWhite(Replace(ValueText(value), ChrW(160), " ")))
+End Function
+
+Private Function ValueText(ByVal value As Variant) As String
+    ' A value read from a cell as text; an error cell (#N/A) is no text.
+    If IsError(value) Then Cov "PRM63": Exit Function
+    ValueText = CStr(value & "")
 End Function
 
 Public Function KindOfType(ByVal issueType As String, ByVal features As Object) As String
-    ' The workflow kind of a ticket: Feature when its type is in FeatureTypes (FeatureTypeSet), else Team (flow/model.kind_of).
+    ' The workflow kind of a ticket: Feature when its type has the Role Feature (FeatureTypeSet), else Team (flow/model.kind_of).
     If features.Exists(issueType) Then Cov "PRM19": KindOfType = "Feature" Else KindOfType = "Team"
 End Function
 

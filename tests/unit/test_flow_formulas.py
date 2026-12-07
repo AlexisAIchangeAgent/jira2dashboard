@@ -71,7 +71,7 @@ def test_no_status_name_and_no_mapping_is_written_in_a_formula():
 
 
 def test_the_only_names_used_are_the_control_cells():
-    names = {"AsOfUtc", "cfg_FlowLoadMode", "cfg_TransitionsLast"}
+    names = {"AsOfUtc", "cfg_FlowLoadMode", "cfg_TransitionsLast", "cfg_FeatureTypes", "cfg_SubTaskTypes"}
     pattern = re.compile(r"\b(AsOfUtc|cfg_\w+)\b")
     used = {m for _k, formula in ALL for m in pattern.findall(formula)}
     assert used == names

@@ -47,11 +47,15 @@ Part of CLAUDE.md (section Architecture), moved here on 2026-11-29 to keep CLAUD
   `Reason` (AL, 2026-11-24; a property of the Python row, `velocity_reason`, TEXTJOIN in Excel): why the Velocity differs from Jira's count of the changes into an
   end status (created done, closed then reopened), or that nothing was done; "" when it is that count.
   Hand-typed cases in `tests/unit/test_velocity_check.py`; `flow_excel.feature` (cell by cell) and `art_metrics_excel.feature` (= the oracle's Velocity).
-- **The team of a ticket (AL, 2026-12-06: no sheet Projects, the JQL is the Filter alone).** A ticket whose type is in `Config.FeatureTypes` is a
-  Feature: workflow kind `Feature`, team `ART`, whatever its project; any other ticket is kind `Team`, its team = its project key (`model.kind_of` /
+- **The team of a ticket (AL, 2026-12-06: no sheet Projects, the JQL is the Filter alone).** A ticket whose type has the Role Feature in the sheet
+  `IssueTypes_from_user` (AL, 2026-12-07: the table replaces `Config.FeatureTypes` and `SubTaskTypes`; the code still calls the two lists FeatureTypes
+  and SubTaskTypes) is a Feature: workflow kind `Feature`, team `ART`, whatever its project; any other ticket is kind `Team`, its team = its project key (`model.kind_of` /
   `team_of` = `modParams.KindOfType`; formulas `Workflow` and `Team` of `ItemFlow`; Python `flow_adapter.to_flow_issues`, `mapping.flow_issue`). The teams of
-  the tables = `ART` + the project keys of the other tickets, sorted. Button 2 derives kind and team again from `FeatureTypes` (`RefreshRules`), so a wrong
-  FeatureTypes (the client's type is "Fonctionnalité", the delivered default stays `Feature`) is fixed without a new extraction. `modHealth.NoFeature`
+  the tables = `ART` + the project keys of the other tickets, sorted. Button 2 derives kind and team again from the roles (`RefreshRules`), so a wrong
+  role (the client's type is "Fonctionnalité", the delivered row stays `Feature`) is fixed without a new extraction. The roles are read in one place
+  per side: `params/model.types_of_role` (Python: `CheckSettings.feature_types` / `subtask_types`), `modParams.TypesOfRole` (VBA), the control cells
+  `cfg_FeatureTypes` / `cfg_SubTaskTypes` (`formulas.types_of_role_cell`: TEXTJOIN of a FILTER on rows 2-500, read by `check_formulas._list`: no
+  FILTER per row). The Role is compared as Excel does (trimmed, case ignored, CHAR(160) a space), the type name case-sensitively (FIND). `modHealth.NoFeature`
   says when the ART has no Feature (`FeatureTypes "X" matches no ticket`). DC14 (Team field vs the team project) is retired with the sheet Projects.
 - **Jira-first status rules (AL, 2026-11-18).** The metrics read the statuses from Jira; the sheet `Workflows_from_user` holds EXCEPTIONS (an empty cell takes Jira's value, an
   empty `Workflow` touches both kinds, a row of the kind beats a row of both). Per status name (`flow/status_rules.py`, VBA twin `modParams.EffectiveRules`, same cases in

@@ -5,10 +5,13 @@ configuration are gone, 1. Extract from Jira reads what they read). The twin of 
   BlocksLinkType    where the Value is empty or still the delivered default (the column Example): the one link type whose outward text is
                     "blocks". Two of them, or none: nothing.
 A value the person typed is never changed. The workbook paints each cell it writes yellow with the note; the Python path uses the values.
+The roles of the issue types (sheet IssueTypes, modPropose.TypeRoleProposals): every type of the projects of the tickets that the sheet lacks
+(case ignored) gets a row, with the role Sub-task when Jira says it is a sub-task, Feature at the highest hierarchy level read (1 or above),
+Team otherwise. A row already there keeps its role.
 """
 from dataclasses import dataclass
 
-from jira2dashboard.params.model import ParamSheet
+from jira2dashboard.params.model import ParamSheet, role_key
 from jira2dashboard.standalone.jira_api import trim_white
 
 TO_CONFIRM = "To confirm: proposed from Jira"
@@ -101,6 +104,42 @@ def proposals(config: ParamSheet, fields: list, link_types: list) -> list[Propos
         if not current or (_key(current) == _key(str(row[example_at] or "")) and _key(current) != _key(proposed)):
             out.append(Proposal("BlocksLinkType", proposed, TO_CONFIRM))
     return out
+
+
+def _level(value) -> int | None:
+    """The hierarchyLevel of an issue type as a whole number, None when Jira gave none (a bool is no level)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not float(value).is_integer():
+        return None
+    return int(value)
+
+
+def type_roles(sheet: ParamSheet | None, issue_types: list) -> list[tuple[str, str]]:
+    """(IssueType, Role) of each type of `issue_types` (the issueTypes of project/search, every project, in Jira's order) that the sheet
+    IssueTypes lacks (case ignored), once each: Sub-task when Jira says subtask, Feature at the highest hierarchyLevel read when it is 1 or above
+    (a site with the standard types only has no Feature level: its Stories are no Features), Team otherwise."""
+    types = [t for t in issue_types if isinstance(t, dict) and trim_white(str(t.get("name") or ""))]
+    levels = [_level(t.get("hierarchyLevel")) for t in types if t.get("subtask") is not True]
+    top = max((level for level in levels if level is not None), default=0)
+    known = {role_key(row[0]) for row in (sheet.rows if sheet else ())}
+    out = []
+    for t in types:
+        name = trim_white(str(t["name"]))
+        if role_key(name) in known:
+            continue
+        known.add(role_key(name))
+        if t.get("subtask") is True:
+            role = "Sub-task"
+        elif top >= 1 and _level(t.get("hierarchyLevel")) == top:
+            role = "Feature"
+        else:
+            role = "Team"
+        out.append((name, role))
+    return out
+
+
+def with_types(sheets: list[ParamSheet], rows: list[tuple[str, str]]) -> list[ParamSheet]:
+    """The sheets with `rows` added at the end of IssueTypes."""
+    return [ParamSheet(s.name, s.header, s.rows + tuple(rows)) if s.name == "IssueTypes" and rows else s for s in sheets]
 
 
 def applied(sheets: list[ParamSheet], found: list[Proposal]) -> list[ParamSheet]:

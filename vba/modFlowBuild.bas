@@ -990,14 +990,11 @@ Private Sub FeaturePis(ByVal out As Collection, ByVal seen As Object, ByVal wb A
     ' sheet PIs lacks or holds without dates (AL, 2026-11-12), the first spelling of each, in the natural order of the names (PiComesBefore):
     ' without dates they are not computable, but the RTE sees them. Any name is a PI (AL, 2026-11-25).
     Dim wsI As Object, last As Long, types As Variant, pis As Variant, features As Object, extra As New Collection
-    Dim r As Long, j As Long, v As String, t As Variant
+    Dim r As Long, j As Long, v As String
     Set wsI = wb.Worksheets(SheetName("Issues"))
     last = UsedRows(wsI)
     If last < 1 Then Exit Sub
-    Set features = CreateObject("Scripting.Dictionary")              ' binary compare: case-sensitive, as FIND in IsFeature
-    For Each t In Split(ConfigValue(wb.Worksheets(SheetName("Config")), "FeatureTypes"), ",")
-        If Len(TrimWhite(CStr(t))) > 0 Then features(TrimWhite(CStr(t))) = True
-    Next t
+    Set features = FeatureTypeSet(wb)                                ' binary compare: case-sensitive, as FIND in IsFeature
     types = IssueColumn(wsI, "Type", last)
     pis = IssueColumn(wsI, "PI", last)
     For r = 1 To last

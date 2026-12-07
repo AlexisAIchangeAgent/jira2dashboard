@@ -21,7 +21,8 @@ CHECKS_HEADER = C.DATACHECKS_KEYS
 CHARTS_HEADER = ("Name", "Title", "ChartType", "AxisFormat", "SeriesNames", "PointFormula", "NoteFormula",
                  "AnchorRow", "AnchorColumn", "Rows", "Columns", "Axis", "Band", "Sheet", "Labels")
 
-CONTROL_NAMES = ("AsOfUtc", "cfg_FlowLoadMode", "cfg_TransitionsLast", "cfg_PredictabilityMode")   # the control cells (sheet Controls, column B)
+CONTROL_NAMES = ("AsOfUtc", "cfg_FlowLoadMode", "cfg_TransitionsLast", "cfg_PredictabilityMode",   # the control cells (sheet Controls, column B)
+                 "cfg_FeatureTypes", "cfg_SubTaskTypes")
 
 
 def formula_rows() -> list[tuple[str, str, str]]:
@@ -68,7 +69,8 @@ def formula_rows() -> list[tuple[str, str, str]]:
     for block, columns in zip(("MetricItemsDone", "MetricItemsLeftOut", "MetricItemsCutoff", "MetricItemsAtEnd"), F.METRICITEMS_BLOCKS):
         rows += [(block, name, text) for name, text in columns]
     rows += [("Controls", CONTROL_NAMES[0], F.AS_OF_CELL), ("Controls", CONTROL_NAMES[1], F.MODE_CELL),
-             ("Controls", CONTROL_NAMES[2], F.TRANSITIONS_LAST_CELL), ("Controls", CONTROL_NAMES[3], F.PREDICTABILITY_MODE_CELL)]
+             ("Controls", CONTROL_NAMES[2], F.TRANSITIONS_LAST_CELL), ("Controls", CONTROL_NAMES[3], F.PREDICTABILITY_MODE_CELL),
+             ("Controls", CONTROL_NAMES[4], F.FEATURE_TYPES_CELL), ("Controls", CONTROL_NAMES[5], F.SUBTASK_TYPES_CELL)]
     rows += [("Dashboard", "ProgramTeam", ART), ("Dashboard", "AllTeams", D.ALL_TEAMS),
              ("Dashboard", "SelectorCell", D.SELECTOR_CELL), ("Dashboard", "NoPI", D.NO_PI)]
     return rows

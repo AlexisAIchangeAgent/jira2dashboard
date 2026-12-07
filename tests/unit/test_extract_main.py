@@ -283,3 +283,46 @@ def test_an_empty_as_of_takes_the_date_of_the_login_answer_before_any_other_call
     code, log = run(tmp_path, book)
     assert code == 0
     assert log.index("from the clock of Jira (Config empty)") < log.index("BEGIN Jira fields and link types")
+
+
+def book_with_types(tmp_path, url, rows, values=None):
+    """The params book with the sheet IssueTypes holding `rows` (IssueType, Role)."""
+    from jira2dashboard import sheet_names as S
+    sheets = [xlsx_write.Sheet(s.name, s.header, list(rows)) if s.name == S.of("IssueTypes") else s
+              for s in M.params_book(url, {"ProxyServer": "DIRECT", "MaxRetries": "1"} | (values or {}))]
+    path = tmp_path / "types.xlsx"
+    xlsx_write.write_xlsx(path, sheets)
+    return path
+
+
+def result_rows(tmp_path, logical):
+    from jira2dashboard import sheet_names as S
+    from jira2dashboard.standalone.xlsx_read import read_sheets
+    rows = read_sheets(tmp_path / "out.xlsx", {S.of(logical)})[S.of(logical)]
+    return [dict(zip(rows[0], row)) for row in rows[1:]]
+
+
+@pytest.mark.parametrize("admin", ["True", "False"])
+def test_the_types_of_jira_get_a_role_before_the_tickets_are_mapped_and_the_results_keep_them(tmp_path, jira, dataset, admin):
+    """AL, 2026-12-07 (modExtract.TypesFromJira): an empty sheet IssueTypes gets every type of the projects of the tickets, Feature for the top level
+    of the fake Jira, Sub-task for its sub-tasks; the run counts the Features in the ART at once. One project/search, administrator or not."""
+    code, log = run(tmp_path, book_with_types(tmp_path, jira.base_url, [], {"IsUserProjectAdmin": admin}))
+    assert code == 0
+    found = {i.type for i in dataset.issues}
+    roles = {r["IssueType"]: r["Role"] for r in result_rows(tmp_path, "IssueTypes")}
+    assert roles == {t: {"Feature": "Feature", "Sub-task": "Sub-task"}.get(t, "Team") for t in found} and len(found) >= 3
+    assert re.search(rf"INFO issue types from Jira: \d+ types, {len(found)} rows of IssueTypes_from_user from Jira", log), log
+    assert "PARAM FeatureTypes = (empty)" in log
+    assert {r["Team"] for r in result_rows(tmp_path, "ItemFlow") if r["Type"] == "Feature"} == {"ART"}
+    assert len([r for r in jira.requests if r.path == "/rest/api/3/project/search"]) == 1
+
+
+def test_a_role_typed_by_the_person_is_kept_and_counts(tmp_path, jira):
+    """A row already in IssueTypes keeps its role (case ignored): Feature typed Team puts every Feature in the team of its project, and the health
+    field says that no type of the Role Feature matches a ticket."""
+    code, log = run(tmp_path, book_with_types(tmp_path, jira.base_url, [("feature", "Team")]))
+    assert code == 0
+    roles = {r["IssueType"]: r["Role"] for r in result_rows(tmp_path, "IssueTypes")}
+    assert roles["feature"] == "Team" and "Feature" not in roles
+    assert "ART" not in {r["Team"] for r in result_rows(tmp_path, "ItemFlow")}
+    assert 'health | FeatureTypes "" matches no ticket (types read: ' in log, log

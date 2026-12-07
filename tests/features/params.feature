@@ -24,12 +24,12 @@ Fonctionnalité: Paramètres écrits dans le classeur
   Scénario: Les paramètres de connexion, de proxy et de filtre sont dans la feuille Config
     Soit les fichiers de paramètres du dépôt
     Quand je les charge
-    Alors la feuille "Config" a 31 lignes
+    Alors la feuille "Config" a 29 lignes
 
   Scénario: La feuille Config dit quels paramètres sont obligatoires
     Soit les fichiers de paramètres du dépôt
     Quand je les charge
-    Alors les paramètres obligatoires de la feuille Config sont "BaseUrl, Email, ApiToken, Filter, FlowLoadMode, PredictabilityMode, FeatureTypes, FillRateThreshold"
+    Alors les paramètres obligatoires de la feuille Config sont "BaseUrl, Email, ApiToken, Filter, FlowLoadMode, PredictabilityMode, FillRateThreshold"
 
   Scénario: Une valeur de Mandatory autre que True ou False est refusée
     Soit les fichiers de paramètres du dépôt
@@ -55,7 +55,7 @@ Fonctionnalité: Paramètres écrits dans le classeur
     Et je les charge
     Alors le chargement est refusé avec "Config_from_user: PredictabilityMode is mandatory: give it a value"
 
-  # AL, 2026-12-06: le Filter seul dit ce qui est lu; un ticket d'un type de FeatureTypes est une Feature de l'ART, tout autre ticket est
+  # AL, 2026-12-06: le Filter seul dit ce qui est lu; un ticket d'un type de rôle Feature (feuille IssueTypes) est une Feature de l'ART, tout autre ticket est
   # de l'équipe de son projet.
   Scénario: Il n'y a pas de feuille Projects, le Filter est le JQL et il est obligatoire
     Soit les fichiers de paramètres du dépôt
@@ -73,6 +73,7 @@ Fonctionnalité: Paramètres écrits dans le classeur
       | Config       | config.md        |
       | PIs          | pis.md           |
       | Workflows    | workflows.md     |
+      | IssueTypes   | issuetypes.md    |
       | Transitions  | transitions.md   |
 
   @excel

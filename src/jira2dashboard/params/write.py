@@ -90,3 +90,8 @@ def write_controls(wb) -> None:
             c = names.index(column) + 1
             _validation(dated.Range(dated.Cells(2, c), dated.Cells(C.VALIDATED_ROWS, c)), XL_VALIDATE_DATE, str(C.FIRST_DAY), str(C.AFTER_LAST_DAY),
                         f"{column}: a date from 2000 to 2099, such as 2026-10-05.")
+    for (sheet, column), values in C.COLUMN_LISTS.items():
+        listed = wb.Worksheets(S.of(sheet))
+        c = _headers(listed).index(column) + 1
+        _validation(listed.Range(listed.Cells(2, c), listed.Cells(C.VALIDATED_ROWS, c)), XL_VALIDATE_LIST, C.validation_list(values, separator),
+                    None, f"{column}: {', '.join(values)}.")

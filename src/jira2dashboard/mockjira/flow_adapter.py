@@ -1,4 +1,4 @@
-"""The fake Jira's issues as flow-metric inputs: what the extraction plus Config FeatureTypes and the sheet Workflows give."""
+"""The fake Jira's issues as flow-metric inputs: what the extraction plus the roles of the sheet IssueTypes and the sheet Workflows give."""
 import datetime as dt
 
 from jira2dashboard.flow.checks import CheckSettings
@@ -24,7 +24,7 @@ def _day(value: dt.date | None) -> dt.datetime | None:
 
 def to_flow_issues(dataset: Dataset, sheets: list[ParamSheet] | None = None,
                    feature_types: frozenset[str] | None = None) -> list[FlowIssue]:
-    """An issue whose type is in `feature_types` (None: the parameter FeatureTypes of the sheet Config, as the workbook does) follows the Feature
+    """An issue whose type is in `feature_types` (None: the types of the Role Feature of the sheet IssueTypes, as the workbook does) follows the Feature
     workflow under the team ART; any other issue follows the Team workflow under its project key (model.kind_of, team_of)."""
     used = list(sheets or dataset.sheets or load_all())
     if feature_types is None:

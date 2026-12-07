@@ -109,6 +109,7 @@ Excel tables keep the logical names (`Config`, `Issues[Key]`); `sheet_names.py` 
 | `Dashboard_from_excel`, `Manual_from_excel`, `Charts_from_excel` | Progress bar and buttons stacked in `A2:A10` (the three steps: 1. Extract from Jira, 2. Compute the metrics, 3. Draw the charts; then Cancel), status `A22` and one row per field under it; user manual; the 10 charts and their team `B2` | build |
 | `ErrorCodes_from_excel`, `Steps_from_excel` | The support codes (what each means and what to check); the steps of the last run | build, VBA |
 | `Config_from_user`, `PIs_from_user`, `Workflows_from_user`, `Transitions_from_user` | Parameters | build, then user |
+| `IssueTypes_from_user` | The Role of each issue type (Feature, Team, Sub-task): 1. Extract from Jira adds the types of Jira | build, then user and VBA |
 | `Issues_from_Jira`, `StatusIntervals_from_Jira`, `IssueLinks_from_Jira` | Raw data (values) | VBA |
 | `Controls_from_excel`, `ItemFlow_from_excel`, `DailyLoad_from_excel`, `Metrics_from_excel`, `PIMetrics_from_excel`, `PIStatusTime_from_excel`, `VelocityCheck_from_excel`, `FlowTimeCheck_from_excel`, `FlowEfficiencyCheck_from_excel`, `FlowLoadCheck_from_excel`, `FlowDistCheck_from_excel`, `MetricItems_from_excel`, `Reconciliation_from_excel`, `FillRates_from_excel`, `DataChecks_from_excel`, `ChartData_from_excel` | Results (formulas) | VBA |
 | `FlowFormulas_from_excel`, `ChartSpec_from_excel`, `ChecksSpec_from_excel`, `RawTypesSpec_from_excel` | The plan. Do not edit. | build |
@@ -271,7 +272,8 @@ On the development PC, with fake data only, `compute` makes the same results aga
 ## 10. Metrics and data checks
 
 Definitions: [`docs/safe-flow-metrics-and-data-checks.md`](docs/safe-flow-metrics-and-data-checks.md). Metrics are
-per PI and per team: a Feature (its type in `FeatureTypes`) counts under "ART", any other ticket under its project key.
+per PI and per team: a Feature (its type has the Role Feature in `IssueTypes_from_user`) counts under "ART", any other ticket
+under its project key.
 Without a PI of good dates every figure is a gap and the health field says why; the extraction never stops for the PIs.
 
 | Metric | In short |

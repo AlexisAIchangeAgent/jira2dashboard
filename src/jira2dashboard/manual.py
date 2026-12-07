@@ -14,7 +14,7 @@ from jira2dashboard.params.model import TYPED_AT_CLIENT
 MANUAL_SHEET = "Manual"
 HEADING, TEXT = "heading", "text"
 
-CONFIG, PIS = S.of("Config"), S.of("PIs")
+CONFIG, PIS, TYPES = S.of("Config"), S.of("PIs"), S.of("IssueTypes")
 WORKFLOWS, TRANSITIONS = S.of("Workflows"), S.of("Transitions")
 CHARTS, METRICS, DATACHECKS, ITEMFLOW = S.of("Charts"), S.of("Metrics"), S.of("DataChecks"), S.of("ItemFlow")
 RECONCILIATION, METRIC_ITEMS, STATUS_RULES = S.of("Reconciliation"), S.of("MetricItems"), S.of("StatusRules")
@@ -60,14 +60,15 @@ def manual(mandatory: tuple[str, ...]) -> list[tuple[str, str]]:
             "AsOf (UTC, such as 2026-11-03 18:00): open statuses run up to it. Empty = the clock of Jira at 1. Extract, kept for 2 and 3.",
             "ProxyServer: empty = the proxy of Windows, DIRECT = no proxy, or host:port.",
             "ApiToken stays in clear in the sheet: empty it before you send the workbook to anyone.",
-            "Filter: the JQL of the extraction, alone: every ticket it returns is read. A ticket whose type is in FeatureTypes is a Feature of "
-            "the team ART; any other ticket belongs to the team named by its project key.",
+            "Filter: the JQL of the extraction, alone: every ticket it returns is read.",
+            f"{TYPES}: the Role of each issue type (a list). Feature = a Feature of the team ART; Team or Sub-task = a ticket of the team named "
+            "by its project key. 1. Extract adds the types of Jira, the role proposed in yellow.",
             f"{PIS}: PI, Start, End (End excluded, UTC), one PI per row, any name (PI#01-2026, PI#4.1-2024). Every metric is per PI, by Start.",
             "A PI whose dates cannot be read is left out of the metrics, and the status says why. Nothing about the PIs stops a button.",
             f"{WORKFLOWS}: the exceptions to what Jira says (an empty cell takes Jira's value): Category = Wait for a status that waits (Jira has "
             "no such category), Removed for a Done status that is no delivery. The flow starts at the first status in progress after the "
             f"last To Do one; FeatureStartStatuses / TeamStartStatuses of {CONFIG} name others.",
-            "Its column Workflow is a kind, not a Jira name: Feature = the tickets of a type of FeatureTypes, Team = the other tickets, empty "
+            "Its column Workflow is a kind, not a Jira name: Feature = the tickets of a type of the Role Feature, Team = the others, empty "
             f"= both. The real Jira workflows of each status are in {STATUS_RULES}, column JiraWorkflows.",
             f"{TRANSITIONS}: extra moves to allow in the data check of the moves, when Jira's workflows cannot be read.",
         ]),
@@ -96,12 +97,12 @@ def manual(mandatory: tuple[str, ...]) -> list[tuple[str, str]]:
         ("Which button after a change", [
             f'The connection, the proxy, Filter, a field id (...Field, WorkTypeField) or BlocksLinkType: '
             f'"{EXTRACT_CAPTION}", then the two others.',
-            f"{WORKFLOWS}, {TRANSITIONS}, {PIS}, AsOf, FeatureTypes or a mode: "
+            f"{WORKFLOWS}, {TRANSITIONS}, {PIS}, {TYPES}, AsOf or a mode: "
             f'"{COMPUTE_CAPTION}", then "{DRAW_CAPTION}".',
         ]),
         ("What the figures mean", [
             f'{METRICS}: one row per PI and team. A figure that cannot be computed reads "not computable", never 0. The ART counts the '
-            "Features (FeatureTypes); the other tickets count in the team of their project.",
+            f"Features (Role Feature in {TYPES}); the other tickets count in the team of their project.",
             f"{S.of('PIMetrics')}: per PI, the Features engaged at its start, those released in it, and Feature Predictability (released / "
             "engaged; mode B also counts the added ones). Flow Predictability stays not computable: Jira does not hold the PI objectives.",
             f"{S.of('PIStatusTime')}: per PI, the share of the cycle time of the released Features spent in each status (the chart Cycle time by "

@@ -76,7 +76,7 @@ INTERVAL_HELPERS = (
     ("ItemStart", f"=INDEX({IF_}[StartUtc],[@ItemRow])"),
     ("ItemDone", f"=INDEX({IF_}[DoneUtc],[@ItemRow])"),
     ("ItemExcluded", f"=INDEX({IF_}[Excluded],[@ItemRow])"),
-    ("ItemIsFeature", f"=INDEX({IF_}[IsFeature],[@ItemRow])"),                 # VelocityCheck: the Feature types of Config.FeatureTypes
+    ("ItemIsFeature", f"=INDEX({IF_}[IsFeature],[@ItemRow])"),                 # VelocityCheck: the types of Role Feature (sheet IssueTypes)
     ("InCycle", f'=IF(AND(OR([@Category]="Active",[@Category]="Wait"),[@ItemStart]<>"",[@ItemDone]<>"",[@ItemExcluded]=0),'
                 f"IF(AND([@EnteredUtc]>=[@ItemStart]-{HALF},[@EnteredUtc]<[@ItemDone]-{HALF}),1,0),0)"),
 )
@@ -105,8 +105,8 @@ ITEMFLOW_COLUMNS = (
     ("Project", f"=INDEX({IS}[Project],{_row_index(IF_)})"),
     ("Type", f"=INDEX({IS}[Type],{_row_index(IF_)})"),
     ("WorkType", f'=IF(INDEX({IS}[WorkType],{_row_index(IF_)})="","",INDEX({IS}[WorkType],{_row_index(IF_)}))'),
-    # AL, 2026-12-06 (no sheet Projects): a ticket whose type is in Config.FeatureTypes is a Feature of the team ART (Feature workflow); any other
-    # ticket belongs to the team named by its project key (Team workflow). Read again at each calculation: a FeatureTypes fixed needs no extraction
+    # AL, 2026-12-06 (no sheet Projects): a ticket whose type has the Role Feature (sheet IssueTypes) is a Feature of the team ART (Feature workflow);
+    # any other ticket belongs to the team named by its project key (Team workflow). Read again at each calculation: a Role fixed needs no extraction
     ("Workflow", f'=IF({C.in_list("[@Type]", "FeatureTypes")},"Feature","Team")'),
     ("Team", f'=IF([@Workflow]="Feature","{ART}",[@Project])'),
     ("CreatedUtc", f"=INDEX({IS}[CreatedUtc],{_row_index(IF_)})"),
@@ -532,6 +532,21 @@ AS_OF_CELL = ('=LET(v0,' + CONFIG_VALUE.format(name="AsOf") + ',v,IF(v0="",' + A
 MODE_CELL = '=UPPER(TRIM(SUBSTITUTE(CLEAN(' + CONFIG_VALUE.format(name="FlowLoadMode") + '),CHAR(160)," ")))'
 PREDICTABILITY_MODE_CELL = '=UPPER(TRIM(SUBSTITUTE(CLEAN(' + CONFIG_VALUE.format(name="PredictabilityMode") + '),CHAR(160)," ")))'
 TRANSITIONS_LAST_CELL = last_row_cell("Transitions")
+# The issue types of a Role (AL, 2026-12-07: the sheet IssueTypes replaces FeatureTypes and SubTaskTypes of Config), "A,B" in the order of the sheet:
+# computed ONCE here, read by check_formulas._list (no FILTER per row of ItemFlow). A non-breaking space is a space, the Role is compared as Excel does
+# (case ignored); the rows of the list validation (params/controls.VALIDATED_ROWS). The columns are found by their header (a column added before Role
+# moves nothing), an error cell (#N/A) is no text, CLEAN drops a line break typed with Alt+Enter. params/model.types_of_role is the Python twin.
+ROLE_ROWS = 500
+
+
+def types_of_role_cell(role: str) -> str:
+    def column(header: str) -> str:
+        cells = f'INDEX(IssueTypes_from_user!$A$2:$Z${ROLE_ROWS},0,MATCH("{header}",IssueTypes_from_user!$A$1:$Z$1,0))'
+        return f'IFERROR(TRIM(SUBSTITUTE(CLEAN({cells}),CHAR(160)," ")),"")'
+    return f'=TEXTJOIN(",",TRUE,FILTER({column("IssueType")},{column("Role")}="{role}",""))'
+
+
+FEATURE_TYPES_CELL, SUBTASK_TYPES_CELL = types_of_role_cell("Feature"), types_of_role_cell("Sub-task")
 
 # the statuses that no rule classifies, by name (spilled formulas right of the census, from column O), and their intervals (what the control counts)
 _UNK = "$O$2#"
@@ -548,7 +563,7 @@ DONE_STATUS_COLUMNS = (
 )
 # the parameters in force: what the figures read, written next to them so that the person can compare it with Jira
 PARAMETERS_IN_FORCE = (
-    ("FeatureTypes (the types of the ART)", "=" + CONFIG_VALUE.format(name="FeatureTypes")),
+    ("FeatureTypes (the types of the ART)", "=cfg_FeatureTypes"),
     ("Statuses that start the flow (IsStart)", f'=TEXTJOIN(", ",TRUE,UNIQUE(FILTER({RULES_SHEET}!$B$2:$B$5000,{RULES_SHEET}!$D$2:$D$5000=1,"")))'),
     ("Statuses that end it (IsEnd)", f'=TEXTJOIN(", ",TRUE,UNIQUE(FILTER({RULES_SHEET}!$B$2:$B$5000,{RULES_SHEET}!$E$2:$E$5000=1,"")))'),
     ("Statuses declared Wait or Removed", f'=TEXTJOIN(", ",TRUE,UNIQUE(FILTER({RULES_SHEET}!$B$2:$B$5000,'

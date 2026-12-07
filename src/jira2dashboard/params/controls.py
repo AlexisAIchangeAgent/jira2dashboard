@@ -9,12 +9,16 @@ in the workbook at the build, the tests read this spec.
   year, a day or an hour (modActions.SpinAsOfYear / Day / Hour). A spinner holds at most 30 000 and a date of 2026 is about 46 350: it cannot be
   linked to the cell, so each one has no linked cell, its macro reads how far it moved from SPIN_MIDDLE and puts it back there.
 - The Start and End of the sheet PIs get the same date validation (at the typing; a wrong date pasted in only leaves its PI out).
+- The Role of the sheet IssueTypes gets a drop-down list Feature, Team, Sub-task (AL, 2026-12-07: a menu of the roles of the types of Jira).
 """
+from jira2dashboard.params.model import ROLES
+
 CHECKBOXES = ("ProxyWindowsAuth", "IsUserProjectAdmin", "OpenLogOnError")
 LISTS = {"FlowLoadMode": ("A", "B"), "PredictabilityMode": ("A", "B"), "LogLevel": ("Steps", "Errors")}
 DATE_PARAMETER = "AsOf"
 DATE_COLUMNS = {"PIs": ("Start", "End")}
-VALIDATED_ROWS = 500                                   # rows 2 to 500 of PIs
+COLUMN_LISTS = {("IssueTypes", "Role"): ROLES}
+VALIDATED_ROWS = 500                                   # rows 2 to 500 of PIs and IssueTypes
 FIRST_DAY, AFTER_LAST_DAY = 36526, 73051               # 2000-01-01 and 2100-01-01 as Excel serials: whole numbers (a validation formula is read
                                                        # in the language of Excel: "73050.99999" is refused on a French PC)
 SPIN_MIDDLE, SPIN_MAX = 15000, 30000

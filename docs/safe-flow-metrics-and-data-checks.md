@@ -20,8 +20,9 @@ Labels: **SAFe** = definition from the SAFe framework site; **Documented** = Atl
 - Stories are linked to features through the **parent** field (as far as known; the extraction keeps
   parent, issue links and sub-tasks as they are, so the analysis can show the real situation).
 - Metrics focus: Features (Program), Stories and Tasks (teams). Sub-tasks are extracted for integrity checks.
-- **Since 2026-12-06 (AL): the JQL is the Config `Filter` alone and there is no sheet of projects.** A ticket whose type is in
-  `FeatureTypes` is a Feature (team `ART`, workflow `Feature`), whatever its project; any other ticket counts in the team of its
+- **Since 2026-12-06 (AL): the JQL is the Config `Filter` alone and there is no sheet of projects.** A ticket whose type has the
+  Role Feature in the sheet `IssueTypes` (since 2026-12-07; it replaces the Config rows `FeatureTypes` and `SubTaskTypes`) is a Feature
+  (team `ART`, workflow `Feature`), whatever its project; any other ticket counts in the team of its
   project key (workflow `Team`). **Every metric is per PI** (the sheet `PIs`; no sheet of iterations): a PI whose dates cannot be
   read is left out and named by the health field, never a stop.
 - All teams share **one workflow** (`Team`). Features have **one workflow** of their own (`Feature`). Statuses

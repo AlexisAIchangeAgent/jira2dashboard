@@ -137,7 +137,7 @@ def _feature(plan: Plan, project: str, all_iterations: tuple[Period, ...], all_p
                  pi=current, team=plan.team, iteration=label if not plan.added else "IT-4-4", field_changes=tuple(changes))
 
 
-# Sub-tasks of the Program project (TTT-26.. under Features): tickets that are NOT Features. Config.FeatureTypes = Feature, so the team of the ART does not
+# Sub-tasks of the Program project (TTT-26.. under Features): tickets that are NOT Features. The Role Feature is the type Feature (sheet IssueTypes), so the team of the ART does not
 # count them (they are the team TTT): none of the figures above changes. (key number, parent Feature number, iteration where it is done at 10 d 12 h)
 SUBTASKS = ((26, 7, "IT-2-1"), (27, 8, "IT-2-1"), (28, 16, "IT-3-4"))
 

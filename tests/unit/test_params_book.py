@@ -198,3 +198,12 @@ def test_a_number_that_is_no_date_from_2000_to_2099_stays_a_number_for_the_check
     assert any("AsOf must be a UTC date" in p for p in problems_with("2126-11-03 18:00"))
     assert any("AsOf must be a UTC date" in p for p in problems_with("2026-11-03T18:00:00+01:00"))
     assert not any("AsOf" in p for p in problems_with("2026-11-03T18:00:00Z"))
+
+
+def test_the_issue_types_are_read_as_the_formula_reads_them_rows_2_to_500_an_error_cell_no_text():
+    spec = next(s for s in P.SPECS if s.name == "IssueTypes")
+    grid = [["Role", "Comment", "IssueType"], ["Feature", "x", "Epic"], ["Feature", None, "#N/A"], ["#N/A", None, "Story"]]
+    grid += [[None, None, None]] * (P.ROLE_ROWS - len(grid)) + [["Feature", None, "Row 501"]]
+    problems = []
+    sheet = P.sheet_from_grid(spec, grid, problems)
+    assert problems == [] and sheet.rows == (("Epic", "Feature"), (None, "Feature"), ("Story", None))

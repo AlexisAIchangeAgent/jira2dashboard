@@ -264,7 +264,7 @@ Private Function ReconciliationFindings(ByVal wb As Object) As String
 End Function
 
 Private Function NoFeature(ByVal wb As Object) As String
-    ' Tickets read and none of a type of FeatureTypes (AL, 2026-11-27: the client's Features are "Fonctionnalite"): the ART has nothing to count. The types
+    ' Tickets read and none of a type of the Role Feature (AL, 2026-11-27: the client's Features are "Fonctionnalite"): the ART has nothing to count. The types
     ' read are named (the person's configuration, no value of a ticket). Python: flow/health.no_feature.
     Dim team As Variant, typ As Variant, r As Long, nRows As Long, seen As Object, names As String, n As Long, name As String, wanted As String
     Dim ws As Object, headerRow As Long, firstCol As Long, nCols As Long
@@ -289,9 +289,9 @@ Private Function NoFeature(ByVal wb As Object) As String
         End If
     Next r
     Cov "HLT59"
-    If SheetExists(wb, "Config") Then wanted = ConfigValue(wb.Worksheets(SheetName("Config")), "FeatureTypes")
+    wanted = TypesOfRole(wb, "Feature")
     NoFeature = " | FeatureTypes """ & wanted & """" & " matches no ticket (types read: " & names & IIf(n > MAX_NAMES, ", ...", "") & _
-                "): type the name of the Feature type of Jira in " & SheetName("Config")
+                "): give the type of the Features of Jira the Role Feature in " & SheetName("IssueTypes")
 End Function
 
 Private Function NoPiRead(ByVal wb As Object) As String

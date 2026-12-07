@@ -12,9 +12,12 @@ Jira says, in yellow with a note "To confirm". Two Jira fields that fit: no valu
 still is the delivered default (the same text as **Example**) counts as not chosen: Jira's answer replaces it. A value you
 typed is never changed.
 
+The roles of the issue types (Feature, Team, Sub-task) are in the sheet `IssueTypes` (`issuetypes.md`), not here: 1. Extract from Jira
+adds the types of Jira with a role proposed in yellow.
+
 **Mandatory** says whether the macros work while the value is empty:
 - `True`: a button stops while a value it needs is empty and names it: **1. Extract from Jira** (BaseUrl, Email, ApiToken,
-  Filter) before any call to Jira, **2. Compute the metrics** (FlowLoadMode, PredictabilityMode, FeatureTypes,
+  Filter) before any call to Jira, **2. Compute the metrics** (FlowLoadMode, PredictabilityMode,
   FillRateThreshold) before computing. Without the value, a request would fail or a figure or a data check would be wrong.
 - `False`: empty is allowed. A default is used, nothing is added (no filter, no proxy), or the data checks that need
   the value show "not computable".
@@ -38,8 +41,6 @@ typed is never changed.
 | TimeoutSeconds | 60 | 60 | False | Connect, send and receive time limit of one request, in seconds |
 | MaxRetries | 4 | 4 | False | Retries after a 429 or a server error (5xx), so 5 attempts at most |
 | ParentRequiredTypes | Story,Task | Story,Task | False | Issue types of the team projects that must have a parent (data check "Story or task without parent"), separated by commas |
-| FeatureTypes | Feature | Feature | True | Issue types that are features: a ticket of one of these types is a Feature of the team ART (Feature workflow), any other ticket belongs to the team named by its project key (Team workflow); 2. Compute the metrics reads it again, no new extraction needed; the name is the one of Jira, with its accents, for example Fonctionnalité (data checks "Parent is not a feature (wrong level)"; "No Team value"; "Feature without PI value"; "Feature PI inconsistent with its stories' sprints"; "Feature without fixed dates (Target start / Target end)"; "Target end before Target start, or child dates outside parent dates"; "Business value on a feature"; "Feature without children"; "Missing fix version on features"), separated by commas |
-| SubTaskTypes | Sub-task | Sub-task | False | Issue types that are sub-tasks (data checks "Sub-tasks of a team have parents of different types"; "Story points on sub-tasks"), separated by commas |
 | PointsRequiredTypes | Story | Story | False | Issue types that must have story points in an active or future sprint (data check "Story without story points in an active or future sprint"), separated by commas |
 | StoryPointsField |  | customfield_10016 | False | Id of the story points field, for example customfield_10016 (data checks "Story without story points in an active or future sprint"; "Story points on sub-tasks"). Empty = those checks are not computable |
 | BusinessValueField |  | customfield_10301 | False | Id of the Business Value field (data check "Business value on a feature"). Empty = not computable |

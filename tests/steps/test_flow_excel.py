@@ -1416,11 +1416,18 @@ def filled_from_jira(world) -> list[str]:
     return [name for name, value in jira_field_ids(world).items() if value and name != TYPED[0]] + ["BlocksLinkType"]
 
 
+def types_from_jira(world) -> list[str]:
+    """The issue types of the tickets that params/issuetypes.md lacks: the rows the extraction adds to IssueTypes (case ignored)."""
+    known = {row[0].lower() for row in param_rows("IssueTypes")}
+    return sorted({i.type for i in world["dataset"].issues if i.type.lower() not in known})
+
+
 @then("l'état du tableau de bord dit combien de cellules de Config viennent de Jira")
 def _status_counts_the_cells(world):
-    n = len(filled_from_jira(world))
-    assert n >= 6, n
-    assert f" | {S.of('Config')}: {n} cells from Jira, in yellow: to confirm | Next: click " in world["status"], world["status"]
+    n, types = len(filled_from_jira(world)), len(types_from_jira(world))
+    assert n >= 6 and types >= 2, (n, types)
+    assert (f" | {S.of('Config')}: {n} cells from Jira, in yellow: to confirm | {S.of('IssueTypes')}: {types} types from Jira, in yellow: "
+            "to confirm | Next: click ") in world["status"], world["status"]
 
 
 @then("les identifiants de champs vides sont ceux du faux Jira, en jaune avec la note à confirmer")
@@ -1491,6 +1498,43 @@ def _workflow_projects(world):
         rows = sheet_rows(world["wb"], name)
         assert rows and all(set(r["Project"].split(", ")) == users[r[workflow_column]] for r in rows), name
     assert all(r["Scope"] == "DIRECTED" and r["TransitionId"] != "" for r in sheet_rows(world["wb"], "JiraTransitions"))
+
+
+@then("la feuille IssueTypes garde ses rôles et ajoute les autres types des tickets, avec un rôle proposé, en jaune avec la note à confirmer")
+def _type_roles(world):
+    """AL, 2026-12-07: the fake Jira's Feature is its top level (1), its Sub-task a sub-task, the other types Team (config.ISSUE_TYPES)."""
+    wb = world["wb"]
+    rows = sheet_rows(wb, "IssueTypes")
+    repo = param_rows("IssueTypes")
+    assert [(r["IssueType"], r["Role"]) for r in rows[:len(repo)]] == [tuple(row) for row in repo]
+    added = rows[len(repo):]
+    assert sorted(r["IssueType"] for r in added) == types_from_jira(world) and {r["Role"] for r in added} == {"Team"}
+    ws = wb.Worksheets(S.of("IssueTypes"))
+    for n in range(len(rows)):
+        cell = ws.Cells(n + 2, 2)
+        assert (cell.Interior.Color == YELLOW, note_of(cell)) == ((True, TO_CONFIRM) if n >= len(repo) else (False, None)), n
+
+
+@when(parsers.parse('je donne le rôle "{role}" au type "{name}" dans la feuille IssueTypes'))
+def _set_role(world, role, name):
+    ws = world["wb"].Worksheets(S.of("IssueTypes"))
+    ws.Cells(next(r for r in range(2, 100) if ws.Cells(r, 1).Value == name), 2).Value = role
+
+
+@then("la table ItemFlow met chaque ticket de type Feature dans l'équipe de son projet")
+def _features_in_their_project(world):
+    wb = world["wb"]
+    project = {r["Key"]: r["Project"] for r in table_dicts(wb, "Issues")}
+    features = [r for r in table_dicts(wb, "ItemFlow") if r["Type"] == "Feature"]
+    assert features and all(r["Team"] == project[r["Key"]] for r in features)
+    assert "ART" not in {r["Team"] for r in table_dicts(wb, "ItemFlow")}
+
+
+@then(parsers.parse('le type "{name}" a toujours le rôle "{role}" dans la feuille IssueTypes, sans jaune'))
+def _role_kept(world, name, role):
+    ws = world["wb"].Worksheets(S.of("IssueTypes"))
+    rows = [r for r in range(2, 100) if ws.Cells(r, 1).Value == name]
+    assert len(rows) == 1 and ws.Cells(rows[0], 2).Value == role and ws.Cells(rows[0], 2).Interior.Color != YELLOW
 
 
 @then("les feuilles JiraWorkflows et JiraTransitions n'ont que leurs en-têtes")
@@ -2262,6 +2306,17 @@ def _lists(world, modes, levels):
     for name, expected in (("FlowLoadMode", modes), ("PredictabilityMode", modes), ("LogLevel", levels)):
         rule = config_cell(world["wb"], name).Validation
         assert (rule.Type, rule.Formula1.split(separator)) == (XL_VALIDATE_LIST, expected.split(", ")), name
+
+
+@then(parsers.parse('la colonne Role de la feuille IssueTypes a la liste "{roles}" sur ses lignes 2 à 500'))
+def _role_list(world, roles):
+    """AL, 2026-12-07: the menu of the roles of the issue types."""
+    wb = world["wb"]
+    separator = wb.Application.International[4]
+    ws = wb.Worksheets(S.of("IssueTypes"))
+    for row in (2, controls.VALIDATED_ROWS):
+        rule = ws.Range(f"B{row}").Validation
+        assert (rule.Type, rule.Formula1.split(separator)) == (XL_VALIDATE_LIST, roles.split(", ")), row
 
 
 @then("AsOf et les colonnes Start et End de la feuille PIs n'acceptent qu'une date de 2000 à 2099")

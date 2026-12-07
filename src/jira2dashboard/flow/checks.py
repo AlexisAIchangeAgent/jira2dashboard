@@ -8,8 +8,8 @@ Config: its Result reads "not computable", never "OK" with 0 items, and no issue
 
 Interpretations (proposals; the document gives the idea, not always the exact rule):
 * DC01 applies to the Team workflow, for the types of `Config.ParentRequiredTypes`. DC02 flags those issues when their
-  parent is in the extract and its type is not in `Config.FeatureTypes`. DC03 flags the sub-tasks (`SubTaskTypes`) of a
-  team whose sub-tasks have parents of more than one type. DC24 flags a feature (`FeatureTypes`) that no issue has as parent.
+  parent is in the extract and its type is not of the Role Feature (sheet IssueTypes). DC03 flags the sub-tasks (Role Sub-task) of a
+  team whose sub-tasks have parents of more than one type. DC24 flags a feature (Role Feature) that no issue has as parent.
 * DC04 and DC05 use the Jira status category (key `done`) and the resolution date.
 * DC06 covers FROM_MISMATCH and CURRENT_MISMATCH (the history does not end in the current status). DC28 compares the
   status of two consecutive intervals with `Transitions` and `IsFree`.
@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 from jira2dashboard.flow.itemflow import item_flow
 from jira2dashboard.flow.jira_workflows import JiraWorkflows
 from jira2dashboard.flow.model import BACKLOG, REMOVED, UNCLASSIFIED, FlowIssue, Rules, change_order
-from jira2dashboard.params.model import ParamSheet, load_all
+from jira2dashboard.params.model import ParamSheet, load_all, types_of_role
 
 PIS_SHEET = "PIs"                                    # a need that is a sheet with rows, not a Config parameter
 
@@ -95,7 +95,7 @@ def _list(value) -> frozenset[str]:
 
 @dataclass(frozen=True)
 class CheckSettings:
-    """What the checks read from the workbook: the Config rows and the sheet PIs."""
+    """What the checks read from the workbook: the Config rows, the roles of the sheet IssueTypes and the sheet PIs."""
     parent_types: frozenset[str] = frozenset()
     feature_types: frozenset[str] = frozenset()
     subtask_types: frozenset[str] = frozenset()
@@ -121,8 +121,9 @@ class CheckSettings:
         from jira2dashboard.params.model import PI_COLUMNS, read_pis      # the reading of the check: a final Z, naive UTC
         sheet = by_name["PIs"]
         pis, left_out = read_pis(sheet.rows)
-        return cls(parent_types=_list(config["ParentRequiredTypes"]), feature_types=_list(config["FeatureTypes"]),
-                   subtask_types=_list(config["SubTaskTypes"]), points_types=_list(config["PointsRequiredTypes"]),
+        types = by_name.get("IssueTypes")                                  # the roles of the types (AL, 2026-12-07)
+        return cls(parent_types=_list(config["ParentRequiredTypes"]), feature_types=frozenset(types_of_role(types, "Feature")),
+                   subtask_types=frozenset(types_of_role(types, "Sub-task")), points_types=_list(config["PointsRequiredTypes"]),
                    fields={name: str(config.get(name) or "") for name in FIELD_PARAMETERS},
                    fill_threshold=int(config["FillRateThreshold"]), pis=pis, left_out_pis=left_out,
                    pis_header=() if tuple(sheet.header) == PI_COLUMNS else tuple(sheet.header))

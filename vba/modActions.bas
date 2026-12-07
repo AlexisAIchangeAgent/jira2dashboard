@@ -26,7 +26,7 @@ Private Const EXTRACT_CAPTION As String = "1. Extract from Jira"        ' the ca
 Private Const COMPUTE_CAPTION As String = "2. Compute the metrics"
 Private Const DRAW_CAPTION As String = "3. Draw the charts"
 ' The mandatory parameters the metrics need (the extraction checks its own: modExtract.EXTRACT_PARAMETERS)
-Private Const COMPUTE_PARAMETERS As String = "FlowLoadMode,PredictabilityMode,FeatureTypes,FillRateThreshold"
+Private Const COMPUTE_PARAMETERS As String = "FlowLoadMode,PredictabilityMode,FillRateThreshold"
 Private mNextProc As String                ' the string given to OnTime: Schedule:=False needs the same one
 
 Private Function SliceName() As String
@@ -90,7 +90,7 @@ Failed:
 End Sub
 
 Public Sub BtnComputeMetrics()
-    ' 2. Compute the metrics: the status rules again (the sheet Workflows, FeatureTypes, AsOf), then the tables and formulas from the raw
+    ' 2. Compute the metrics: the status rules again (the sheet Workflows, the roles of IssueTypes, AsOf), then the tables and formulas from the raw
     ' sheets. No call to Jira, one go. The charts are deleted: they read the tables made again (3. Draw the charts).
     Dim num As Long, desc As String, health As String
     If mBusy Then Beep: Exit Sub
@@ -245,6 +245,8 @@ End Sub
 Private Function ProposedField() As String
     ' " | Config_from_user: n cells from Jira, in yellow: to confirm" when the extraction filled some (modPropose), else "".
     If LastConfigProposals() > 0 Then ProposedField = " | " & SheetName("Config") & ": " & LastConfigProposals() & " cells from Jira, in yellow: to confirm"
+    If LastTypeProposals() > 0 Then ProposedField = ProposedField & " | " & SheetName("IssueTypes") & ": " & LastTypeProposals() & _
+                                                    " types from Jira, in yellow: to confirm"
 End Function
 
 Public Sub AbortExtraction()

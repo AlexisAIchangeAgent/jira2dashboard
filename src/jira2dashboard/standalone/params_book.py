@@ -1,6 +1,6 @@
 """The parameters of a filled workbook, read as a file (no Excel): what the Python extraction needs.
 
-The sheets Config, PIs, Workflows and Transitions are read by header name, so a workbook built
+The sheets Config, PIs, Workflows, Transitions and IssueTypes are read by header name, so a workbook built
 before a column was added still works (Config without Example or Mandatory, as the VBA accepts). Cells are brought to
 the form of params/*.md: text trimmed like a pasted value, dates as ISO text (a date typed in Excel is a serial
 number), the Workflows numbers as whole numbers. Then the rules shared with params/*.md are applied
@@ -21,8 +21,10 @@ from jira2dashboard.params.model import (CONFIG_PARAMETERS, SPECS, ParamSheet, P
                                          shape_problems)
 from jira2dashboard.standalone.xlsx_read import read_sheets
 
-SHEETS = ("Config", "PIs", "Workflows", "Transitions")
+SHEETS = ("Config", "PIs", "Workflows", "Transitions", "IssueTypes")
 OPTIONAL = {("Config", "Example"), ("Config", "Mandatory"), ("Config", "Description")}
+ROLE_ROWS = 500                                        # the rows 2 to 500 of IssueTypes: those the formulas and the VBA read (formulas.ROLE_ROWS)
+ERROR_VALUES = {"#N/A", "#VALUE!", "#REF!", "#DIV/0!", "#NUM!", "#NAME?", "#NULL!", "#SPILL!", "#CALC!", "#GETTING_DATA"}
 DATE_COLUMNS = {("PIs", "Start"), ("PIs", "End")}
 EPOCH = dt.datetime(1899, 12, 30)
 WHITE = " \t\r\n "                                # what the VBA TrimWhite removes around a pasted value
@@ -92,8 +94,10 @@ def sheet_from_grid(spec, grid: list[list], problems: list[str]) -> ParamSheet:
             if (spec.name, column) not in OPTIONAL:
                 problems.append(f"Sheet {S.of(spec.name)}: no column {column} in its first row")
     rows = []
-    for raw in grid[1:]:
+    for raw in (grid[1:ROLE_ROWS] if spec.name == "IssueTypes" else grid[1:]):
         cells = [raw[i] if i is not None and i < len(raw) else None for i in positions]
+        if spec.name == "IssueTypes":                  # an error cell is no text, as in the formula of the roles and modParams.IssueTypeRows
+            cells = [None if isinstance(c, str) and c in ERROR_VALUES else c for c in cells]
         if all(text(c) is None for c in cells):
             continue
         parameter = text(cells[0]) if spec.name == "Config" else None

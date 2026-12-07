@@ -24,7 +24,7 @@ Part of CLAUDE.md (section Architecture), moved here on 2026-11-29 to keep CLAUD
   before any call; `modJira.ExtractionJql` = `jira_api.extraction_jql`); Jira asks a BOUNDED query (any restriction, not necessarily a project), and the
   fake Jira refuses only an unbounded one (`mockjira/jql.py`). **`RefreshRules`** makes the status rules again from what the extraction kept (`JiraStatusCatalog`, now written at every
   extraction even empty; `JiraWorkflows`; Issues.Status/StatusCategory) under the exceptions of Workflows, then rewrites StatusIntervals `Workflow`,
-  `Category` and the open `DurationDays` in place: a change of Workflows, of FeatureTypes (kind and team of a ticket) or of AsOf needs no extraction; the field ids, Filter
+  `Category` and the open `DurationDays` in place: a change of Workflows, of a Role of IssueTypes (kind and team of a ticket) or of AsOf needs no extraction; the field ids, Filter
   and BlocksLinkType do. It is NOT in `BuildFlowSheetsIn` (`T_FlowBuild` writes StatusRules by hand); `RulesInit` stays at the extraction and
   every flow scenario computes right after extracting, so a difference between the two shows against the reference. Measured before the buttons: 15 rounds
   of tables then charts in one Excel, no crash (the open defect hit a second build at `flow sheets: charts`). `modLog` writes the local log in the folder `logs` next to the workbook (it runs from a folder not known in advance; `%LOCALAPPDATA%\jira2dashboard\logs` is the fallback):
@@ -76,8 +76,22 @@ Part of CLAUDE.md (section Architecture), moved here on 2026-11-29 to keep CLAUD
   leaves Config as it was. The status of the button adds `Config_from_user: n cells from Jira, in yellow: to confirm`; the log
   `END Jira fields and link types: n fields, m cells of Config_from_user from Jira`. Python twin: `standalone/config_from_jira.py` (the same rules, the
   values only: no colour), called by `__main__.config_from_jira` right after the login. `BlocksLinkType` is Mandatory False since (empty = the two
-  dependency checks not computable). The issue-type lists (`FeatureTypes`, `SubTaskTypes`, `ParentRequiredTypes`, `PointsRequiredTypes`) are no longer
-  proposed (phase 2 of the plan: a table of the types with their role). PI dates have no API.
+  dependency checks not computable). `ParentRequiredTypes` and `PointsRequiredTypes` are not proposed. PI dates have no API.
+- **The roles of the issue types (AL, 2026-12-07: the sheet `IssueTypes_from_user`, IssueType | Role, replaces FeatureTypes and SubTaskTypes).**
+  In `RulesInit`, right after `ReadWorkflowRules` (project/search for every run, administrator or not), `modExtract.TypesFromJira` takes the types of
+  `JiraIssueTypes` that the sheet lacks (case ignored; `modPropose.TypeRoleProposals`): Sub-task when Jira says subtask, Feature at the highest
+  `hierarchyLevel` read when it is 1 or above (a site with the standard types only: no Feature), Team otherwise. A row there keeps its role; a type
+  Jira no longer has stays. `mFeatures` is rebuilt from the sheet plus the proposed Features BEFORE the intervals, so the first extraction is right.
+  Phase 5 writes the rows under the sheet (`WriteTypeRoles`, after the Config proposals, before `WriteWorkflowSheets` whose StatusRules read the
+  roles), the Role yellow with the note; the status adds `IssueTypes_from_user: n types from Jira, in yellow: to confirm`; the log
+  `INFO issue types from Jira: n types, m rows of IssueTypes_from_user from Jira` (both paths). Workbook extraction only (`mClear`). Python twin:
+  `config_from_jira.type_roles`, called by `__main__.types_from_jira` after the changelogs and BEFORE `extracted` (the mapping needs the roles);
+  `read_project_types` reads project/search once, `read_workflows` reuses it. The delivered sheet holds Feature | Feature and Sub-task | Sub-task
+  (`params/issuetypes.md`), the old defaults. The Role has a list validation (`params/controls.COLUMN_LISTS`, delivery build only).
+  The three readers read the sheet alike (parity check, 2026-12-07): rows 2 to 500 only (`ROLE_ROWS` in `formulas`, `modParams`, `params_book`), the
+  columns by their header (the formula by INDEX/MATCH), an error cell as no text (IFERROR; `modParams.IssueTypeRows`; `params_book.ERROR_VALUES`).
+  A type name holds no comma (the lists are joined by commas; `_check_issue_types` refuses it in `params/`). A preview of a workflow that fails
+  (an answer that is not 401/403/404) no longer loses the types: `ReadWorkflowRules` keeps the projects read, without workflow (JCF34).
 - **Jira configuration (VBA).** `modJiraConfig.ReadWorkflowRules` (phase 4 of the extraction, `RulesInit`, at every extraction): project/search with
   the issue types for the projects of the tickets and, for a project administrator (`IsUserProjectAdmin`, True by default), `workflows/preview`;
   it returns the rows of `JiraIssueTypes`, `JiraWorkflows` and `JiraTransitions`, written in phase 5 (`WriteWorkflowSheets`) when workflows were read.

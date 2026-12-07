@@ -84,7 +84,7 @@ message, after the answers. Ask only what is still unknown.
 For the Jira workbook (second message):
 - Where is the **existing PowerShell extraction script** on this machine? Read it here and copy its proxy
   settings (see `jira-cloud-api-vba-reference.md` section 3). Never copy a token or password from it.
-- The Jira site URL, the JQL filter of the train (Config `Filter`), the issue types of the Features (`FeatureTypes`) and the PI dates.
+- The Jira site URL, the JQL filter of the train (Config `Filter`), the issue types of the Features (Role Feature in the sheet `IssueTypes`) and the PI dates.
 - The real field ids of Team, Sprint, story points, PI, Target start, Target end, Business Value
   (from `GET /rest/api/3/field` or the `FieldCatalog` sheet).
 - The status categories (Active / Wait / Done / Removed / Backlog) in the `Workflows` sheet, and the allowed moves in the `Transitions` sheet. Decided for the 9 statuses; a status missing from the sheet is `Unclassified`.

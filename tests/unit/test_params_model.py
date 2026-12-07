@@ -31,7 +31,7 @@ def sheet(sheets, name):
 
 def test_real_parameters_load_in_the_order_of_the_workbook_sheets():
     sheets = model.load_all()
-    assert [s.name for s in sheets] == ["Config", "PIs", "Workflows", "Transitions"]
+    assert [s.name for s in sheets] == ["Config", "PIs", "Workflows", "Transitions", "IssueTypes"]
 
 
 def test_real_parameters_have_the_documented_sizes():
@@ -143,8 +143,9 @@ def test_config_has_the_connection_and_proxy_parameters_with_safe_defaults():
 
 def test_data_check_parameters_have_defaults_and_are_checked(params_copy):
     config = {row[0]: row[1] for row in sheet(model.load_all(), "Config").rows}
-    assert (config["FeatureTypes"], config["SubTaskTypes"], config["PointsRequiredTypes"], config["BlocksLinkType"],
-            config["FillRateThreshold"]) == ("Feature", "Sub-task", "Story", "Blocks", "90")
+    assert (config["PointsRequiredTypes"], config["BlocksLinkType"], config["FillRateThreshold"]) == ("Story", "Blocks", "90")
+    types = sheet(model.load_all(), "IssueTypes")                     # AL, 2026-12-07: the roles replace FeatureTypes and SubTaskTypes
+    assert "FeatureTypes" not in config and types.rows == (("Feature", "Feature"), ("Sub-task", "Sub-task"))
     edit(params_copy, "config.md", "| FillRateThreshold | 90 |", "| FillRateThreshold | 120 |")
     with pytest.raises(ParamsError, match="FillRateThreshold must be a whole number between 0 and 100"):
         model.load_all(params_copy)
@@ -316,3 +317,24 @@ def test_an_exception_is_still_checked_when_it_is_given():
         "Workflows_from_user row 1: Workflow 'Equipe' is not one of Team, Feature (or empty: both)", "Workflows_from_user row 2: Status is empty",
         "Workflows_from_user row 3: Category 'Actif' is not one of Active, Wait, Done, Removed, Backlog, Unclassified (or empty: Jira's)",
         "Workflows_from_user row 4: IsEnd must be 0, 1 or empty, got 2", "Workflows_from_user: workflow None lists status 'E' twice"]
+
+
+# --- IssueTypes: the role of each issue type (AL, 2026-12-07) ---------------------------------------------------------------------------
+
+def test_the_types_of_a_role_are_read_as_excel_compares_the_role_in_the_order_of_the_sheet():
+    types = model.ParamSheet("IssueTypes", ("IssueType", "Role"), (("Fonctionnalité", " feature\xa0"), ("Story", "Team"), ("Epic", "FEATURE"),
+                                                                   (" Epic ", "Feature"), ("Sous-tâche", "Sub-task"), (None, "Feature")))
+    assert model.types_of_role(types, "Feature") == ("Fonctionnalité", "Epic")
+    assert model.types_of_role(types, "Sub-task") == ("Sous-tâche",)
+    assert model.types_of_role(None, "Feature") == () and model.types_of_role(model.ParamSheet("IssueTypes", ("A",), ()), "Feature") == ()
+
+
+def test_issue_types_with_a_role_out_of_the_list_or_twice_are_refused(params_copy):
+    edit(params_copy, "issuetypes.md", "| Sub-task | Sub-task |", "| Sub-task | Subtask |\n| feature |  |\n|  | Team |\n| Bug, Task | Team |")
+    with pytest.raises(ParamsError) as err:
+        model.load_all(params_copy)
+    assert str(err.value).splitlines() == [
+        "IssueTypes_from_user row 2: Role 'Subtask' is not one of Feature, Team, Sub-task (or empty)",
+        "IssueTypes_from_user row 4: IssueType is empty",
+        "IssueTypes_from_user row 5: IssueType 'Bug, Task' holds a comma (the lists of types are joined by commas)",
+        "IssueTypes_from_user: issue type 'feature' listed twice"]

@@ -47,7 +47,8 @@ from jira2dashboard.standalone import recompute
 from jira2dashboard.standalone.mapping import Extract, FieldIds, extracted, interval_rows
 from jira2dashboard.standalone.params_book import config_values, moment_text, read_params, run_settings
 from jira2dashboard.standalone.proxy import choose_proxy, detect_proxy
-from jira2dashboard.standalone.workflows import read_workflows
+from jira2dashboard.standalone.workflows import issue_types, read_project_types, read_workflows
+from jira2dashboard.params.model import types_of_role
 from jira2dashboard import sheet_names as S
 from jira2dashboard import version
 from jira2dashboard.standalone.xlsx_read import NotAWorkbook, defined_name, read_sheets
@@ -62,7 +63,7 @@ def default_log(workbook: str) -> Path:
 OUT_NAME = "jira2dashboard.xlsx"
 COMPUTE_NAME = "jira2dashboard-compute.xlsx"
 # the mandatory parameters of the metrics (modActions.COMPUTE_PARAMETERS, a test reads it): compute calls no Jira, so no connection parameter
-COMPUTE_PARAMETERS = ("FlowLoadMode", "PredictabilityMode", "FeatureTypes", "FillRateThreshold")
+COMPUTE_PARAMETERS = ("FlowLoadMode", "PredictabilityMode", "FillRateThreshold")
 MASK = "********"
 SECRET_PARAMETERS = ("ApiToken",)                  # not copied in clear into the xlsx; the e-mail stays (the existing choice, test_standalone)
 log = logging.getLogger("jira2dashboard.extract")
@@ -205,6 +206,9 @@ def parameter_lines(sheets) -> list[str]:
                 lines.append(f"{row[0]} = {shown}")
         else:
             lines.append(f"sheet {sheet.name} = {len(sheet.rows)} row{'' if len(sheet.rows) == 1 else 's'}")
+        if sheet.name == "IssueTypes":                                  # the types of each role (modLog.LogParameters)
+            for name, role in (("FeatureTypes", "Feature"), ("SubTaskTypes", "Sub-task")):
+                lines.append(f"{name} = {','.join(types_of_role(sheet, role)) or '(empty)'}")
     return lines
 
 
@@ -223,7 +227,7 @@ def log_health(issues, results, settings, verdicts: list[str], rows=()) -> list[
     config = config_values(next(sheet for sheet in settings.sheets if sheet.name == "Config"))
     filled = H.fields_filled(config, ISSUES, rows)
     fields = health_fields(issues, results.items, settings.rules, list(settings.periods), settings.as_of, results.velocity_check, verdicts,
-                           config["FeatureTypes"], settings.checks.left_out_pis, filled, settings.checks.pis_header)
+                           feature_text(settings.sheets), settings.checks.left_out_pis, filled, settings.checks.pis_header)
     for field in fields:
         log.info("health%s", field)
         if field.startswith(H.UNKNOWN_STATUSES):
@@ -231,6 +235,11 @@ def log_health(issues, results, settings, verdicts: list[str], rows=()) -> list[
         if field.startswith(H.EMPTY_FIELDS):
             log.warning("%s | a field of Config_from_user is empty in every ticket%s", H.EMPTY_FIELDS_CODE, field.removeprefix(H.EMPTY_FIELDS[:-2]))
     return fields
+
+
+def feature_text(sheets) -> str:
+    """The types of the Role Feature, "A,B" (modParams.TypesOfRole): what the health field names when they match no ticket."""
+    return ",".join(types_of_role(next((s for s in sheets if s.name == "IssueTypes"), None), "Feature"))
 
 
 def log_column_types(extract, intervals) -> raw_types.TypeReport:
@@ -290,11 +299,14 @@ def run(args, formatter: Scrubbed, collected: Collected, sleep=time.sleep, detec
     log.info("BEGIN changelogs of %d issues", len(issues))
     pages = client.changelogs([i["key"] for i in issues])
     catalog = client.status_catalog()                                   # first: the names of the statuses by id (a renamed status is one status)
+    keys = project_keys(issues)
+    projects, failed = read_project_types(client, keys)                 # every run: the roles of the types (AL, 2026-12-07)
+    sheets, settings = types_from_jira(sheets, settings, projects)
     extract = extracted(issues, pages, FieldIds(settings.work_type_field, settings.fields),
                         settings.blocks_link_type, client.user_fields(), settings.checks.feature_types, client.status_names)
     current = {row[6]: row[8] for row in extract.rows if row[6] and row[8]}            # the category Jira gives the current status of a ticket
     if settings.project_admin:
-        info = read_workflows(client, project_keys(issues))
+        info = read_workflows(client, keys, projects, failed)
     else:
         log.info("workflows of Jira not read: IsUserProjectAdmin is False (they need the project administrator right)")
         info = JiraWorkflows()
@@ -328,6 +340,19 @@ def config_from_jira(client: JiraClient, sheets, settings):
     if not any(p.value for p in found):
         return sheets, settings
     sheets = A.applied(sheets, found)
+    return sheets, dataclasses.replace(run_settings(sheets), as_of=settings.as_of)
+
+
+def types_from_jira(sheets, settings, projects: list[dict]):
+    """The issue types of the projects of the tickets that the sheet IssueTypes lacks, with their proposed role (modExtract.RulesInit), before the
+    rows of the tickets are mapped: the run uses them at once, and the sheet of the results shows them."""
+    sheet = next((s for s in sheets if s.name == "IssueTypes"), None)
+    found = issue_types(projects)
+    rows = A.type_roles(sheet, found)
+    log.info("issue types from Jira: %d types, %d rows of %s from Jira", len(found), len(rows), S.of("IssueTypes"))
+    if not rows:
+        return sheets, settings
+    sheets = A.with_types(sheets, rows)
     return sheets, dataclasses.replace(run_settings(sheets), as_of=settings.as_of)
 
 

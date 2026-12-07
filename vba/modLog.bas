@@ -40,9 +40,9 @@ Private mRunOn As Boolean                           ' a run started and did not 
 ' scope of the figures; diagnose leaves the PARAM lines out of a support ticket).
 ' tests/unit/test_vba_log_guard.py compares this list with params.model.CONFIG_PARAMETERS.
 Private Const SHOWN_PARAMETERS As String = ",Filter,WorkTypeField,ProxyWindowsAuth,IsUserProjectAdmin,FlowLoadMode,FeatureStartStatuses,TeamStartStatuses,PredictabilityMode,AsOf,TimeoutSeconds,MaxRetries," & _
-    "ParentRequiredTypes,FeatureTypes,SubTaskTypes,PointsRequiredTypes,StoryPointsField,BusinessValueField,PIField," & _
+    "ParentRequiredTypes,PointsRequiredTypes,StoryPointsField,BusinessValueField,PIField," & _
     "TeamField,SprintField,TargetStartField,TargetEndField,BlocksLinkType,FillRateThreshold,LogLevel,OpenLogOnError,"
-Private Const PARAMETER_SHEETS As String = "Workflows,Transitions,PIs"
+Private Const PARAMETER_SHEETS As String = "Workflows,Transitions,PIs,IssueTypes"
 
 Public Function LogFolderFrom(ByVal workbookPath As String, ByVal localAppData As String, ByVal temp As String) As String
     ' logs next to the workbook; the folder of the user when the workbook has no folder of its own.
@@ -150,8 +150,14 @@ Public Sub LogParameters(ByVal wb As Object)
             LogLine "PARAM", "sheet " & sheetKey & " = missing"
         End If
     Next sheetKey
+    LogLine "PARAM", "FeatureTypes = " & ShownList(TypesOfRole(wb, "Feature"))      ' the types of each role (AL, 2026-12-07)
+    LogLine "PARAM", "SubTaskTypes = " & ShownList(TypesOfRole(wb, "Sub-task"))
     Err.Clear
 End Sub
+
+Private Function ShownList(ByVal names As String) As String
+    If Len(names) = 0 Then ShownList = "(empty)" Else ShownList = names
+End Function
 
 Public Function ParameterText(ByVal value As Variant) As String
     ' A cell of Config as text; a date (AsOf typed as a date) in ISO, whatever the language of Windows.

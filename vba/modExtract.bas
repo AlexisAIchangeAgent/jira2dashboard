@@ -9,7 +9,7 @@ Option Explicit
 Private Const XL_CALC_MANUAL As Long = -4135                  ' xlCalculationManual
 Private mCfg As Object, mJql As String, mWorkType As String, mAsOf As Date, mClear As Boolean, mSettings As Object
 Private mWsWorkflows As Object, mWsIssues As Object, mWsIntervals As Object, mWsLinks As Object
-Private mFeatures As Object                                       ' the types of Config.FeatureTypes (modParams.FeatureTypeSet): Feature or Team
+Private mFeatures As Object                                       ' the types of the Role Feature (modParams.FeatureTypeSet, and the roles from Jira)
 Private mWsChangelog As Object, mChangelog As Collection         ' the sheet Changelog and its rows (every changelog item)
 Private mUserFields As Object                                     ' the ids of the fields that hold a person (their changes keep no value)
 Private mIssues As Collection, mNames As Object, mToken As String, mPage As Long
@@ -24,6 +24,8 @@ Private mJiraFields As Collection                                ' every field o
 Private mProposals As Collection                                 ' the Config values that Jira gives (modPropose.ConfigProposals), written at phase 5
 Private mTypeRows As Collection, mFlowRows As Collection, mMoveRows As Collection   ' JiraIssueTypes, JiraWorkflows, JiraTransitions: written at phase 5
 Private mLastProposed As Long                                    ' the cells of Config the last extraction wrote (the status of the button says it)
+Private mTypeProposals As Collection                             ' the issue types the sheet IssueTypes lacks, with their role (TypeRoleProposals): phase 5
+Private mLastTypes As Long                                       ' the rows of IssueTypes the last extraction added (the status of the button says it)
 Public gRowBatch As Long                ' issues per step of phase 3 (0: ROW_BATCH); a test sets a small one
 Private Const ROW_BATCH As Long = 100   ' about 20 ms per batch on the development machine: a step stays short
 ' The mandatory parameters the extraction needs (AL, 2026-11-22: the other ones are checked by 2. Compute the metrics, so that a client can extract first
@@ -294,7 +296,7 @@ Public Sub ExtractJobStart(ByVal cfg As Object, ByVal jql As String, ByVal workT
     Set mKeys = Nothing: Set mIdToKey = Nothing: Set mRaw = New Collection: mNextChunk = 1: ResetDateKey
     Set mRows = Nothing: Set mLinks = Nothing: Set mChanges = Nothing: Set mMoved = Nothing: Set mIntervals = Nothing: Set mPiChanges = Nothing
     Set mRules = Nothing: Set mJiraFields = Nothing: Set mProposals = Nothing: Set mTypeRows = Nothing: Set mFlowRows = Nothing: Set mMoveRows = Nothing
-    mRowNext = 1: mWfNext = 0: mLastProposed = 0
+    mRowNext = 1: mWfNext = 0: mLastProposed = 0: mLastTypes = 0: Set mTypeProposals = Nothing
     mPhase = 1
 End Sub
 
@@ -409,6 +411,11 @@ Public Function LastConfigProposals() As Long
     LastConfigProposals = mLastProposed
 End Function
 
+Public Function LastTypeProposals() As Long
+    ' The rows of IssueTypes that the last extraction added from Jira (a role in yellow, to confirm): the status of the button names them.
+    LastTypeProposals = mLastTypes
+End Function
+
 Private Sub RowsInit()
     ' Start of phase 3: the status changes and the key changes of all the issues (pure computing on the changelogs).
     Dim skipped As Long, shapes As String, wire As Variant, w As Long
@@ -513,6 +520,7 @@ Private Sub RulesInit()
         LogLine "WARN", "J2D-JIRA-030 | the workflows of Jira could not be read (" & IIf(refused > 0, refused & " project(s) refused", failCode) & _
                         "): the check DC28 reads the sheet " & SheetName("Transitions") & " only (the start of the flow does not need them)"
     End If
+    TypesFromJira
     If mFlowRows.Count = 0 And SheetExists(ThisWorkbook, "JiraWorkflows") Then     ' none read now: the free statuses an earlier extraction kept
         Set jw = ThisWorkbook.Worksheets(SheetName("JiraWorkflows"))
         Set frees = FlaggedStatuses(jw, "IsFree")
@@ -526,6 +534,20 @@ Private Sub RulesInit()
     Next row
     LogRules mRules, kinds
     LogEnd "status rules: " & mRules.Count & " rules, " & catalog.Count & " statuses in the catalog"
+End Sub
+
+Private Sub TypesFromJira()
+    ' The issue types of the projects of the tickets that the sheet IssueTypes lacks, with their proposed role (AL, 2026-12-07), for the workbook
+    ' extraction only (mClear): the run uses their roles at once (mFeatures: the intervals, the kinds), phase 5 writes them. Python:
+    ' standalone/__main__.types_from_jira (the same log line).
+    Dim p As Variant
+    Set mTypeProposals = New Collection
+    If mClear And SheetExists(ThisWorkbook, "IssueTypes") Then Set mTypeProposals = TypeRoleProposals(ThisWorkbook, mTypeRows)   ' only what phase 5 writes
+    LogLine "INFO", "issue types from Jira: " & mTypeRows.Count & " types, " & mTypeProposals.Count & " rows of " & SheetName("IssueTypes") & " from Jira"
+    Set mFeatures = FeatureTypeSet(ThisWorkbook)
+    For Each p In mTypeProposals
+        If CStr(p(1)) = "Feature" Then Cov "MEX32": mFeatures(TrimWhite(Replace(CStr(p(0)), ChrW(160), " "))) = True   ' as IssueTypeRows reads it
+    Next p
 End Sub
 
 Public Function RowProjects(ByVal rows As Collection) As Collection
@@ -755,6 +777,14 @@ Private Sub WriteRawSheetsCore()
                 WriteConfigProposals ThisWorkbook.Worksheets(SheetName("Config")), mProposals
                 mLastProposed = mProposals.Count
                 LogEnd "values from Jira in " & SheetName("Config")
+            End If
+        End If
+        If Not mTypeProposals Is Nothing Then                               ' the issue types Jira gave (TypesFromJira): before the Jira workflows,
+            If mTypeProposals.Count > 0 And SheetExists(ThisWorkbook, "IssueTypes") Then          ' whose StatusRules read the roles
+                Cov "MEX33"
+                LogBegin "issue types from Jira in " & SheetName("IssueTypes") & ": " & mTypeProposals.Count
+                mLastTypes = WriteTypeRoles(ThisWorkbook.Worksheets(SheetName("IssueTypes")), mTypeProposals)
+                LogEnd "issue types from Jira in " & SheetName("IssueTypes")
             End If
         End If
     End If

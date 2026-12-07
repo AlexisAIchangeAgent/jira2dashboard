@@ -3,7 +3,7 @@ compares both, issue by issue.
 
 ItemFlow gets the raw fields of Issues (same row), helper columns and one 0/1 column per check. A check that reads a
 Jira field is 0 for everybody while the id of that field is empty in Config (`_ready`), and the sheet DataChecks then shows
-"not computable". Lists of types and field ids are read from Config, never written here.
+"not computable". Lists of types and field ids are read from Config and the roles of the sheet IssueTypes, never written here.
 """
 from jira2dashboard.flow.checks import FILL_FIELDS, PER_ISSUE
 from jira2dashboard.flow.refs import HALF, IF_, IS, SI, bounded, row_index
@@ -18,8 +18,14 @@ def cfg(name: str) -> str:
     return f'TRIM(INDEX(Config_from_user!$B:$B,MATCH("{name}",Config_from_user!$A:$A,0)))'
 
 
+ROLE_CELLS = {"FeatureTypes": "cfg_FeatureTypes", "SubTaskTypes": "cfg_SubTaskTypes"}     # the types of a Role (sheet IssueTypes): control cells
+
+
 def _list(name: str) -> str:
-    """Config list "a, b,c" as ",a,b,c," (no space around the commas): to look a value up with FIND (case-sensitive)."""
+    """Config list "a, b,c" as ",a,b,c," (no space around the commas): to look a value up with FIND (case-sensitive). FeatureTypes and SubTaskTypes
+    are the types of the Role Feature and Sub-task of the sheet IssueTypes (AL, 2026-12-07), joined once in their control cell."""
+    if name in ROLE_CELLS:
+        return f'","&{ROLE_CELLS[name]}&","'
     raw = f'SUBSTITUTE({cfg(name)},CHAR(160)," ")'                     # a pasted list may hold a non-breaking space
     return f'","&TEXTJOIN(",",TRUE,TRIM(TEXTSPLIT({raw},",")))&","'
 

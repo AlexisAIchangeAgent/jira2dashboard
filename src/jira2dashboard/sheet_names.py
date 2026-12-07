@@ -18,7 +18,7 @@ FROM_EXCEL = "_from_excel"
 
 SUFFIX = {"user": FROM_USER, "jira": FROM_JIRA, "excel": FROM_EXCEL}
 
-USER = ("Config", "PIs", "Workflows", "Transitions")
+USER = ("Config", "PIs", "Workflows", "Transitions", "IssueTypes")
 JIRA = ("Issues", "StatusIntervals", "IssueLinks", "JiraIssueTypes", "JiraWorkflows", "JiraTransitions", "JiraStatusCatalog", "Changelog",
         "PIIntervals")
 EXCEL = ("Dashboard", "Charts", "Manual", "ErrorCodes", "Steps", "StatusRules", "ItemFlow", "DailyLoad", "Metrics", "PIMetrics",

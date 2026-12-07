@@ -275,8 +275,18 @@ Public Function ReadWorkflowRules(ByVal cfg As Object, ByVal keys As Collection,
 Failed:
     Cov "JCF30"
     failCode = ErrorCode(Err.Number, Err.Description)                    ' before Err.Clear: the cause for the support (an HTTP status, the network...)
-    Err.Clear
     ReadWorkflowRules = -1
+    Resume KeepTypes
+KeepTypes:
+    On Error Resume Next                                                 ' never raises
+    If Not projects Is Nothing Then                                      ' a workflow failed, the projects were read: their issue types stay, without
+        Cov "JCF34"                                                      ' workflows (the roles of the types do not need them; Python: read_project_types)
+        Set types = New Collection
+        For Each project In projects
+            AddIssueTypeRows project, CreateObject("Scripting.Dictionary"), types
+        Next project
+        Set typeRows = types
+    End If
 End Function
 
 Public Function ReadStatusCatalog(ByVal cfg As Object) As Collection

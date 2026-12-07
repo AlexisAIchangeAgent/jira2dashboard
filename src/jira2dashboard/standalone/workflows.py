@@ -71,14 +71,32 @@ def read_projects(client, keys: list[str]) -> list[dict]:
     return out
 
 
-def read_workflows(client, keys: list[str]) -> JiraWorkflows:
+def read_project_types(client, keys: list[str]) -> tuple[list[dict], str]:
+    """The projects `keys` with their issue types (every run, administrator or not: the roles of the types, AL 2026-12-07), and the support code
+    of a failure ("" when they were read; then no project). modJiraConfig.ReadWorkflowRules reads them first too."""
+    try:
+        return read_projects(client, keys), ""
+    except J.JiraError as err:
+        return [], err.support_code
+
+
+def issue_types(projects: list[dict]) -> list[dict]:
+    """The issue types of every project, in the order of the projects then of Jira (the rows of JiraIssueTypes)."""
+    return [t for project in projects for t in project.get("issueTypes") or [] if isinstance(t, dict)]
+
+
+def read_workflows(client, keys: list[str], projects: list[dict] | None = None, failed: str = "") -> JiraWorkflows:
     """The JiraWorkflows of the projects `keys` (the projects of the tickets read; empty when Jira says nothing: no right, an unreadable answer).
-    Every project first, then the previews, in the order of modJiraConfig.ReadWorkflowRules.
-    A project whose preview Jira refuses (401, 403, 404) is counted and the next one is read, as the VBA does; another error stops the reading.
-    One WARN line says either."""
+    Every project first (or `projects`, already read; `failed` the code of their failure), then the previews, in the order of
+    modJiraConfig.ReadWorkflowRules. A project whose preview Jira refuses (401, 403, 404) is counted and the next one is read, as the VBA does;
+    another error stops the reading. One WARN line says either."""
+    if failed:
+        log.warning(WARNING, failed)
+        return JiraWorkflows()
     workflow_of, seen, initial, moves, starts, free, refused, statuses = {}, set(), {}, set(), set(), set(), 0, {}
     try:
-        projects = read_projects(client, keys)
+        if projects is None:
+            projects = read_projects(client, keys)
         for project in projects:
             types = {str(t.get("id")): t.get("name") or "" for t in project.get("issueTypes") or []}
             ids = list(types)

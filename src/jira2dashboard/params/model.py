@@ -16,6 +16,7 @@ CONFIG = S.of("Config")                                  # a problem names the s
 
 WORKFLOWS = ("Team", "Feature")
 CATEGORIES = ("Active", "Wait", "Done", "Removed", "Backlog", "Unclassified")
+ROLES = ("Feature", "Team", "Sub-task")                  # the Role of an issue type (sheet IssueTypes: its list validation)
 
 
 class ParamsError(ValueError):
@@ -44,7 +45,7 @@ class ParamSheet:
 CONFIG_PARAMETERS = ("BaseUrl", "Email", "ApiToken", "Filter", "WorkTypeField", "ProxyServer", "ProxyBypass",
                      "ProxyWindowsAuth", "IsUserProjectAdmin", "FlowLoadMode",
                      "FeatureStartStatuses", "TeamStartStatuses", "PredictabilityMode", "AsOf", "TimeoutSeconds", "MaxRetries", "ParentRequiredTypes",
-                     "FeatureTypes", "SubTaskTypes", "PointsRequiredTypes", "StoryPointsField", "BusinessValueField",
+                     "PointsRequiredTypes", "StoryPointsField", "BusinessValueField",
                      "PIField", "TeamField", "SprintField", "TargetStartField", "TargetEndField", "BlocksLinkType",
                      "FillRateThreshold", "LogLevel", "OpenLogOnError")
 # Mandatory parameters typed in the workbook at the client: they stay empty in the repo. Every other mandatory
@@ -58,7 +59,24 @@ SPECS = (
               ("Workflow", "Status", "Category", "IsEnd", "IsFree"),
               frozenset({"IsEnd", "IsFree"})),
     SheetSpec("Transitions", "transitions.md", ("Workflow", "From", "To")),
+    SheetSpec("IssueTypes", "issuetypes.md", ("IssueType", "Role")),
 )
+
+
+def role_key(text) -> str:
+    """A Role or an issue type as Excel compares it in the sheet IssueTypes: a non-breaking space is a space, trimmed, case ignored."""
+    return str(text or "").replace("\xa0", " ").strip().lower()
+
+
+def types_of_role(sheet: "ParamSheet | None", role: str) -> tuple[str, ...]:
+    """The issue types of the sheet IssueTypes whose Role is `role` (case ignored), in the order of the sheet, each name trimmed and once
+    (AL, 2026-12-07: the table replaces FeatureTypes and SubTaskTypes). The name keeps its case: a ticket's type is compared case-sensitively,
+    as FIND in the formulas. modParams.TypesOfRole; the control cells cfg_FeatureTypes and cfg_SubTaskTypes."""
+    if sheet is None or "IssueType" not in sheet.header or "Role" not in sheet.header:
+        return ()
+    at, role_at = sheet.header.index("IssueType"), sheet.header.index("Role")
+    names = (str(row[at] or "").replace("\xa0", " ").strip() for row in sheet.rows if role_key(row[role_at]) == role_key(role))
+    return tuple(dict.fromkeys(name for name in names if name))
 
 
 def _typed_cell(spec: SheetSpec, column: str, raw: str, where: str, problems: list[str]):
@@ -262,6 +280,23 @@ def read_pis(rows) -> tuple[dict, tuple[tuple[str, str], ...]]:
     return dated, tuple(left_out)
 
 
+def _check_issue_types(sheet: ParamSheet, problems: list[str]) -> None:
+    """A Role of the list (or empty: no role), a type once (case ignored, as the extraction compares them)."""
+    seen: Counter = Counter()
+    for number, rec in _records(sheet):
+        where = f"{S.of('IssueTypes')} row {number}"
+        if not rec["IssueType"]:
+            problems.append(f"{where}: IssueType is empty")
+        elif "," in rec["IssueType"]:
+            problems.append(f"{where}: IssueType {rec['IssueType']!r} holds a comma (the lists of types are joined by commas)")
+        if rec["Role"] is not None and rec["Role"] not in ROLES:
+            problems.append(f"{where}: Role {rec['Role']!r} is not one of {', '.join(ROLES)} (or empty)")
+        seen[role_key(rec["IssueType"])] += 1
+    for name, count in seen.items():
+        if count > 1 and name:
+            problems.append(f"{S.of('IssueTypes')}: issue type {name!r} listed twice")
+
+
 def mandatory_parameters(config: ParamSheet) -> tuple[str, ...]:
     """The parameters of Config whose Mandatory is True, in the order of the sheet."""
     return tuple(rec["Parameter"] for _n, rec in _records(config) if rec["Mandatory"] == "True")
@@ -273,6 +308,8 @@ def load_all(params_dir: Path = PARAMS_DIR) -> list[ParamSheet]:
     sheets = {spec.name: _read(spec, params_dir, problems) for spec in SPECS}
     if sheets["Config"]:
         _check_config(sheets["Config"], problems)
+    if sheets["IssueTypes"]:
+        _check_issue_types(sheets["IssueTypes"], problems)
     problems += shape_problems(sheets)
     if problems:
         raise ParamsError("\n".join(problems))

@@ -3,7 +3,7 @@ adds nothing). The Python twin of modHealth.HealthFields (same fields, same orde
 Python path (its sheet Run and python.log). They say WHY a figure or a chart is empty, with numbers and status or type names, never a value of a ticket:
   No start status                    a workflow kind that has tickets and no IsStart status: no StartUtc, so no Flow Time, Flow Efficiency or Flow Load
   No Wait status                     Flow Efficiency is not computable (Jira cannot say which in-progress statuses wait)
-  FeatureTypes                       a FeatureTypes that matches no ticket read (a type named otherwise in Jira): the ART has no Feature
+  FeatureTypes                       no type of the Role Feature (sheet IssueTypes) matches a ticket read: the ART has no Feature
   No PI read                         the first row of the sheet PIs lacks PI, Start or End: no PI is read (AL, 2026-12-06: never a stop)
   No PI with dates                   no PI of the sheet PIs has good dates: every figure per PI is a gap
   Done outside the PIs               done tickets whose DoneUtc falls in no PI (no metric counts them)
@@ -39,7 +39,7 @@ KINDS = ("Feature", "Team")
 NO_START = " (no Flow Time, Flow Efficiency or Flow Load): no status in progress, or a start status that Jira does not know in "
 NO_WAIT = " | No Wait status (no Flow Efficiency): set Category = Wait on the statuses where the work waits in "
 MATCHES_NONE = """ matches no ticket (types read: """
-TYPE_IT = "): type the name of the Feature type of Jira in "
+TYPE_IT = "): give the type of the Features of Jira the Role Feature in "
 OUTSIDE = " done tickets (no metric counts them): "
 ADD_PIS = "add PIs to "
 NO_PI_READ = " | No PI read: the first row of "
@@ -94,11 +94,12 @@ def no_wait_status(issues: list[FlowIssue], rules: Rules) -> str:
 
 
 def no_feature(items: list[ItemFlow], feature_types: str) -> str:
-    """Tickets read and none of a type of FeatureTypes (AL, 2026-11-27: the client's Features are "Fonctionnalité"): the ART has nothing to count."""
+    """Tickets read and none of a type of the Role Feature (AL, 2026-11-27: the client's Features are "Fonctionnalité"): the ART has nothing to count.
+    `feature_types` the types of that Role, "A,B" (params.model.types_of_role)."""
     if not items or any(i.team == ART for i in items):
         return ""
     names, _n = _names(i.type.strip() for i in items)
-    return f' | FeatureTypes "{feature_types}"{MATCHES_NONE}{names}{TYPE_IT}{S.of("Config")}'
+    return f' | FeatureTypes "{feature_types}"{MATCHES_NONE}{names}{TYPE_IT}{S.of("IssueTypes")}'
 
 
 def no_pi_read(header) -> str:
@@ -197,7 +198,7 @@ def reconciliation_findings(verdicts: list[str]) -> str:
 def health_fields(issues: list[FlowIssue], items: list[ItemFlow], rules: Rules, periods: list[Period], as_of: dt.datetime,
                   checks: list[VelocityCheck], verdicts: list[str], feature_types: str, left_out_pis=(), fields=(), pis_header=()) -> list[str]:
     """The fields in the order of modHealth.HealthFields; `items[n]` is the ItemFlow of `issues[n]`, `periods` the dated PIs (model.periods),
-    `verdicts` the results of the Reconciliation, `feature_types` the text of Config.FeatureTypes, `left_out_pis` the (PI, why) of the sheet PIs
+    `verdicts` the results of the Reconciliation, `feature_types` the types of the Role Feature ("A,B"), `left_out_pis` the (PI, why) of the sheet PIs
     left out, `fields` the fields_filled of Config, `pis_header` CheckSettings.pis_header."""
     found = (no_start_status(issues, rules), no_wait_status(issues, rules), no_feature(items, feature_types), no_pi_read(pis_header),
              no_dated_pi(periods, pis_header), outside_pis(items, periods), pis_left_out(left_out_pis), unclassified_statuses(items),

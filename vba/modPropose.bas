@@ -7,8 +7,10 @@ Option Explicit
 '                     names them and the person chooses;
 '   BlocksLinkType    where the Value is empty or still the delivered default (the column Example): the one link type whose outward text is
 '                     "blocks". Two of them, or none: nothing.
+' And the roles of the issue types (TypeRoleProposals, AL 2026-12-07: the sheet IssueTypes replaces FeatureTypes and SubTaskTypes): every type
+' of the projects of the tickets that the sheet lacks gets a row with a role (WriteTypeRoles, modExtract phase 5).
 ' Every cell written is yellow with a note: the person sees what to check. This module makes no call to Jira: it decides from the lists that
-' modJiraConfig read (ReadJiraFields, ReadLinkTypes).
+' modJiraConfig read (ReadJiraFields, ReadLinkTypes, the rows of JiraIssueTypes).
 
 Public Const TO_CONFIRM_NOTE As String = "To confirm: proposed from Jira"
 
@@ -130,6 +132,71 @@ Public Function WriteConfigProposals(ByVal wsConfig As Object, ByVal proposals A
             MarkToConfirm cell, CStr(p(2))
         End If
     Next p
+End Function
+
+Public Function TypeRoleProposals(ByVal wb As Object, ByVal typeRows As Collection) As Collection
+    ' Array(IssueType, Role) of each type of typeRows (the rows of JiraIssueTypes: Project | IssueType | Workflow | Subtask Yes/No | HierarchyLevel |
+    ' ProjectStyle, every project, in Jira's order) that the sheet IssueTypes lacks (case ignored), once each: Sub-task when Jira says subtask, Feature
+    ' at the highest HierarchyLevel read when it is 1 or above (a site with the standard types only has no Feature level: its Stories are no
+    ' Features), Team otherwise. Python: standalone/config_from_jira.type_roles.
+    Cov "PRP09"
+    Dim out As New Collection, known As Object, row As Variant, top As Long, level As Variant, name As String, role As String
+    Set TypeRoleProposals = out
+    Set known = CreateObject("Scripting.Dictionary")
+    For Each row In IssueTypeRows(wb)
+        known(RoleKey(row(0))) = True
+    Next row
+    For Each row In typeRows                                          ' a type without a name is no type, its level neither (type_roles)
+        level = LevelOf(row(4))
+        If CStr(row(3) & "") <> "Yes" And Not IsEmpty(level) And Len(TrimWhite(CStr(row(1) & ""))) > 0 Then
+            If level > top Then top = level
+        End If
+    Next row
+    For Each row In typeRows
+        name = TrimWhite(CStr(row(1) & ""))
+        If Len(name) > 0 And Not known.Exists(RoleKey(name)) Then
+            known(RoleKey(name)) = True
+            level = LevelOf(row(4))
+            If CStr(row(3) & "") = "Yes" Then
+                role = "Sub-task"
+            ElseIf top >= 1 And Not IsEmpty(level) Then
+                If level = top Then Cov "PRP10": role = "Feature" Else role = "Team"
+            Else
+                role = "Team"
+            End If
+            out.Add Array(name, role)
+        End If
+    Next row
+End Function
+
+Private Function LevelOf(ByVal value As Variant) As Variant
+    ' The HierarchyLevel of a type as a whole number (Long), Empty when Jira gave none or no number (a Boolean is no level).
+    Select Case VarType(value)
+        Case vbInteger, vbLong, vbDouble, vbSingle, vbCurrency, vbDecimal
+            If value = Int(value) Then LevelOf = CLng(value)
+    End Select
+End Function
+
+Public Function WriteTypeRoles(ByVal wsTypes As Object, ByVal proposals As Collection) As Long
+    ' The proposals added under the last row of the sheet IssueTypes, in one block, each Role cell yellow with the note. Returns how many rows.
+    Dim cType As Long, cRole As Long, last As Long, data() As Variant, i As Long
+    cType = HeaderColumn(wsTypes, "IssueType"): cRole = HeaderColumn(wsTypes, "Role")
+    If cType = 0 Or cRole = 0 Or proposals.Count = 0 Then Exit Function
+    Cov "PRP11"
+    last = wsTypes.Cells(wsTypes.Rows.Count, cType).End(-4162).Row       ' -4162 = xlUp
+    ReDim data(1 To proposals.Count, 1 To 1)
+    For i = 1 To proposals.Count
+        data(i, 1) = SafeCell(CStr(proposals(i)(0)))
+    Next i
+    wsTypes.Range(wsTypes.Cells(last + 1, cType), wsTypes.Cells(last + proposals.Count, cType)).Value = data
+    For i = 1 To proposals.Count
+        data(i, 1) = CStr(proposals(i)(1))
+    Next i
+    wsTypes.Range(wsTypes.Cells(last + 1, cRole), wsTypes.Cells(last + proposals.Count, cRole)).Value = data
+    For i = 1 To proposals.Count
+        MarkToConfirm wsTypes.Cells(last + i, cRole), TO_CONFIRM_NOTE
+    Next i
+    WriteTypeRoles = proposals.Count
 End Function
 
 Public Sub MarkToConfirm(ByVal cell As Object, ByVal note As String)

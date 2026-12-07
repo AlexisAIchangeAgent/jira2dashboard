@@ -9,6 +9,7 @@ Fonctionnalité: La feuille Config évite les fautes de frappe, et AsOf vide pre
     Soit le classeur à livrer
     Alors ProxyWindowsAuth, IsUserProjectAdmin et OpenLogOnError sont des cases cochées
     Et FlowLoadMode et PredictabilityMode ont la liste "A, B", LogLevel la liste "Steps, Errors"
+    Et la colonne Role de la feuille IssueTypes a la liste "Feature, Team, Sub-task" sur ses lignes 2 à 500
     Et AsOf et les colonnes Start et End de la feuille PIs n'acceptent qu'une date de 2000 à 2099
     Et AsOf a trois flèches : année, jour, heure
 

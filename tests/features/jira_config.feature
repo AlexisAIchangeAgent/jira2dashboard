@@ -5,6 +5,10 @@ Fonctionnalité: « 1. Extract from Jira » prend dans Jira ce que la feuille Co
   Deux champs qui conviennent : aucune valeur, la note les nomme (T_ConfigProposals, test_config_from_jira). Une valeur saisie
   ne change jamais. Elle lit aussi les workflows des projets des tickets (JiraIssueTypes, JiraWorkflows, JiraTransitions) et
   les écrit avec les feuilles brutes : une extraction annulée ne change rien. Rien ne sort du poste.
+  Les types de tickets ont un rôle dans la feuille IssueTypes (Feature, Team ou Sub-task : une liste à choisir), qui remplace
+  FeatureTypes et SubTaskTypes de Config. L'extraction y ajoute les types de Jira qui manquent, avec un rôle proposé en jaune :
+  Sub-task pour un sous-type de Jira, Feature au plus haut niveau de la hiérarchie, Team sinon (test_config_from_jira). Un rôle
+  déjà là n'est jamais changé.
 
   @excel
   Scénario: L'extraction remplit les identifiants de champs vides et BlocksLinkType, en jaune, et écrit les workflows de Jira
@@ -22,6 +26,21 @@ Fonctionnalité: « 1. Extract from Jira » prend dans Jira ce que la feuille Co
     Et la feuille JiraTransitions redonne les passages de la feuille Transitions
     Et les feuilles JiraWorkflows et JiraTransitions disent quels projets utilisent chaque workflow
     Et le journal local dit combien de champs Jira a donnés et de cellules de Config il a remplies, sans jeton, adresse ni réponse de Jira
+    Et la feuille IssueTypes garde ses rôles et ajoute les autres types des tickets, avec un rôle proposé, en jaune avec la note à confirmer
+
+  @excel
+  Scénario: Un rôle choisi dans IssueTypes compte au calcul suivant, et une nouvelle extraction le garde
+    Soit un faux Jira avec 120 tickets générés avec les projets des paramètres
+    Et le classeur à livrer dont la feuille Config pointe sur ce faux Jira avec FlowLoadMode "A"
+    Quand je clique sur le bouton « 1. Extract from Jira » sans attendre la fin
+    Et j'attends la fin de l'extraction du bouton
+    Et je donne le rôle "Team" au type "Feature" dans la feuille IssueTypes
+    Et je clique sur le bouton « 2. Compute the metrics »
+    Alors la table ItemFlow met chaque ticket de type Feature dans l'équipe de son projet
+    Et les champs de santé disent "FeatureTypes "" matches no ticket"
+    Quand je clique sur le bouton « 1. Extract from Jira » sans attendre la fin
+    Et j'attends la fin de l'extraction du bouton
+    Alors le type "Feature" a toujours le rôle "Team" dans la feuille IssueTypes, sans jaune
 
   @excel
   Scénario: Sans droit de lire les workflows, l'extraction se termine et les feuilles des workflows restent vides

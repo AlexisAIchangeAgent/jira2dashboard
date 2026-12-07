@@ -55,3 +55,36 @@ def test_a_field_list_without_the_parameter_row_or_with_odd_entries_gives_nothin
 def test_a_link_type_without_a_name_is_no_type():
     """modJiraConfig.ReadLinkTypes keeps only the types with a name: a nameless one that blocks is not a second candidate."""
     assert A.blocks_link_name([{"name": "", "outward": "blocks"}, {"name": "Bloque", "outward": "blocks"}]) == "Bloque"
+
+
+# --- the roles of the issue types (AL, 2026-12-07: the sheet IssueTypes replaces FeatureTypes and SubTaskTypes) -----------------------------
+
+TYPES = ParamSheet("IssueTypes", ("IssueType", "Role"), (("Feature", "Feature"), ("Sub-task", "Sub-task")))
+
+
+def kind(name, level, subtask=False):
+    return {"id": name, "name": name, "subtask": subtask, "hierarchyLevel": level}
+
+
+def test_a_type_the_sheet_lacks_gets_sub_task_feature_at_the_top_level_or_team():
+    found = [kind("Epic", 1), kind("Story", 0), kind("Sous-tâche", -1, subtask=True), kind("Initiative", 2), kind("Bug", 0)]
+    assert A.type_roles(TYPES, found) == [("Epic", "Team"), ("Story", "Team"), ("Sous-tâche", "Sub-task"), ("Initiative", "Feature"),
+                                          ("Bug", "Team")]
+
+
+def test_two_types_at_the_top_level_are_both_features_and_a_sub_task_is_never_one_whatever_its_level():
+    found = [kind("Fonctionnalité", 1), kind("Epic", 1), kind("Odd", 3, subtask=True)]
+    assert A.type_roles(None, found) == [("Fonctionnalité", "Feature"), ("Epic", "Feature"), ("Odd", "Sub-task")]
+
+
+def test_a_site_without_a_level_above_the_stories_has_no_feature():
+    assert A.type_roles(None, [kind("Story", 0), kind("Task", 0), kind("Weird", None), kind("Flag", True)]) == [
+        ("Story", "Team"), ("Task", "Team"), ("Weird", "Team"), ("Flag", "Team")]
+
+
+def test_a_row_already_there_keeps_its_role_case_ignored_and_a_type_comes_once():
+    kept = ParamSheet("IssueTypes", ("IssueType", "Role"), (("feature ", "Team"), ("Story", None)))
+    found = [kind("Feature", 1), kind("Story", 0), kind("Task", 0), kind("Task", 0), kind(" ", 0), "x"]
+    assert A.type_roles(kept, found) == [("Task", "Team")]
+    assert A.with_types([kept], [("Task", "Team")])[0].rows == kept.rows + (("Task", "Team"),)
+    assert A.with_types([kept], []) == [kept]

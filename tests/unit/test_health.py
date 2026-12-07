@@ -70,8 +70,8 @@ def test_a_feature_types_that_matches_no_ticket_is_named_with_the_types_read():
     epic = issue("T-3", [], type_="Epic")
     assert fields(CLEAN + [sub]) == []                                                  # one Feature (F-1) at least: nothing to say
     got = fields(CLEAN[:1] + [sub, epic], feature_types="Fonctionnalite")
-    assert got == [f' | FeatureTypes "Fonctionnalite" matches no ticket (types read: Story, Sub-task, Epic): type the name of the Feature '
-                   f"type of Jira in {S.of('Config')}"]
+    assert got == [f' | FeatureTypes "Fonctionnalite" matches no ticket (types read: Story, Sub-task, Epic): give the type of the '
+                   f"Features of Jira the Role Feature in {S.of('IssueTypes')}"]
     assert fields([], feature_types="Fonctionnalite") == []                              # no ticket at all: nothing to match
 
 
