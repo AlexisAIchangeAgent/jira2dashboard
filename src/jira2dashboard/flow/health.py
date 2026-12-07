@@ -58,7 +58,8 @@ UNKNOWN_STATUSES = " | Statuses unknown to Jira: "
 UNKNOWN_STATUSES_WHY = "): type each name as Jira spells it"
 EMPTY_FIELDS = " | Fields empty in every ticket: "
 NOT_AN_ID = ": not a field id"
-EMPTY_FIELDS_WHY = "): type the id of the field (customfield_ and digits, listed in "
+EMPTY_FIELDS_WHY = "): type the id of the field (customfield_ and digits) in "
+EMPTY_FIELDS_FIX = ", or empty it: 1. Extract from Jira fills it from Jira"
 UNKNOWN_STATUSES_CODE, EMPTY_FIELDS_CODE = "J2D-CFG-017", "J2D-CFG-018"
 # the ...Field parameters of Config and the column of Issues each one fills (modHealth.FIELD_COLUMNS: the same pairs)
 FIELD_COLUMNS = (("WorkTypeField", "WorkType"), ("StoryPointsField", "StoryPoints"), ("PIField", "PI"), ("BusinessValueField", "BV"),
@@ -161,7 +162,7 @@ def empty_fields(fields: list[tuple[str, str, int]], tickets: int) -> str:
         return ""
     empty = [(p, v) for p, v, filled in fields if v and filled == 0]
     shown, n = _names(p if _FIELD_ID.fullmatch(v) else f"{p} ({v}{NOT_AN_ID})" for p, v in empty)
-    return f"{EMPTY_FIELDS}{n} ({shown}{EMPTY_FIELDS_WHY}{S.of('JiraFields')}) in {S.of('Config')}" if n else ""
+    return f"{EMPTY_FIELDS}{n} ({shown}{EMPTY_FIELDS_WHY}{S.of('Config')}{EMPTY_FIELDS_FIX}" if n else ""
 
 
 def same_second_starts(issues: list[FlowIssue], items: list[ItemFlow], rules: Rules) -> str:

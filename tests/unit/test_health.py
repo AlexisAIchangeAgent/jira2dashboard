@@ -180,7 +180,7 @@ def test_a_field_of_config_empty_in_every_ticket_is_named_and_a_name_is_no_id():
     filled = H.fields_filled(config, header, rows)
     assert filled[:3] == [("WorkTypeField", "Activité", 0), ("StoryPointsField", "customfield_1", 0), ("PIField", "customfield_2", 1)]
     assert H.empty_fields(filled, 2) == (f" | Fields empty in every ticket: 2 (WorkTypeField (Activité: not a field id), StoryPointsField): type the id "
-                                         f"of the field (customfield_ and digits, listed in {S.of('JiraFields')}) in {S.of('Config')}")
+                                         f"of the field (customfield_ and digits) in {S.of('Config')}, or empty it: 1. Extract from Jira fills it from Jira")
     assert H.empty_fields(filled, 0) == ""                                               # no ticket read: nothing to say
     assert H.empty_fields([("TeamField", "", 0)], 2) == ""                               # a field that is not set is not asked for
 

@@ -18,7 +18,7 @@ Option Explicit
 
 Private mBusy As Boolean
 Private mCancel As Boolean
-Private mExtracting As Boolean              ' True while Jira is read (extraction job or configuration): Cancel works
+Private mExtracting As Boolean              ' True while Jira is read (the extraction job): Cancel works
 Private mNextSlice As Date
 Private Const STATUS_ROWS As Long = 20            ' rows of fields under the status cell (dashboard_spec.STATUS_ROWS)
 Private Const CHARTS_SHEET As String = "Charts"    ' the sheet of the charts (flow/dashboard_spec.CHARTS_SHEET)
@@ -176,54 +176,6 @@ Public Sub BtnCancelExtraction()
     End If
 End Sub
 
-Public Sub BtnReadJiraConfiguration()
-    RunJiraConfiguration False
-End Sub
-
-Public Sub BtnProposeValues()
-    RunJiraConfiguration True
-End Sub
-
-Private Sub RunJiraConfiguration(ByVal propose As Boolean)
-    ' Reads the configuration of Jira (read-only) into the proposal sheets JiraIssueTypes, JiraStatuses, JiraWorkflows,
-    ' JiraTransitions and JiraFields (modJiraConfig). One go, about two calls per project: no slices. Cancel works during
-    ' a wait for Jira; the proposal sheets are written only at the end, so a cancel or an error leaves them as they were.
-    Dim num As Long, desc As String, summary As String, withWorkflows As Boolean, cfg As Object, keys As Collection
-    If mBusy Then Beep: Exit Sub
-    On Error GoTo Failed
-    mBusy = True: mCancel = False: mExtracting = True: gHttpCancel = False
-    Randomize                                                       ' the retry jitter must differ from one run to the next
-    LogRunStart IIf(propose, "button Propose values from Jira", "button Read the Jira configuration"), LogLevelSetting()
-    LogParameters ThisWorkbook                                      ' the inputs of the run (no value of the client)
-    RequireEditable                                                 ' a locked workbook (Protected View, read-only) stops here, before Jira
-    ShowProgress 0, "Reading the Jira configuration..."
-    RequireMandatory ThisWorkbook.Worksheets(SheetName("Config")), "BaseUrl,Email,ApiToken"      ' only the connection is needed here
-    withWorkflows = IsYes(ConfigValue(ThisWorkbook.Worksheets(SheetName("Config")), "IsUserProjectAdmin", "True"))
-    Set cfg = JiraConfigFromWorkbook()
-    RequireLogin cfg                                                ' a wrong account stops here (Jira Cloud would answer empty lists)
-    Set keys = FilterProjectKeys(cfg, ThisWorkbook)                 ' the projects of the tickets read, else of the Filter; none: 620
-    If propose Then
-        summary = ProposeValues(cfg, keys, ThisWorkbook, withWorkflows)
-    Else
-        summary = ReadJiraConfiguration(cfg, keys, ThisWorkbook, withWorkflows)
-    End If
-    LogRunEnd "ok"
-    mExtracting = False
-    EndRun summary, 1
-    Exit Sub
-Failed:
-    num = Err.Number: desc = Err.Description                        ' first: the calls below may clear Err
-    mExtracting = False
-    If num = vbObjectError + 610 Then                                ' the Cancel button, pressed during a wait for Jira
-        LogRunEnd "cancelled during a wait for Jira"
-        EndRun "Cancelled | Proposal sheets: kept as they were", 0
-        Exit Sub
-    End If
-    LogError IIf(propose, "BtnProposeValues", "BtnReadJiraConfiguration"), num, desc
-    LogRunEnd "stopped"
-    EndRunStopped num, desc
-End Sub
-
 Public Sub SpinAsOfYear()
     ' The arrows right of AsOf in the sheet Config_from_user (params/controls.SPINNERS): a year, a day, an hour up or down.
     SpinAsOfBy "year"
@@ -269,7 +221,7 @@ Public Sub ExtractSlice()
             health = HealthFields(ThisWorkbook)                    ' the column types of the raw sheets (the tables come with 2. Compute)
             LogRunEnd "ok"
             EndRun "Extracted | Issues: " & RawRows("Issues") & " | Status intervals: " & RawRows("StatusIntervals") & " | Changelog rows: " & _
-                   RawRows("Changelog") & " | Next: click " & COMPUTE_CAPTION & health, 1
+                   RawRows("Changelog") & ProposedField() & " | Next: click " & COMPUTE_CAPTION & health, 1
             Exit Sub
         End If
         ShowProgress ExtractJobFraction(), ExtractJobLabel()
@@ -289,6 +241,11 @@ Failed:
     ExtractJobAbort
     EndRunStopped num, desc
 End Sub
+
+Private Function ProposedField() As String
+    ' " | Config_from_user: n cells from Jira, in yellow: to confirm" when the extraction filled some (modPropose), else "".
+    If LastConfigProposals() > 0 Then ProposedField = " | " & SheetName("Config") & ": " & LastConfigProposals() & " cells from Jira, in yellow: to confirm"
+End Function
 
 Public Sub AbortExtraction()
     ' Forgets a pending slice (used when the workbook is closed or a test ends): an OnTime left behind would reopen the file.

@@ -122,7 +122,7 @@ before changing it, and update it in the same change.** The rules below are thos
 | [`sheets-and-build.md`](.claude/notes/sheets-and-build.md) | sheet names and their suffixes, Python generates / Excel computes, formulas and charts as data, parameters in the workbook, the controls of Config, Dashboard and Charts, the user manual, the COM layer |
 | [`metrics.md`](.claude/notes/metrics.md) | Feature Predictability, Cycle time by status, VelocityCheck, the ART counts Features only, Jira-first status rules, MetricItems and Reconciliation, the accounting table of each flow metric, the Python reference as oracle |
 | [`art-metrics.md`](.claude/notes/art-metrics.md) | the scenario art-metrics: a separate instance, its hand-typed oracle (`tests/art_oracle.py`), its report expected / obtained |
-| [`extraction.md`](.claude/notes/extraction.md) | AsOf empty = the clock of Jira, the VBA extraction and its three buttons, the Changelog sheet, dates and times, Propose values from Jira, Read the Jira configuration, the fake Jira |
+| [`extraction.md`](.claude/notes/extraction.md) | AsOf empty = the clock of Jira, the VBA extraction and its three buttons, the Changelog sheet, dates and times, Config from Jira (the field ids, BlocksLinkType), the Jira configuration, the fake Jira |
 | [`python-path.md`](.claude/notes/python-path.md) | `run.ps1 extract` (Python without VBA) and `run.ps1 compute` (`--check`) |
 | [`support-and-logs.md`](.claude/notes/support-and-logs.md) | support codes `J2D-...`, the logs (VBA and python.log), the health fields after a run, the column types of the raw sheets |
 
@@ -336,7 +336,8 @@ then `mermaid.parse`), and check every `](#anchor)` link against the headings.
 - **A new `Cov` marker takes the next free number of its prefix** (`grep -o 'Cov "FLB[0-9]*"' vba/*.bas | sort`): FLB50-57 were taken when new ones were numbered FLB53-55 by mistake. Pins: total +
   range of the prefix in `test_run_vba_tests_pure.py`. `StatusNames(wb)` and any build-time reader see the RAW sheets only (formulas are not calculated yet).
 - The scenario "Annuler pendant l'extraction" is the usual victim of the Excel crash (open defect): rerun it alone with `-k annuler` (30 s) before suspecting a change; green twice = noise.
-- `jira_config.feature` Propose scenarios assert that a deleted Workflows/Transitions row does NOT come back (Propose no longer copies them): do not "fix" that back.
+- 1. Extract from Jira fills the EMPTY field ids of Config from the fake Jira (AL, 2026-12-07): a scenario that leaves them empty gets them filled; its
+  reference takes them from the dataset (`jira_field_ids` in `test_flow_excel.py`), never back from the workbook. To keep a field empty, refuse `GET field`.
 - **Where the time of an Excel test goes:** the first line of `out\inter\logs\excel-test_<test>.log` is `# test | result | time`; `run.ps1 test-excel ... --durations=0` adds setup and teardown
   (that is how the 5.3 s teardown showed). cProfile tells nothing here (the main thread waits in COM; `select` is the fake Jira's thread): time the steps with `date +%s` or the VBA log `END ... | n s` lines.
 - **Excel never leaves while the caller holds `app`** (it always does inside `with excel_session()`), and needs about 3 s to leave even without a reference: `com.EXIT_GRACE_S = 0.5` ends

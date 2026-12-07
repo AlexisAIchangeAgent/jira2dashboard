@@ -7,8 +7,7 @@ buttons, and a section to check the figures.
 """
 from jira2dashboard import sheet_names as S
 from jira2dashboard.flow.checks import CHECKS
-from jira2dashboard.flow.dashboard_spec import (CANCEL_CAPTION, COMPUTE_CAPTION, CONFIG_CAPTION, DRAW_CAPTION, EXTRACT_CAPTION, PROPOSE_CAPTION,
-                                                STATUS_CELL)
+from jira2dashboard.flow.dashboard_spec import CANCEL_CAPTION, COMPUTE_CAPTION, DRAW_CAPTION, EXTRACT_CAPTION, STATUS_CELL
 from jira2dashboard.flow.reconciliation import CONTROLS
 from jira2dashboard.params.model import TYPED_AT_CLIENT
 
@@ -19,7 +18,6 @@ CONFIG, PIS = S.of("Config"), S.of("PIs")
 WORKFLOWS, TRANSITIONS = S.of("Workflows"), S.of("Transitions")
 CHARTS, METRICS, DATACHECKS, ITEMFLOW = S.of("Charts"), S.of("Metrics"), S.of("DataChecks"), S.of("ItemFlow")
 RECONCILIATION, METRIC_ITEMS, STATUS_RULES = S.of("Reconciliation"), S.of("MetricItems"), S.of("StatusRules")
-PROPOSAL_SHEETS = ", ".join(S.of(name) for name in S.JIRA if name.startswith("Jira"))
 CHECK_SECTION = "Check the figures"
 
 LEGEND = (f"Sheet names: {S.FROM_USER} = you type here, {S.FROM_JIRA} = read from Jira (check the data here), "
@@ -32,10 +30,10 @@ def first_steps() -> list[str]:
         f"First time: do these steps in this order (details: sheet {S.of(MANUAL_SHEET)})",
         f"1. Sheet {CONFIG}: fill every value whose Mandatory is True. {', '.join(TYPED_AT_CLIENT)} are empty in a new workbook.",
         f"2. {CONFIG}, Filter: the JQL of the tickets to read, such as project in (ABC, DEF). Sheet {PIS}: your PIs.",
-        f'3. Click "{PROPOSE_CAPTION}" (or "{CONFIG_CAPTION}" to only read Jira), then check the yellow cells it wrote.',
+        f'3. Click "{EXTRACT_CAPTION}" ("{CANCEL_CAPTION}" stops it). It fills from Jira the empty field ids of {CONFIG}: check the '
+        "yellow cells.",
         f"4. Sheet {WORKFLOWS}: type only what Jira cannot say (a status that waits, a Done status that is no delivery).",
-        f'5. Click "{EXTRACT_CAPTION}" ("{CANCEL_CAPTION}" stops it), then "{COMPUTE_CAPTION}", then "{DRAW_CAPTION}". '
-        "After a correction, click only the last two: Jira is not read again.",
+        f'5. Click "{COMPUTE_CAPTION}", then "{DRAW_CAPTION}". After a correction, click only these two: Jira is not read again.',
         f'6. Read the charts in the sheet {CHARTS}. To check a figure: sheet {S.of(MANUAL_SHEET)}, section "{CHECK_SECTION}".',
         LEGEND,
         f"Before you send this workbook to anyone: empty ApiToken in the sheet {CONFIG}.",
@@ -73,22 +71,14 @@ def manual(mandatory: tuple[str, ...]) -> list[tuple[str, str]]:
             f"= both. The real Jira workflows of each status are in {STATUS_RULES}, column JiraWorkflows.",
             f"{TRANSITIONS}: extra moves to allow in the data check of the moves, when Jira's workflows cannot be read.",
         ]),
-        (f'Button "{CONFIG_CAPTION}"', [
-            f"It reads Jira (read only) for the projects of the tickets (those of Filter) and writes {PROPOSAL_SHEETS}. It never changes the "
-            "sheets you type.",
-            "Every button that reads Jira first checks the account: a wrong Email or ApiToken stops it with J2D-JIRA-401 (Jira itself would "
-            "answer with empty lists, not an error).",
-            f"IsUserProjectAdmin = False: the workflows are not read (they need the project administrator right): the moves come from {TRANSITIONS}.",
-        ]),
-        (f'Button "{PROPOSE_CAPTION}"', [
-            f'It does what "{CONFIG_CAPTION}" does, then fills the EMPTY cells of {CONFIG} with what Jira says: the field ids, '
-            "the issue-type lists and BlocksLinkType.",
-            "Each cell it writes is yellow, with the note 'To confirm' on the first of a row. What you typed never changes. PI dates have no "
-            "API: type them.",
-        ]),
         (f'Button "{EXTRACT_CAPTION}"', [
-            f"It reads Jira in slices: the bar moves, cell {STATUS_CELL} says what happens, Excel stays usable. \"{CANCEL_CAPTION}\" stops it; "
-            "stopped before the raw sheets are written, the previous results stay.",
+            f"It reads Jira (read only) in slices: the bar moves, cell {STATUS_CELL} says what happens, Excel stays usable. "
+            f"\"{CANCEL_CAPTION}\" stops it; stopped before the raw sheets are written, the previous results and {CONFIG} stay.",
+            "It first checks the account: a wrong Email or ApiToken stops it with J2D-JIRA-401 (Jira would answer with empty lists).",
+            f"It fills the EMPTY field ids of {CONFIG} (Sprint, Team, Story Points...) and BlocksLinkType with what Jira says: yellow, with "
+            "the note 'To confirm'. Two Jira fields that fit: no value, the note names them. What you typed never changes.",
+            "It reads the workflows of the projects (IsUserProjectAdmin = True: they need the project administrator right; else the moves come "
+            f"from {TRANSITIONS}).",
             f"It writes the raw sheets ({S.of('Issues')}, {S.of('StatusIntervals')}, {S.of('Changelog')}...) and deletes the previous tables "
             f'and charts: never old figures next to new data. Then click "{COMPUTE_CAPTION}".',
         ]),

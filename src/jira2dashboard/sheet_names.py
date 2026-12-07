@@ -4,7 +4,7 @@
 |---------------|---------------------------------------------------------------------------------------------|
 | `_from_user`  | typed by the person: the parameters (Config, PIs, Workflows, Transitions)                    |
 | `_from_Jira`  | filled with what the Jira API answered: the tickets, their status history, the links, the   |
-|               | proposals of "Read the Jira configuration"                                                  |
+|               | issue types, workflows and statuses of the projects read by "1. Extract from Jira"          |
 | `_from_excel` | calculated or drawn by Excel formulas and macros (the flow metrics, the charts), or written  |
 |               | by the workbook itself (the dashboard, the manual, the plan and the texts built with it)     |
 
@@ -19,8 +19,8 @@ FROM_EXCEL = "_from_excel"
 SUFFIX = {"user": FROM_USER, "jira": FROM_JIRA, "excel": FROM_EXCEL}
 
 USER = ("Config", "PIs", "Workflows", "Transitions")
-JIRA = ("Issues", "StatusIntervals", "IssueLinks", "JiraIssueTypes", "JiraStatuses", "JiraWorkflows", "JiraTransitions",
-        "JiraFields", "JiraProjectWorkflows", "JiraProjectFields", "JiraFieldUsage", "JiraLinkTypes", "JiraStatusCatalog", "Changelog", "PIIntervals")
+JIRA = ("Issues", "StatusIntervals", "IssueLinks", "JiraIssueTypes", "JiraWorkflows", "JiraTransitions", "JiraStatusCatalog", "Changelog",
+        "PIIntervals")
 EXCEL = ("Dashboard", "Charts", "Manual", "ErrorCodes", "Steps", "StatusRules", "ItemFlow", "DailyLoad", "Metrics", "PIMetrics",
          "PIStatusTime", "VelocityCheck", "FlowTimeCheck", "FlowEfficiencyCheck", "FlowLoadCheck", "FlowDistCheck", "MetricItems", "Reconciliation", "DataChecks", "FillRates", "Controls", "ChartData", "FlowFormulas", "ChartSpec", "ChecksSpec", "RawTypesSpec",
          "Run", "Errors")                  # Run and Errors: the sheets of the Python path only

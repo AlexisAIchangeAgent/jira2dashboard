@@ -15,7 +15,7 @@ def test_every_sheet_name_ends_with_the_suffix_of_its_source():
     assert S.of("Config") == "Config_from_user"
     assert S.of("Issues") == "Issues_from_Jira"
     assert S.of("Metrics") == "Metrics_from_excel"
-    assert S.of("JiraFields") == "JiraFields_from_Jira"      # a proposal read from Jira keeps its Jira prefix
+    assert S.of("JiraWorkflows") == "JiraWorkflows_from_Jira"  # a sheet of the Jira configuration keeps its Jira prefix
 
 
 def test_a_real_name_is_left_alone_and_gives_its_logical_name_back():

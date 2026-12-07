@@ -1,5 +1,5 @@
 """Steps of features/flow_excel.feature (the Excel formulas against the Python reference, cell by cell), of
-features/jira_config.feature (the button that reads the Jira configuration into proposal sheets) and of
+features/jira_config.feature (what 1. Extract from Jira takes from the configuration of Jira) and of
 features/first_use.feature (the first steps, the sheet Manual and the column Mandatory of Config)."""
 import dataclasses
 import datetime as dt
@@ -27,7 +27,6 @@ from jira2dashboard.flow.metrics import BUCKETS, feature_predictability, flow_me
 from jira2dashboard.flow.model import NOT_COMPUTABLE, Period, Rules, work_type_bucket
 from jira2dashboard.flow.checks import CHECKS, IDS, PER_ISSUE, CheckSettings, Moves, fill_rates, run_checks
 from jira2dashboard.mockjira.anomalies import EARLIER_PI, PI, PI_WINDOW, UNDATED_PI, with_anomalies
-from jira2dashboard.mockjira import config as jira_config
 from jira2dashboard.mockjira.flow_adapter import jira_rules, jira_workflows, to_flow_issues
 from jira2dashboard.mockjira.generator import generate
 from jira2dashboard.mockjira.server import MockJira
@@ -214,8 +213,10 @@ def _check_fields(world):
     world["periods"] = [Period(PI, *PI_WINDOW)]                       # the one PI of good dates: the rows of Metrics
 
 
-@given("les champs Jira des contrôles et la feuille PIs sont vides")
+@given("les champs Jira des contrôles et la feuille PIs sont vides, et le faux Jira refuse la liste de ses champs")
 def _check_fields_empty(world):
+    """1. Extract from Jira fills an empty field id from Jira (AL, 2026-12-07): with no list of fields, they stay empty (a refusal is no stop)."""
+    world["jira"].fail_next("GET", "/rest/api/3/field", 403, times=10)
     for name in FIELD_IDS:
         set_config(world["wb"], name, "")
     put_pis(world["wb"], [])
@@ -228,7 +229,8 @@ def _pis(world):
     """The two PIs of the generated data, one after the other (mock_workbook.PIS): the periods of every metric; the PIs of an earlier run go."""
     mock_workbook.write_pis(world["wb"].Worksheets(S.of("PIs")), mock_workbook.PIS)
     world["periods"] = list(mock_workbook.PIS)
-    world["settings"] = dataclasses.replace(CheckSettings.from_params(), pis={p.name: (p.start, p.end) for p in mock_workbook.PIS})
+    world["settings"] = dataclasses.replace(CheckSettings.from_params(), pis={p.name: (p.start, p.end) for p in mock_workbook.PIS},
+                                            fields=jira_field_ids(world))      # the scenario typed none: 1. Extract from Jira took them from Jira
 
 
 # --- when --------------------------------------------------------------------------------------------
@@ -460,11 +462,11 @@ def _wire_and_types(world):
     filled cell of each column; a clean run has no J2D-DATA-004..013 line."""
     lines, text = logged_run(world, STEPS)
     assert " INFO wire types issue | id string, key string, fields.created string, fields.resolutiondate string, fields.status.name string" in text
-    assert " INFO wire types configured fields | WorkTypeField string, SprintField not set, StoryPointsField not set" in text
+    assert " INFO wire types configured fields | WorkTypeField string, SprintField array, StoryPointsField number" in text   # ids from Jira
     assert " INFO wire types changelog | id string, created number, fieldId string, from string, to string" in text      # epoch ms, as Jira
     assert re.search(r" INFO column types \| tables \d \| columns \d+ \| checked \d+ \| problems 0\r?\n", text), text[-600:]
     assert " INFO types Issues | rows 150 | filled: Key 150, Id 150" in text
-    assert " INFO types Changelog | rows " in text and re.search(r" INFO column types \| tables [34] ", text), text[-600:]   # Changelog is a plain range: read too
+    assert " INFO types Changelog | rows " in text and re.search(r" INFO column types \| tables [3-5] ", text), text[-600:]   # Changelog is a plain range: read too
     assert not re.search(r"J2D-DATA-0(0[4-9]|1[0-3])", text), [line for line in text.splitlines() if "J2D-DATA" in line]
     begun = [rest[0] for kind, *rest in lines if kind == "BEGIN"]
     assert "column types" in begun, begun
@@ -1343,16 +1345,20 @@ def _metrics(world, mode):
     assert len(figures) > 5 and any(r["FlowEfficiency"] != NOT_COMPUTABLE for r in rows)
 
 
-# --- jira_config.feature: the button Read the Jira configuration ----------------------------------------------------
+# --- jira_config.feature: 1. Extract from Jira reads the configuration of Jira (AL, 2026-12-07) ----------------------------
 
-PARAMETER_SHEETS = ("Config", "Workflows", "Transitions", "PIs")
 PREVIEW = "/rest/api/3/workflows/preview"
 MSO_FORM_CONTROL = 8                 # Shape.Type of a Form button
+YELLOW = 255 + 242 * 256 + 204 * 65536          # RGB(255, 242, 204): the colour of a cell filled from Jira, to confirm
+TO_CONFIRM = "To confirm: proposed from Jira"
+TYPED = ("TeamField", "customfield_99")         # an id the person typed: the extraction never changes it
 
 
 def sheet_rows(wb, name):
-    """Rows of a proposal sheet as dicts (header -> value); empty cells as ""."""
+    """Rows of a sheet as dicts (header -> value); empty cells as ""."""
     values = wb.Worksheets(S.of(name)).UsedRange.Value
+    if not isinstance(values, tuple):                         # an empty sheet (no header either): no row
+        return []
     header, rows = values[0], values[1:]
     return [{h: ("" if v is None else v) for h, v in zip(header, row)} for row in rows]
 
@@ -1365,35 +1371,76 @@ def number_or_text(value):
     return int(value) if isinstance(value, float) and value.is_integer() else value
 
 
+def jira_field_ids(world, typed: dict[str, str] | None = None) -> dict[str, str]:
+    """The field ids of Config after 1. Extract from Jira when the scenario typed none: the one field of the fake catalog that fits each by its name
+    (modPropose), so the id of the data of the fake Jira; `typed` the ones the scenario typed. Never read back from the workbook (the oracle)."""
+    return {name: getattr(world["dataset"].fields, attr) or "" for name, attr in FIELD_IDS.items()} | (typed or {})
+
+
+def config_cell(wb, name):
+    ws = wb.Worksheets(S.of("Config"))
+    return ws.Cells(next(r for r in range(2, 100) if ws.Cells(r, 1).Value == name), 2)
+
+
+def note_of(cell) -> str | None:
+    return None if cell.Comment is None else cell.Comment.Text()
+
+
 @given(parsers.parse("le faux Jira refuse l'aperçu des workflows avec {status:d}"))
 def _preview_refused(world, status):
     world["jira"].fail_next("POST", PREVIEW, status, times=100)
 
 
-@when("je clique sur le bouton Lire la configuration Jira")
-def _read_configuration(world):
-    wb = world["wb"]
-    world["params_before"] = {name: wb.Worksheets(S.of(name)).UsedRange.Value for name in PARAMETER_SHEETS}
-    world["log_from"] = log_file(world).stat().st_size if log_file(world).exists() else 0
-    buttons = {shape.TextFrame.Characters().Text: (shape.OnAction, shape.TopLeftCell.Address)
-               for shape in wb.Worksheets(S.of("Dashboard")).Shapes if shape.Type == MSO_FORM_CONTROL}
-    on_action, cell = buttons["Read the Jira configuration"]                  # the button the user clicks is there
-    assert on_action.endswith(sheets.CONFIG_MACRO), on_action
-    assert cell.replace("$", "") == D.CONFIG_CELL, cell
-    macro(world, on_action.rpartition(".")[2])                                 # and runs what its OnAction names
-    world["status"] = macro(world, "ProgressSnapshot").partition("|")[2]
+@given("la feuille Config n'a pas BlocksLinkType ni d'identifiant de champ, sauf celui du champ Team saisi à la main")
+def _no_field_ids(world):
+    for name in FIELD_IDS:
+        set_config(world["wb"], name, "")
+    set_config(world["wb"], "BlocksLinkType", "")
+    set_config(world["wb"], *TYPED)
 
 
-@then("l'état du tableau de bord dit que la configuration est lue")
-def _configuration_read(world):
-    assert world["status"].startswith(f"Jira configuration read | Projects: {len(project_keys())} | Workflows: 2 | "), world["status"]
-    assert "not read" not in world["status"] and "Not found" not in world["status"], world["status"]
-    assert status_rows(world)[:2] == [("Projects", str(len(project_keys()))), ("Workflows", "2")]   # one row per field
+@given(parsers.parse('IsUserProjectAdmin vaut "{value}" dans la feuille Config'))
+def _is_admin(world, value):
+    set_config(world["wb"], "IsUserProjectAdmin", value)
 
 
-@then("l'état du tableau de bord dit que les workflows n'ont pas pu être lus")
-def _workflows_not_read(world):
-    assert f" | Workflows not read: {len(project_keys())} project(s), " in world["status"], world["status"]
+@when("j'attends la fin de l'extraction du bouton")
+def _wait_for_the_extraction(world):
+    samples = wait_for(world, lambda text: text.startswith(("Extracted", "Stopped")))
+    assert samples[-1][0].startswith("Extracted"), samples[-1]
+    world["status"] = samples[-1][0]
+
+
+def filled_from_jira(world) -> list[str]:
+    """The cells of Config the first scenario leaves to Jira: every field id the fake Jira has, but the typed one, and BlocksLinkType."""
+    return [name for name, value in jira_field_ids(world).items() if value and name != TYPED[0]] + ["BlocksLinkType"]
+
+
+@then("l'état du tableau de bord dit combien de cellules de Config viennent de Jira")
+def _status_counts_the_cells(world):
+    n = len(filled_from_jira(world))
+    assert n >= 6, n
+    assert f" | {S.of('Config')}: {n} cells from Jira, in yellow: to confirm | Next: click " in world["status"], world["status"]
+
+
+@then("les identifiants de champs vides sont ceux du faux Jira, en jaune avec la note à confirmer")
+def _field_ids_from_jira(world):
+    wb, expected = world["wb"], jira_field_ids(world, dict([TYPED]))
+    for name in filled_from_jira(world)[:-1]:
+        cell = config_cell(wb, name)
+        assert (cell.Value, cell.Interior.Color, note_of(cell)) == (expected[name], YELLOW, TO_CONFIRM), name
+
+
+@then("l'identifiant saisi à la main n'a pas changé")
+def _typed_id_kept(world):
+    cell = config_cell(world["wb"], TYPED[0])
+    assert cell.Value == TYPED[1] and cell.Interior.Color != YELLOW and note_of(cell) is None
+
+
+@then("BlocksLinkType vaut Blocks, en jaune avec la note à confirmer")
+def _blocks_from_jira(world):
+    cell = config_cell(world["wb"], "BlocksLinkType")
+    assert (cell.Value, cell.Interior.Color, note_of(cell)) == ("Blocks", YELLOW, TO_CONFIRM)
 
 
 @then("la feuille JiraIssueTypes donne le workflow de chaque type de ticket de chaque projet des tickets du Filter")
@@ -1404,16 +1451,6 @@ def _issue_types(world):
     assert {(r["Project"], r["IssueType"], r["Workflow"]) for r in rows} == expected
     assert len(rows) == len(expected)
     assert {r["Subtask"] for r in rows if r["IssueType"] == "Sub-task"} == {"Yes"}
-
-
-@then("la feuille JiraStatuses donne les statuts de chaque type de ticket avec leur catégorie Jira")
-def _statuses(world):
-    dataset = world["dataset"]
-    keys = [p["key"] for p in jira_config.project_search(dataset, {"keys": list(project_keys())})["values"]]  # Jira's order
-    expected = [(key, t["name"], s["name"], s["statusCategory"]["key"]) for key in keys
-                for t in jira_config.project_statuses(dataset, key) for s in t["statuses"]]
-    rows = sheet_rows(world["wb"], "JiraStatuses")
-    assert [(r["Project"], r["IssueType"], r["Status"], r["JiraCategory"]) for r in rows] == expected
 
 
 @then("la feuille JiraWorkflows redonne les statuts de la feuille Workflows, avec une catégorie proposée et les statuts libres")
@@ -1444,12 +1481,6 @@ def _transitions(world):
     assert sorted((r["Workflow"], r["From"], r["To"]) for r in rows) == sorted(row[:3] for row in param_rows("Transitions"))
 
 
-@then("la feuille JiraFields liste les champs du faux Jira avec leur identifiant")
-def _fields(world):
-    rows = sheet_rows(world["wb"], "JiraFields")
-    assert [(r["Id"], r["Name"]) for r in rows] == [(f["id"], f["name"]) for f in world["dataset"].fields.catalog()]
-
-
 @then("les feuilles JiraWorkflows et JiraTransitions disent quels projets utilisent chaque workflow")
 def _workflow_projects(world):
     users: dict[str, set] = {}
@@ -1462,66 +1493,39 @@ def _workflow_projects(world):
     assert all(r["Scope"] == "DIRECTED" and r["TransitionId"] != "" for r in sheet_rows(world["wb"], "JiraTransitions"))
 
 
-@then("la feuille JiraProjectWorkflows résume les workflows de chaque projet avec leurs types de ticket")
-def _project_workflows(world):
-    issues = [i for i in world["dataset"].issues if i.project in project_keys()]
-    expected = {}
-    for i in issues:
-        expected.setdefault((i.project, i.workflow), set()).add(i.type)
-    statuses = [row[0] for row in param_rows("Workflows")]
-    moves = [row[0] for row in param_rows("Transitions")]
-    rows = sheet_rows(world["wb"], "JiraProjectWorkflows")
-    got = {(r["Project"], r["Workflow"]): (set(r["IssueTypes"].split(", ")), number_or_text(r["Statuses"]),
-                                           number_or_text(r["Transitions"])) for r in rows}
-    assert len(rows) == len(expected)
-    assert got == {key: (types, statuses.count(key[1]), moves.count(key[1])) for key, types in expected.items()}
-
-
-@then("la feuille JiraProjectFields donne les champs de chaque type de ticket de chaque projet")
-def _project_fields(world):
-    catalog = world["dataset"].fields.catalog()
-    pairs = {(i.project, i.type) for i in world["dataset"].issues if i.project in project_keys()}
-    rows = sheet_rows(world["wb"], "JiraProjectFields")
-    assert {(r["Project"], r["IssueType"], r["FieldId"], r["Name"]) for r in rows} == \
-        {(p, t, f["id"], f["name"]) for p, t in pairs for f in catalog}
-    assert len(rows) == len(pairs) * len(catalog)
-    assert {r["FieldId"] for r in rows if r["Required"] == "Yes"} == set(jira_config.CREATE_META_REQUIRED)
-
-
-@then("la feuille JiraFieldUsage compte les tickets où chaque champ est rempli")
-def _field_usage(world):
-    issues = world["dataset"].issues
-    rows = sheet_rows(world["wb"], "JiraFieldUsage")
-    for key in project_keys():
-        mine = [r for r in rows if r["Project"] == key]
-        read = min(100, sum(1 for i in issues if i.project == key))                   # one page of the search
-        assert mine and {number_or_text(r["IssuesRead"]) for r in mine} == {read}, key
-        assert all(0 <= number_or_text(r["IssuesWithValue"]) <= read for r in mine), key
-        assert {number_or_text(r["IssuesWithValue"]) for r in mine if r["FieldId"] == "summary"} == {read}, key
-
-
-@then("les feuilles de paramètres n'ont pas changé")
-def _parameters_kept(world):
-    wb = world["wb"]
-    assert {name: wb.Worksheets(S.of(name)).UsedRange.Value for name in PARAMETER_SHEETS} == world["params_before"]
-
-
 @then("les feuilles JiraWorkflows et JiraTransitions n'ont que leurs en-têtes")
 def _no_workflow(world):
     for name in ("JiraWorkflows", "JiraTransitions"):
         assert sheet_rows(world["wb"], name) == [], name
 
 
-@then("le journal local décrit la lecture de la configuration, avec ses paramètres et le temps de chaque étape, sans "
-      "jeton, adresse ni réponse de Jira")
-def _configuration_log(world):
-    lines, text = logged_run(world, "button Read the Jira configuration")
-    begun = [rest[0] for kind, *rest in lines if kind == "BEGIN"]
-    count = len(project_keys())
-    assert begun == ["proxy detection", "login", "projects of the Filter", "projects"] + \
-        [f"configuration of project {n} of {count}" for n in range(1, count + 1)] + ["fields", "proposal sheets"], begun
-    for secret in ("tok-123", "me@example.com", "127.0.0.1", "http", "{", "workflows/preview"):
+@then("le journal local dit combien de champs Jira a donnés et de cellules de Config il a remplies, sans jeton, adresse ni réponse de Jira")
+def _config_from_jira_log(world):
+    lines, text = logged_run(world, "button " + D.EXTRACT_CAPTION)
+    n, config = len(filled_from_jira(world)), S.of("Config")
+    ended = [rest[0] for kind, *rest in lines if kind == "END"]
+    fields = len(world["dataset"].fields.catalog())
+    assert any(e.startswith(f"Jira fields and link types: {fields} fields, {n} cells of {config} from Jira | ") for e in ended), ended
+    assert any(e.startswith(f"values from Jira in {config} | ") for e in ended), ended               # written with the raw sheets
+    for secret in ("tok-123", "me@example.com", "127.0.0.1", "http", "{", "workflows/preview", "Story point estimate"):   # no name of a field
         assert secret not in text, secret
+
+
+@then("le journal local dit que les workflows de Jira n'ont pas pu être lus, avec le code J2D-JIRA-030")
+def _workflows_refused_log(world):
+    _lines, text = logged_run(world, "button " + D.EXTRACT_CAPTION)
+    assert " WARN J2D-JIRA-030 | the workflows of Jira could not be read (" in text, text[-800:]
+
+
+@then("le journal local dit que les workflows de Jira ne sont pas lus faute d'être administrateur")
+def _not_admin_log(world):
+    _lines, text = logged_run(world, "button " + D.EXTRACT_CAPTION)
+    assert " INFO workflows of Jira not read: IsUserProjectAdmin is False" in text, text[-800:]
+
+
+@then("le faux Jira n'a reçu aucun appel à l'aperçu des workflows")
+def _no_preview(world):
+    assert not [r for r in world["jira"].requests if r.path.endswith("/workflows/preview")]
 
 
 # --- first use: the first steps, the sheet Manual and the column Mandatory of Config (first_use.feature) --------------
@@ -1541,15 +1545,18 @@ def _delivered(world, flow_workbook):
     world["wb"] = flow_workbook["wb"]
 
 
-@then("le Dashboard donne les premières étapes, avec « Read the Jira configuration » avant « 1. Extract from Jira »")
+@then("le Dashboard donne les premières étapes, avec « 1. Extract from Jira » avant « 2. Compute the metrics »")
 def _first_steps(world):
     dash, steps = world["wb"].Worksheets(S.of("Dashboard")), manual.first_steps()
     first = dash.Range(D.STEPS_CELL)
     assert column_values(dash, first.Row, first.Column, len(steps) + 1) == steps + [None]     # nothing after the block
     assert first.Font.Bold
-    order = [next(n for n, line in enumerate(steps) if caption in line) for caption in (D.CONFIG_CAPTION, D.EXTRACT_CAPTION)]
+    order = [next(n for n, line in enumerate(steps) if caption in line) for caption in (D.EXTRACT_CAPTION, D.COMPUTE_CAPTION)]
     assert order[0] < order[1], order
-    assert {D.CONFIG_CAPTION, D.EXTRACT_CAPTION, D.COMPUTE_CAPTION, D.DRAW_CAPTION, D.CANCEL_CAPTION} <= set(dashboard_buttons(world["wb"]))
+    cells = {shape.TextFrame.Characters().Text: shape.TopLeftCell.Address.replace("$", "")          # one Jira button (AL, 2026-12-07)
+             for shape in dash.Shapes if shape.Type == MSO_FORM_CONTROL}
+    assert cells == {D.EXTRACT_CAPTION: D.EXTRACT_CELL, D.COMPUTE_CAPTION: D.COMPUTE_CELL, D.DRAW_CAPTION: D.DRAW_CELL,
+                     D.CANCEL_CAPTION: D.CANCEL_CELL}, cells
 
 
 @then("l'onglet Manual suit le Dashboard et reproduit le manuel")
@@ -1657,10 +1664,10 @@ def _wrong_account_named(world):
     assert f"In the sheet {S.of('Config')} check Email and ApiToken: an API token without scopes, made at id.atlassian.com" in rows[1][1], rows
 
 
-@then("avec le jeton faux, le faux Jira n'a reçu que la vérification du compte, une par bouton")
+@then("avec le jeton faux, le faux Jira n'a reçu que la vérification du compte")
 def _only_the_login(world):
     asked = [(r.method, r.path) for r in world["jira"].requests[world["requests_from"]:]]
-    assert asked == [("GET", "/rest/api/3/myself")] * 2, asked                   # never the empty lists of an unknown visitor
+    assert asked == [("GET", "/rest/api/3/myself")], asked                       # never the empty lists of an unknown visitor
 
 
 @then("la feuille Issues garde les tickets de la première extraction")
@@ -1678,101 +1685,6 @@ def _jql_is_the_filter(world):
     """No sheet Projects since 2026-12-06 (AL): the extraction asks Jira the Filter of Config alone, as typed, with the order of the pages."""
     searched = [r.query["jql"][0] for r in world["jira"].requests if r.path == "/rest/api/3/search/jql"]
     assert searched and set(searched) == {f"({filter_of(project_keys())}) ORDER BY key ASC"}, sorted(set(searched))
-
-
-# --- jira_config.feature: the button Propose values from Jira -------------------------------------------------------
-
-YELLOW = 255 + 242 * 256 + 204 * 65536          # RGB(255, 242, 204): the colour of a cell proposed from Jira, to confirm
-TO_CONFIRM = "To confirm: proposed from Jira"
-
-
-def last_row(ws) -> int:
-    return ws.Cells(ws.Rows.Count, 1).End(-4162).Row            # -4162 = xlUp
-
-
-def find_row(ws, *values) -> int:
-    """The row whose first cells are `values` (0 when there is none)."""
-    for row in range(2, last_row(ws) + 1):
-        if tuple(ws.Cells(row, c).Value for c in range(1, len(values) + 1)) == values:
-            return row
-    return 0
-
-
-@given("les feuilles Workflows et Transitions ont perdu leur dernière ligne et la feuille Config n'a plus l'identifiant du champ Story Points")
-def _parameters_lost_a_row(world):
-    wb, lost = world["wb"], {}
-    for name, columns in (("Workflows", (1, 2)), ("Transitions", (1, 2, 3))):
-        ws = wb.Worksheets(S.of(name))
-        last = last_row(ws)
-        lost[name] = tuple(ws.Cells(last, c).Value for c in columns)
-        ws.Rows(last).Delete()
-    ws = wb.Worksheets(S.of("Config"))
-    ws.Cells(find_row(ws, "StoryPointsField"), 2).ClearContents()
-    world["lost"] = lost
-
-
-@given(parsers.parse('IsUserProjectAdmin vaut "{value}" dans la feuille Config'))
-def _is_admin(world, value):
-    set_config(world["wb"], "IsUserProjectAdmin", value)
-
-
-@when("je clique sur le bouton Propose values from Jira")
-def _propose_values(world):
-    wb = world["wb"]
-    world["params_before"] = {name: wb.Worksheets(S.of(name)).UsedRange.Value for name in PARAMETER_SHEETS}
-    world["log_from"] = log_file(world).stat().st_size if log_file(world).exists() else 0
-    buttons = {shape.TextFrame.Characters().Text: (shape.OnAction, shape.TopLeftCell.Address)
-               for shape in wb.Worksheets(S.of("Dashboard")).Shapes if shape.Type == MSO_FORM_CONTROL}
-    on_action, cell = buttons[D.PROPOSE_CAPTION]                               # the button the user clicks is there
-    assert on_action.endswith(sheets.PROPOSE_MACRO), on_action
-    assert cell.replace("$", "") == D.PROPOSE_CELL, cell
-    macro(world, on_action.rpartition(".")[2])                                 # and runs what its OnAction names
-    world["status"] = macro(world, "ProgressSnapshot").partition("|")[2]
-
-
-@then("l'état du tableau de bord dit que des valeurs sont proposées")
-def _values_proposed(world):
-    status = world["status"]
-    assert status.startswith(f"Values proposed from Jira | Projects: {len(project_keys())} | Workflows: 2 | "), status
-    found = re.search(rf"{S.of('Config')}: (\d+) proposed", status)
-    assert found and int(found.group(1)) >= 1, status
-    assert S.of("Workflows") + ":" not in status and S.of("Transitions") + ":" not in status, status       # no longer copied (AL, 2026-11-18)
-
-
-@then("le statut et le passage perdus ne sont pas recopiés : Jira les donne aux métriques")
-def _lost_rows_stay_lost(world):
-    wb = world["wb"]
-    ws = wb.Worksheets(S.of("Workflows"))
-    assert not [r for r in range(2, last_row(ws) + 1) if (ws.Cells(r, 1).Value, ws.Cells(r, 2).Value) == world["lost"]["Workflows"]]
-    assert find_row(wb.Worksheets(S.of("Transitions")), *world["lost"]["Transitions"]) == 0
-
-
-@then("l'identifiant du champ Story Points est revenu en jaune")
-def _story_points_back(world):
-    ws = world["wb"].Worksheets(S.of("Config"))
-    row = find_row(ws, "StoryPointsField")
-    assert ws.Cells(row, 2).Value == world["dataset"].fields.story_points
-    assert ws.Cells(row, 2).Interior.Color == YELLOW and ws.Cells(row, 2).Comment.Text() == TO_CONFIRM
-
-
-@then("aucune cellule saisie n'a changé")
-def _typed_cells_kept(world):
-    wb = world["wb"]
-    for name in PARAMETER_SHEETS:
-        before, after = world["params_before"][name], wb.Worksheets(S.of(name)).UsedRange.Value
-        for r, row in enumerate(before):
-            for c, value in enumerate(row):
-                assert value is None or after[r][c] == value, (name, r + 1, c + 1, value, after[r][c])
-
-
-@then("l'état du tableau de bord dit que les workflows n'ont pas été lus faute d'être administrateur")
-def _not_read_not_admin(world):
-    assert " | Workflows not read: IsUserProjectAdmin is False" in world["status"], world["status"]
-
-
-@then("le faux Jira n'a reçu aucun appel à l'aperçu des workflows")
-def _no_preview(world):
-    assert not [r for r in world["jira"].requests if r.path.endswith("/workflows/preview")]
 
 
 # --- what the status says after an extraction (modHealth) -----------------------------------------------------------------

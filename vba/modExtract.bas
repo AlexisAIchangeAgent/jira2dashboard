@@ -20,11 +20,15 @@ Private mRules As Collection                                     ' the status ru
 Private mCatalogRows As Collection                               ' the status catalog of Jira, written to JiraStatusCatalog with the raw sheets
 Private mPiChanges As Collection                                  ' the changes of the PI field (Config.PIField), from the changelogs
 Private mIds As Variant, mBlocksType As String, mRowNext As Long, mWfNext As Long
+Private mJiraFields As Collection                                ' every field of Jira (modJiraConfig.ReadJiraFields), read before the first page
+Private mProposals As Collection                                 ' the Config values that Jira gives (modPropose.ConfigProposals), written at phase 5
+Private mTypeRows As Collection, mFlowRows As Collection, mMoveRows As Collection   ' JiraIssueTypes, JiraWorkflows, JiraTransitions: written at phase 5
+Private mLastProposed As Long                                    ' the cells of Config the last extraction wrote (the status of the button says it)
 Public gRowBatch As Long                ' issues per step of phase 3 (0: ROW_BATCH); a test sets a small one
 Private Const ROW_BATCH As Long = 100   ' about 20 ms per batch on the development machine: a step stays short
 ' The mandatory parameters the extraction needs (AL, 2026-11-22: the other ones are checked by 2. Compute the metrics, so that a client can extract first
-' and fill the PIs afterwards). The Filter is the whole JQL (AL, 2026-12-06).
-Private Const EXTRACT_PARAMETERS As String = "BaseUrl,Email,ApiToken,Filter,BlocksLinkType"
+' and fill the PIs afterwards). The Filter is the whole JQL (AL, 2026-12-06). BlocksLinkType is no longer one (AL, 2026-12-07): Jira gives it.
+Private Const EXTRACT_PARAMETERS As String = "BaseUrl,Email,ApiToken,Filter"
 
 Private Sub ExtractParameters(ByRef cfg As Object, ByRef jql As String, ByRef settings As Object, ByRef asOf As Date)
     Dim wsConfig As Object, typed As Variant
@@ -289,8 +293,8 @@ Public Sub ExtractJobStart(ByVal cfg As Object, ByVal jql As String, ByVal workT
     Set mIssues = New Collection: Set mNames = CreateObject("Scripting.Dictionary"): mToken = "": mPage = 0
     Set mKeys = Nothing: Set mIdToKey = Nothing: Set mRaw = New Collection: mNextChunk = 1: ResetDateKey
     Set mRows = Nothing: Set mLinks = Nothing: Set mChanges = Nothing: Set mMoved = Nothing: Set mIntervals = Nothing: Set mPiChanges = Nothing
-    Set mRules = Nothing
-    mRowNext = 1: mWfNext = 0
+    Set mRules = Nothing: Set mJiraFields = Nothing: Set mProposals = Nothing: Set mTypeRows = Nothing: Set mFlowRows = Nothing: Set mMoveRows = Nothing
+    mRowNext = 1: mWfNext = 0: mLastProposed = 0
     mPhase = 1
 End Sub
 
@@ -299,7 +303,9 @@ Public Function ExtractJobStep() As Boolean
     ' Nothing is written to the sheets before the last step (phase 5), so a job dropped before it leaves the old results.
     Dim isLast As Boolean, issue As Variant
     Select Case mPhase
-        Case 1                                                       ' one page of the search
+        Case 1                                                       ' the fields of Jira, then one page of the search a step
+            If mJiraFields Is Nothing Then ConfigFromJira: Exit Function    ' a step of its own (a site may have hundreds of fields), before the first page:
+                                                                            ' the search asks for the fields by their ids
             LogBegin "search page " & (mPage + 1)
             mToken = JiraSearchPage(mCfg, mJql, mToken, mIssues, mNames, ExtractFields(mWorkType, mSettings), "", isLast)
             mPage = mPage + 1
@@ -316,12 +322,7 @@ Public Function ExtractJobStep() As Boolean
             End If
         Case 2                                                       ' one chunk of changelogs
             Cov "MEX08"
-            If mUserFields Is Nothing Then
-                Cov "MEX15"                                          ' once, before the changelogs: which fields hold a person
-                LogBegin "user fields"
-                Set mUserFields = UserFieldIds(mCfg)
-                LogEnd "user fields: " & mUserFields.Count
-            End If
+            If mUserFields Is Nothing Then Cov "MEX15": Set mUserFields = UserFieldIds(mJiraFields)    ' which fields hold a person (no call)
             LogBegin "changelogs from issue " & mNextChunk & " of " & mKeys.Count
             If mNextChunk <= mKeys.Count Then mNextChunk = JiraChangelogChunk(mCfg, mKeys, mNextChunk, mRaw)
             LogEnd "changelogs: " & mRaw.Count & " items"
@@ -360,7 +361,7 @@ End Function
 
 Public Function ExtractJobLabel() As String
     Select Case mPhase
-        Case 1: ExtractJobLabel = "Reading Jira: " & mIssues.Count & " issues (page " & mPage & ")"
+        Case 1: If mPage = 0 Then ExtractJobLabel = "Reading Jira: the fields" Else ExtractJobLabel = "Reading Jira: " & mIssues.Count & " issues (page " & mPage & ")"
         Case 2: ExtractJobLabel = "Reading the changelogs: " & (mNextChunk - 1) & " / " & mKeys.Count & " issues"
         Case 3: ExtractJobLabel = "Preparing the issues: " & (mRowNext - 1) & " / " & mIssues.Count
         Case 4: ExtractJobLabel = "Computing the status intervals..."
@@ -375,10 +376,38 @@ Public Sub ExtractJobAbort()
     mPhase = 0
     Set mIssues = Nothing: Set mKeys = Nothing: Set mRaw = Nothing: Set mIdToKey = Nothing: Set mNames = Nothing
     Set mRows = Nothing: Set mLinks = Nothing: Set mChanges = Nothing: Set mMoved = Nothing: Set mIntervals = Nothing: Set mPiChanges = Nothing
-    Set mRules = Nothing: Set mCatalogRows = Nothing
+    Set mRules = Nothing: Set mCatalogRows = Nothing: Set mJiraFields = Nothing: Set mProposals = Nothing
+    Set mTypeRows = Nothing: Set mFlowRows = Nothing: Set mMoveRows = Nothing
     Set mCfg = Nothing: Set mSettings = Nothing: Set mChangelog = Nothing: Set mWsChangelog = Nothing: Set mUserFields = Nothing
     Set mWsWorkflows = Nothing: Set mWsIssues = Nothing: Set mWsIntervals = Nothing: Set mWsLinks = Nothing: Set mFeatures = Nothing
 End Sub
+
+Private Sub ConfigFromJira()
+    ' Once, before the first page of the search (AL, 2026-12-07: 1. Extract from Jira does what the button Propose values from Jira did): every field of
+    ' Jira (the people of the Changelog, the field ids) and, for the extraction of the workbook (mClear), the values of Config that Jira gives where the
+    ' person typed nothing (modPropose.ConfigProposals): this run uses them at once, and they are written with the raw sheets (phase 5), so a cancel or an
+    ' error leaves Config as it was. A test that gives its own settings (mClear False) keeps them.
+    Cov "MEX29"
+    Dim p As Variant
+    LogBegin "Jira fields and link types"
+    Set mJiraFields = ReadJiraFields(mCfg)
+    Set mProposals = New Collection
+    If mClear And SheetExists(ThisWorkbook, "Config") Then
+        Set mProposals = ConfigProposals(ThisWorkbook.Worksheets(SheetName("Config")), mJiraFields, ReadLinkTypes(mCfg))
+        If mSettings Is Nothing Then Set mSettings = CreateObject("Scripting.Dictionary")
+        For Each p In mProposals
+            If Len(CStr(p(1))) > 0 Then
+                If CStr(p(0)) = "WorkTypeField" Then mWorkType = CStr(p(1)) Else mSettings(CStr(p(0))) = CStr(p(1))
+            End If
+        Next p
+    End If
+    LogEnd "Jira fields and link types: " & mJiraFields.Count & " fields, " & mProposals.Count & " cells of " & SheetName("Config") & " from Jira"
+End Sub
+
+Public Function LastConfigProposals() As Long
+    ' The cells of Config that the last extraction wrote from Jira (yellow, to confirm): the status of the button names them.
+    LastConfigProposals = mLastProposed
+End Function
 
 Private Sub RowsInit()
     ' Start of phase 3: the status changes and the key changes of all the issues (pure computing on the changelogs).
@@ -448,9 +477,10 @@ End Sub
 
 Private Sub RulesInit()
     ' The status rules of the run (flow/status_rules.py): what Jira says (the catalog of every status of the instance, the category Jira gives the current
-    ' status of each ticket, the free statuses of the workflows that "Read the Jira configuration" wrote in JiraWorkflows) under the exceptions of the sheet
-    ' Workflows and the start statuses of Config. A status that no source knows stays Unclassified. The workflows are still read when JiraWorkflows holds
-    ' none (the Jira workflow of each ticket, the check DC28, the order of the chart Cycle time by status): their starts no longer make the rules.
+    ' status of each ticket, the free statuses of the workflows of the projects of the tickets) under the exceptions of the sheet Workflows and the start
+    ' statuses of Config. A status that no source knows stays Unclassified. The workflows are read at every extraction by a project administrator (AL,
+    ' 2026-12-07: no other button reads Jira; the Jira workflow of each ticket, the check DC28, the order of the chart Cycle time by status), and written
+    ' with the raw sheets (phase 5); without them, the free statuses of the sheet JiraWorkflows an earlier extraction kept.
     Cov "MEX16"
     Dim catalog As Object, current As Object, starts As Object, frees As Object, row As Variant, jw As Object, refused As Long, admin As Boolean
     Dim kinds As Object, failCode As String, catalogRows As Collection, names As Object, startLists As Object
@@ -467,31 +497,25 @@ Private Sub RulesInit()
     For Each row In mRows
         If Len(CStr(row(6) & "")) > 0 And Len(CStr(row(8) & "")) > 0 Then current(CStr(row(6))) = CStr(row(8))
     Next row
-    If SheetExists(ThisWorkbook, "JiraWorkflows") Then
-        Set jw = ThisWorkbook.Worksheets(SheetName("JiraWorkflows"))
-        Set starts = FlaggedStatuses(jw, "IsStart"): Set frees = FlaggedStatuses(jw, "IsFree")
-    Else
-        Set starts = CreateObject("Scripting.Dictionary"): Set frees = CreateObject("Scripting.Dictionary")
-    End If
+    Set starts = CreateObject("Scripting.Dictionary"): Set frees = CreateObject("Scripting.Dictionary")
+    Set mTypeRows = New Collection: Set mFlowRows = New Collection: Set mMoveRows = New Collection
     admin = True
     If SheetExists(ThisWorkbook, "Config") Then admin = IsYes(ConfigValue(ThisWorkbook.Worksheets(SheetName("Config")), "IsUserProjectAdmin", "True"))
-    If starts.Count = 0 Then                                            ' no sheet JiraWorkflows read yet: ask Jira now, and keep its answer
-        If admin Then
-            Cov "MEX17"
-            refused = ReadWorkflowRules(mCfg, RowProjects(mRows), starts, frees, ThisWorkbook, failCode)
-            If SheetExists(ThisWorkbook, "JiraWorkflows") Then              ' what the sheet holds now: what 2. Compute reads (RefreshRules)
-                Set jw = ThisWorkbook.Worksheets(SheetName("JiraWorkflows"))
-                Set starts = FlaggedStatuses(jw, "IsStart"): Set frees = FlaggedStatuses(jw, "IsFree")
-            End If
-            If refused <> 0 Then
-                Cov "MEX18"
-                LogLine "WARN", "J2D-JIRA-030 | the workflows of Jira could not be read (" & IIf(refused > 0, refused & " project(s) refused", failCode) & _
-                                "): the check DC28 reads the sheet " & SheetName("Transitions") & " only (the start of the flow does not need them)"
-            End If
-        Else
-            Cov "MEX19"
-            LogLine "INFO", "workflows of Jira not read: IsUserProjectAdmin is False (they need the project administrator right)"
-        End If
+    If admin Then
+        Cov "MEX17"
+    Else
+        Cov "MEX19"
+        LogLine "INFO", "workflows of Jira not read: IsUserProjectAdmin is False (they need the project administrator right)"
+    End If
+    refused = ReadWorkflowRules(mCfg, RowProjects(mRows), admin, starts, frees, mTypeRows, mFlowRows, mMoveRows, failCode)   ' the projects in any case
+    If refused <> 0 And admin Then                                   ' a non-administrator asks for no workflow: nothing to warn
+        Cov "MEX18"
+        LogLine "WARN", "J2D-JIRA-030 | the workflows of Jira could not be read (" & IIf(refused > 0, refused & " project(s) refused", failCode) & _
+                        "): the check DC28 reads the sheet " & SheetName("Transitions") & " only (the start of the flow does not need them)"
+    End If
+    If mFlowRows.Count = 0 And SheetExists(ThisWorkbook, "JiraWorkflows") Then     ' none read now: the free statuses an earlier extraction kept
+        Set jw = ThisWorkbook.Worksheets(SheetName("JiraWorkflows"))
+        Set frees = FlaggedStatuses(jw, "IsFree")
     End If
     Set startLists = Nothing
     If SheetExists(ThisWorkbook, "Config") Then Set startLists = StartStatuses(ThisWorkbook.Worksheets(SheetName("Config")))
@@ -724,6 +748,23 @@ Private Sub WriteRawSheetsCore()
         LogBegin "raw sheets: clear the old results"
         ClearFlowSheets ThisWorkbook
         LogEnd "raw sheets: clear the old results"
+        If Not mProposals Is Nothing Then                                   ' the values of Config that Jira gave (ConfigFromJira), once the old results are gone
+            If mProposals.Count > 0 And SheetExists(ThisWorkbook, "Config") Then
+                Cov "MEX30"
+                LogBegin "values from Jira in " & SheetName("Config") & ": " & mProposals.Count
+                WriteConfigProposals ThisWorkbook.Worksheets(SheetName("Config")), mProposals
+                mLastProposed = mProposals.Count
+                LogEnd "values from Jira in " & SheetName("Config")
+            End If
+        End If
+    End If
+    If Not mFlowRows Is Nothing Then                                        ' before StatusRules: RulesWithJiraWorkflows reads these sheets
+        If mFlowRows.Count > 0 Then
+            Cov "MEX31"
+            LogBegin "raw sheets: write the Jira workflows " & mFlowRows.Count
+            WriteWorkflowSheets ThisWorkbook, mTypeRows, mFlowRows, mMoveRows
+            LogEnd "raw sheets: write the Jira workflows"
+        End If
     End If
     Dim piStretches As Collection
     LogBegin "raw sheets: PI intervals"

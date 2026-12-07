@@ -257,3 +257,29 @@ def test_the_xlsx_holds_the_jira_sheets_in_the_layout_of_the_vba_and_the_rules_m
     assert len(JW.catalog_of(sheets["JiraStatusCatalog"][1:])) > 5
     rules = sheets["StatusRules"][1:]
     assert {r[0] for r in rules if r[3] == 1} == {"Feature", "Team"} and {r[6] for r in rules} <= {"Jira", "user"}
+
+
+def test_an_empty_field_id_is_taken_from_jira_used_by_the_run_and_kept_in_the_config_of_the_results(tmp_path, jira, dataset):
+    """AL, 2026-12-07: 1. Extract from Jira fills the empty field ids (modExtract.ConfigFromJira); the Python path does the same."""
+    from jira2dashboard.standalone.xlsx_read import read_sheets
+    book = M.write_params_book(tmp_path / "params.xlsx", jira.base_url, {"ProxyServer": "DIRECT", "MaxRetries": "1", "StoryPointsField": ""})
+    code, log = run(tmp_path, book)
+    assert code == 0
+    assert re.search(r"END Jira fields and link types: \d+ fields, 1 cells of Config_from_user from Jira \| ", log), log
+    searched = [r.query["fields"][0] for r in jira.requests if r.path == "/rest/api/3/search/jql"]
+    assert searched and all(dataset.fields.story_points in f.split(",") for f in searched)        # the search asks for it at once
+    config = read_sheets(tmp_path / "out.xlsx", {"Config_from_user"})["Config_from_user"]
+    assert [row[1] for row in config if row[0] == "StoryPointsField"] == [dataset.fields.story_points]
+
+
+def test_a_full_config_takes_nothing_from_jira(tmp_path, jira):
+    code, log = run(tmp_path, params(tmp_path, jira.base_url))
+    assert code == 0 and " 0 cells of Config_from_user from Jira" in log
+
+
+def test_an_empty_as_of_takes_the_date_of_the_login_answer_before_any_other_call(tmp_path, jira):
+    """AsOf empty = the Date of the answer of myself (modJira.RequireLogin keeps it), never the Date of a later call (the fields, the link types)."""
+    book = M.write_params_book(tmp_path / "params.xlsx", jira.base_url, {"ProxyServer": "DIRECT", "MaxRetries": "1", "AsOf": ""})
+    code, log = run(tmp_path, book)
+    assert code == 0
+    assert log.index("from the clock of Jira (Config empty)") < log.index("BEGIN Jira fields and link types")

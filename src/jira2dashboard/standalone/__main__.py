@@ -42,6 +42,7 @@ from jira2dashboard.flow.metric_checks import NO_PERIOD
 from jira2dashboard.standalone.charts_svg import chart_pictures
 from jira2dashboard.standalone.http_winhttp import JiraClient, WinHttp, took
 from jira2dashboard.standalone import check as C
+from jira2dashboard.standalone import config_from_jira as A
 from jira2dashboard.standalone import recompute
 from jira2dashboard.standalone.mapping import Extract, FieldIds, extracted, interval_rows
 from jira2dashboard.standalone.params_book import config_values, moment_text, read_params, run_settings
@@ -263,7 +264,6 @@ def run(args, formatter: Scrubbed, collected: Collected, sleep=time.sleep, detec
     formatter.secrets += _secrets(c.token, authorization)
     base = J.check_base_url(c.base_url)
     jql = J.extraction_jql(settings.filter)
-    fields = J.search_fields(settings.work_type_field, settings.fields)
     log.info("END parameters: %d PIs with dates, AsOf %s, FlowLoadMode %s%s", len(settings.periods), as_of_shown(settings.as_of),
              settings.mode, took(started))
     step = time.monotonic()
@@ -282,6 +282,8 @@ def run(args, formatter: Scrubbed, collected: Collected, sleep=time.sleep, detec
                                    f"that drops it?): type AsOf in the sheet {S.of('Config')}, a UTC date and time such as 2026-11-03 18:00")
         settings = dataclasses.replace(settings, as_of=clock)
         log.info("AsOf %s UTC from the clock of Jira (Config empty)", moment_text(clock))
+    sheets, settings = config_from_jira(client, sheets, settings)      # after the clock: it is the Date of the answer of myself
+    fields = J.search_fields(settings.work_type_field, settings.fields)
     log.info("BEGIN search: %s", jql)
     step = time.monotonic()
     issues = client.search_all(jql, fields)
@@ -311,6 +313,22 @@ def run(args, formatter: Scrubbed, collected: Collected, sleep=time.sleep, detec
     source = [("Made by", "jira2dashboard, Python path without VBA (scripts\\run.ps1 extract): values, no formula"),
               ("Started (UTC)", started_at), ("Workbook read", str(workbook.resolve())), ("Jira", base), ("JQL", jql), ("Proxy", proxy.mode)]
     return finish(args, started, settings, extract, catalog, info, collected, source, client.retries, out, client.status_names)
+
+
+def config_from_jira(client: JiraClient, sheets, settings):
+    """The empty field ids and BlocksLinkType of Config taken from Jira, before the search asks for the fields (modExtract.ConfigFromJira); the
+    sheets keep them, so the Config of the results shows them."""
+    step = time.monotonic()
+    log.info("BEGIN Jira fields and link types")
+    config = next(s for s in sheets if s.name == "Config")
+    fields = client.jira_fields()
+    found = A.proposals(config, fields, client.link_types())
+    log.info("END Jira fields and link types: %d fields, %d cells of %s from Jira%s", A.field_count(fields), len(found), S.of("Config"),
+             took(step))
+    if not any(p.value for p in found):
+        return sheets, settings
+    sheets = A.applied(sheets, found)
+    return sheets, dataclasses.replace(run_settings(sheets), as_of=settings.as_of)
 
 
 def compute(args, collected: Collected) -> Path:

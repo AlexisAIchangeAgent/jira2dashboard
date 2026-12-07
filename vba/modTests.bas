@@ -50,10 +50,10 @@ Private Function TestNames() As Variant
     TestNames = Array("T_JsonNested", "T_JsonEscapes", "T_JsonEmpty", "T_JsonErrors", "T_JsonRoundTrip", _
         "T_JsonLarge", "T_Base64Auth", "T_UrlEncode", "T_Utf8RoundTrip", "T_JiraDates", "T_FieldToCell", _
         "T_SafeCell", "T_ProjectsJql", "T_SearchUrl", "T_SearchPagination", "T_Retry429", _
-        "T_HttpNetworkAndCancel", "T_RetryExhausted", "T_ChangelogChunks", "T_IssueRows", "T_WriteTable", "T_StatusIntervals", "T_IntervalsUnreadableDate", "T_StatusChangesUnreadableDate", "T_ChangelogRows", "T_UserFieldIds", "T_DateShape", "T_ParseJiraDateEpoch", "T_DateKind", "T_IsPlausibleDate", "T_FindDateKey", "T_ChangelogDateKey", "T_SkippedDatesWarning", "T_SheetName", "T_ProposeFromSheets", "T_TeamNames", "T_ReadStatusCatalog", "T_ReadWorkflowRules", "T_FilterProjectKeys", "T_ReadLinkTypes", "T_ProposeTypes", "T_ProposeValuesNotAdmin", "T_HealthFields", "T_StatusRules", "T_JiraWorkflowNames", "T_RefreshRules", "T_WorkflowExceptions", "T_NoFeature", "T_ReconciliationFindings", "T_CellKind", "T_FitsType", "T_ShapeOfCell", "T_TypeHints", "T_TypeProblems", "T_TypeEmptyTable", "T_TypeBlocks", "T_TypeFillLines", "T_WireTypes", _
+        "T_HttpNetworkAndCancel", "T_RetryExhausted", "T_ChangelogChunks", "T_IssueRows", "T_WriteTable", "T_StatusIntervals", "T_IntervalsUnreadableDate", "T_StatusChangesUnreadableDate", "T_ChangelogRows", "T_UserFieldIds", "T_DateShape", "T_ParseJiraDateEpoch", "T_DateKind", "T_IsPlausibleDate", "T_FindDateKey", "T_ChangelogDateKey", "T_SkippedDatesWarning", "T_SheetName", "T_ConfigProposals", "T_TeamNames", "T_ReadStatusCatalog", "T_ReadWorkflowRules", "T_ReadLinkTypes", "T_HealthFields", "T_StatusRules", "T_JiraWorkflowNames", "T_RefreshRules", "T_WorkflowExceptions", "T_NoFeature", "T_ReconciliationFindings", "T_CellKind", "T_FitsType", "T_ShapeOfCell", "T_TypeHints", "T_TypeProblems", "T_TypeEmptyTable", "T_TypeBlocks", "T_TypeFillLines", "T_WireTypes", _
         "T_StatusChanges", "T_RetryDelay", "T_SafeAccess", "T_FilesUtf8", "T_StringifyBadObject", _
         "T_TooManyPages", "T_BackgroundExport", "T_TextNotConverted", "T_ParamsTables", "T_ParamsOnWorkbook", _
-        "T_TrimWhite", "T_ConfigSheet", "T_RequireLogin", "T_MandatoryConfig", "T_Locked", "T_PiIntervals", "T_ProxyDetect", "T_ProxyScript", "T_FeatureTypesAndFilter", "T_StatusNames", "T_ParseMoment", "T_ParseHttpDate", "T_SpinAsOf", "T_ExtractFlowData", "T_ExtractJob", "T_ExtractCheckFields", "T_FlowBuild", "T_PiSortKey", "T_PiProblem", "T_BaseUrlHttps", "T_Log", "T_LogInputsAndTimes", "T_StatusParts", "T_ErrorCodes", "T_LogHintAndOpen", "T_StepsSheet", _
+        "T_TrimWhite", "T_ConfigSheet", "T_RequireLogin", "T_MandatoryConfig", "T_Locked", "T_PiIntervals", "T_ProxyDetect", "T_ProxyScript", "T_FeatureTypesAndFilter", "T_StatusNames", "T_ParseMoment", "T_ParseHttpDate", "T_SpinAsOf", "T_ExtractFlowData", "T_ExtractJob", "T_ExtractCheckFields", "T_ExtractFillsConfig", "T_FlowBuild", "T_PiSortKey", "T_PiProblem", "T_BaseUrlHttps", "T_Log", "T_LogInputsAndTimes", "T_StatusParts", "T_ErrorCodes", "T_LogHintAndOpen", "T_StepsSheet", _
         "T_JiraConfig", "T_AbortExtraction", "T_Utf8Oracle", "T_Utf8Invalid", "T_Base64Oracle")
 End Function
 
@@ -1223,7 +1223,9 @@ Public Sub T_ExtractJob()
     wsI.Range("A2").Value = "KEEP"
     ExtractJobStart cfg, jql, "", DateSerial(2026, 10, 5), ThisWorkbook.Worksheets(SheetName("Workflows")), wsI, wsV
     ExtractJobStep
-    Check "extractjob", "after one step the job is not finished and says what it reads", "page 1", "True|Reading Jira: 1 issues (page 1)", _
+    Check "extractjob", "the first step reads the fields of Jira, a step of its own", "fields", "Reading Jira: the fields", ExtractJobLabel()
+    ExtractJobStep
+    Check "extractjob", "after a page the job is not finished and says what it reads", "page 1", "True|Reading Jira: 1 issues (page 1)", _
           IIf(ExtractJobFraction() > 0 And ExtractJobFraction() < 0.3, "True", "False") & "|" & ExtractJobLabel()
     Check "extractjob", "a job dropped before its last step writes nothing", "A2", "KEEP", wsI.Range("A2").Value
     ExtractJobAbort
@@ -1236,10 +1238,10 @@ Public Sub T_ExtractJob()
         f = ExtractJobFraction()
         If f < last Then increasing = False
         last = f
-        If steps = 3 Then first = ExtractJobLabel()
+        If steps = 4 Then first = ExtractJobLabel()
         If steps > 20 Then Exit Do
     Loop
-    Check "extractjob", "two pages, a chunk, a batch of rows, two workflows and the write make seven steps", "steps", 7, steps
+    Check "extractjob", "the fields, two pages, a chunk, a batch of rows, two workflows and the write make eight steps", "steps", 8, steps
     Check "extractjob", "the fraction never goes back", "fractions", True, increasing
     Check "extractjob", "before the rows the label says what comes", "label", "Preparing the issues: 0 / 2", first
     Check "extractjob", "the raw sheets hold both pages", "TTT-1, AAA-1", "TTT-1|AAA-1", wsI.Range("A2").Value & "|" & wsI.Range("A3").Value
@@ -1260,7 +1262,7 @@ Public Sub T_ExtractJob()
         If steps > 20 Then Exit Do
     Loop
     gRowBatch = 0
-    Check "extractjob", "a batch of one issue adds one step", "steps", 8, steps
+    Check "extractjob", "a batch of one issue adds one step", "steps", 9, steps
     Check "extractjob", "the batches give the same rows", "TTT-1, AAA-1", "TTT-1|AAA-1", wsI.Range("A2").Value & "|" & wsI.Range("A3").Value
     Check "extractjob", "the intervals are written once per issue", "2 rows", 3, wsV.Cells(wsV.Rows.Count, 1).End(-4162).Row
     Check "extractjob", "the sheet Changelog gets its header even when Jira sent no item", "Key|ToString", "Key|ToString", wsC.Range("A1").Value & "|" & wsC.Range("L1").Value
@@ -1343,6 +1345,77 @@ Public Sub T_ExtractCheckFields()
     Check "extract", "no link type: no link row", "AAA-1", 0, LastRow(wsL) - 1
     Check "extract", "no sprint field: no sprint", "AAA-1", "|0", wsI.Range("P2").Value & "|" & wsI.Range("S2").Value
 End Sub
+
+Public Sub T_ExtractFillsConfig()
+    ' 1. Extract from Jira fills Config with what Jira gives (AL, 2026-12-07: no button Propose values from Jira): an empty field id gets the one field
+    ' that fits and the search asks for it at once; BlocksLinkType still the delivered default gets the one link type that blocks, and the links are read
+    ' with it; both are written with the raw sheets, yellow with the note. A project administrator gets the workflows of Jira written with them too.
+    Dim cfg As Object, base As String, wsI As Object, wsV As Object, wsL As Object, wsC As Object, st As Object, jql As String, ts As String
+    Dim rS As Long, rB As Long, oldS As Variant, oldB As Variant, keys As New Collection, yellow As Long, jiraSheets As Variant, kept(0 To 2) As Variant
+    Dim addr(0 To 2) As String, i As Long
+    Set cfg = TestConfig(): base = cfg("BaseUrl")
+    yellow = RGB(255, 242, 204)
+    jiraSheets = Array("JiraIssueTypes", "JiraWorkflows", "JiraTransitions")          ' T_FlowBuild reads them next: kept as they are
+    For i = 0 To 2
+        addr(i) = ThisWorkbook.Worksheets(SheetName(CStr(jiraSheets(i)))).UsedRange.Address
+        kept(i) = ThisWorkbook.Worksheets(SheetName(CStr(jiraSheets(i)))).UsedRange.Value
+    Next i
+    Set wsI = ThisWorkbook.Worksheets("TestScratch"): Set wsV = ThisWorkbook.Worksheets("TestScratch2"): Set wsL = ThisWorkbook.Worksheets("TestScratch3")
+    Set wsC = ThisWorkbook.Worksheets(SheetName("Config"))
+    rS = FindRow(wsC, 1, "SprintField"): rB = FindRow(wsC, 1, "BlocksLinkType")
+    oldS = wsC.Cells(rS, 2).Value: oldB = wsC.Cells(rB, 2).Value
+    wsC.Cells(rS, 2).Value = "": wsC.Cells(rB, 2).Value = CStr(wsC.Cells(rB, 3).Value)        ' empty, and the delivered default
+    Set st = FieldSettings(wsC)                                                                 ' as the button reads them
+    ts = "T00:00:00.000+0000"
+    jql = "project in (TTT)"
+    keys.Add "TTT"
+    FakeReset
+    FakeAdd "GET", base & "/rest/api/3/field", 200, J("[{'id':'customfield_7','name':'Sprint','custom':true,'schema':{'type':'array','custom':'com.pyxis.greenhopper.jira:gh-sprint'}}]")
+    FakeAdd "GET", base & "/rest/api/3/issueLinkType", 200, J("{'issueLinkTypes':[{'id':'1','name':'Bloque','inward':'est bloque par','outward':'blocks'}]}")
+    FakeAdd "GET", JiraSearchUrl(base, jql, "", 100, ExtractFields("", CheckFields("", "", "", "", "customfield_7")), ""), 200, J( _
+        "{'issues':[{'id':'10','key':'TTT-1','fields':{'project':{'key':'TTT'},'issuetype':{'name':'Feature'},'created':'2026-10-01" & ts & "'," & _
+        "'status':{'name':'Nouveau','statusCategory':{'key':'new'}},'customfield_7':[{'id':2,'state':'active','startDate':'2026-10-01" & ts & "','endDate':'2026-10-15" & ts & "'}]," & _
+        "'issuelinks':[{'type':{'name':'Bloque'},'outwardIssue':{'key':'TTT-2'}}]}}],'isLast':true}")
+    FakeAdd "POST", base & "/rest/api/3/changelog/bulkfetch", 200, J("{'issueChangeLogs':[]}")
+    FakeAdd "GET", ProjectSearchUrl(base, keys, 1, 0), 200, J("{'startAt':0,'isLast':true,'values':[{'id':'10100','key':'TTT','style':'classic'," & _
+        "'issueTypes':[{'id':'10001','name':'Feature','subtask':false,'hierarchyLevel':1}]}]}")
+    FakeAdd "POST", base & "/rest/api/3/workflows/preview", 200, J("{'statuses':[{'statusReference':'r1','name':'Nouveau','statusCategory':'TODO'}]," & _
+        "'workflows':[{'name':'WF-A','queryContext':[{'project':'P','issueTypes':['10001']}],'statuses':[{'statusReference':'r1'}],'transitions':[]}]}")
+    ExtractFlowDataTo cfg, jql, "", DateSerial(2026, 10, 5), ThisWorkbook.Worksheets(SheetName("Workflows")), wsI, wsV, True, st, wsL
+    Check "extractconfig", "the field id from Jira is written, yellow with the note", "SprintField", "customfield_7|" & yellow & "|To confirm: proposed from Jira", _
+          wsC.Cells(rS, 2).Value & "|" & wsC.Cells(rS, 2).Interior.Color & "|" & NoteText(wsC.Cells(rS, 2))
+    Check "extractconfig", "the default link type is replaced by the one Jira names", "BlocksLinkType", "Bloque", CStr(wsC.Cells(rB, 2).Value)
+    Check "extractconfig", "the same run reads the sprint field and the links with them", "TTT-1", "active|TTT-1|TTT-2", _
+          wsI.Range("P2").Value & "|" & wsL.Range("A2").Value & "|" & wsL.Range("B2").Value
+    Check "extractconfig", "the status of the button counts the cells", "2", 2, LastConfigProposals()
+    Check "extractconfig", "a project administrator: the workflows of Jira are written with the raw sheets", "JiraIssueTypes", "TTT|Feature|WF-A", _
+          RowText(ThisWorkbook.Worksheets(SheetName("JiraIssueTypes")), 2, 3)
+    wsC.Cells(rS, 2).Value = oldS: wsC.Cells(rB, 2).Value = oldB
+    wsC.Range(wsC.Cells(rS, 2), wsC.Cells(rS, 2)).Interior.ColorIndex = -4142: wsC.Cells(rS, 2).ClearComments
+    wsC.Range(wsC.Cells(rB, 2), wsC.Cells(rB, 2)).Interior.ColorIndex = -4142: wsC.Cells(rB, 2).ClearComments
+    For i = 0 To 2
+        ThisWorkbook.Worksheets(SheetName(CStr(jiraSheets(i)))).Cells.Clear
+        ThisWorkbook.Worksheets(SheetName(CStr(jiraSheets(i)))).Range(addr(i)).Value = kept(i)
+    Next i
+    wsI.Cells.Clear: wsV.Cells.Clear: wsL.Cells.Clear
+    FakeOff
+End Sub
+
+Private Function NoteText(ByVal cell As Object) As String
+    ' The note of a cell, "?" when it has none (a check never raises: the VB dialog would stop the run).
+    NoteText = "?"
+    On Error Resume Next
+    NoteText = cell.Comment.Text
+    Err.Clear
+End Function
+
+Private Function RowItem(ByVal rows As Collection, ByVal n As Long, ByVal i As Long) As String
+    ' rows(n)(i) as text, "?" when the collection is shorter (a check never raises).
+    RowItem = "?"
+    If rows Is Nothing Then Exit Function
+    If rows.Count < n Then Exit Function
+    RowItem = CStr(rows(n)(i) & "")
+End Function
 
 Private Sub FlowRaw(ByVal withStory As Boolean, Optional ByVal featurePis As Variant, Optional ByVal storyPi As Variant)
     ' Raw sheets as the extraction writes them: a Program feature, and (optionally) a team story with two intervals.
@@ -2366,7 +2439,7 @@ Public Sub T_SheetName()
     ' The suffix says where the data of a sheet comes from (python: sheet_names.of / logical).
     Check "sheets", "typed by the person", "Config", "Config_from_user", SheetName("Config")
     Check "sheets", "read from Jira", "Issues", "Issues_from_Jira", SheetName("Issues")
-    Check "sheets", "a proposal read from Jira", "JiraFields", "JiraFields_from_Jira", SheetName("JiraFields")
+    Check "sheets", "a sheet of the configuration read from Jira", "JiraWorkflows", "JiraWorkflows_from_Jira", SheetName("JiraWorkflows")
     Check "sheets", "calculated by Excel", "Metrics", "Metrics_from_excel", SheetName("Metrics")
     Check "sheets", "the dashboard", "Dashboard", "Dashboard_from_excel", SheetName("Dashboard")
     Check "sheets", "a real name is left alone", "Config_from_user", "Config_from_user", SheetName("Config_from_user")
@@ -2374,7 +2447,7 @@ Public Sub T_SheetName()
     Check "sheets", "the logical name of a real one", "PIs_from_user", "PIs", LogicalSheet("PIs_from_user")
     Check "sheets", "the logical name of a logical one", "PIs", "PIs", LogicalSheet("PIs")
     Check "sheets", "a suffix on an unknown name is kept", "Foo_from_user", "Foo_from_user", LogicalSheet("Foo_from_user")
-    Check "sheets", "the longest name fits Excel", "31", True, Len(SheetName("JiraProjectWorkflows")) <= 31
+    Check "sheets", "the longest name fits Excel", "31", True, Len(SheetName("FlowEfficiencyCheck")) <= 31
 End Sub
 
 Public Sub T_DateKind()
@@ -2530,7 +2603,7 @@ Public Sub T_SkippedDatesWarning()
     Kill file
 End Sub
 
-' ================= Propose values from Jira =================
+' ================= Config from Jira (1. Extract from Jira) =================
 
 Private Sub PutRows(ByVal wb As Object, ByVal logicalName As String, ByVal rows As Variant)
     ' A sheet of wb (named like the real one) from rows: Array(Array(header...), Array(row...), ...); "" is an empty cell.
@@ -2549,80 +2622,73 @@ Private Sub PutRows(ByVal wb As Object, ByVal logicalName As String, ByVal rows 
     Next r
 End Sub
 
-Private Function ProposalBook() As Object
-    ' A scratch workbook with the parameter sheets (what the person has typed) and the proposal sheets (what Jira gave).
-    Dim wb As Object
-    Set wb = Workbooks.Add
-    PutRows wb, "Workflows", Array(Array("Workflow", "Status", "Category", "IsEnd", "IsFree"), _
-                                   Array("Team", "Open", "Backlog", "", 0), Array("Team", "Doing", "", "", 0))
-    PutRows wb, "Transitions", Array(Array("Workflow", "From", "To"), Array("Team", "Open", "Doing"))
-    PutRows wb, "Config", Array(Array("Parameter", "Value", "Example", "Mandatory", "Description"), Array("SprintField", "", "x", "False", ""), _
-                                Array("TeamField", "customfield_9", "x", "False", ""), Array("StoryPointsField", "", "x", "False", ""), _
-                                Array("PIField", "", "x", "False", ""), Array("BusinessValueField", "", "x", "False", ""), _
-                                Array("TargetStartField", "", "x", "False", ""))
-    PutRows wb, "JiraWorkflows", Array(Array("Workflow", "Status", "Category", "IsStart", "IsEnd", "IsFree", "JiraCategory", "Initial", "Project"), _
-                                       Array("WF-A", "Open", "Backlog", "", "", 0, "TODO", 1, "PRG, TA"), _
-                                       Array("WF-A", "Doing", "", "", "", 0, "IN_PROGRESS", "", "PRG, TA"), _
-                                       Array("WF-A", "Closed", "Done", "", "", 0, "DONE", "", "PRG, TA"), _
-                                       Array("WF-F", "Draft", "Backlog", "", "", 1, "TODO", "", "PRG"))
-    PutRows wb, "JiraStatuses", Array(Array("Project", "IssueType", "Status", "JiraCategory"), Array("TB", "Story", "Triage", "new"), _
-                                      Array("TB", "Story", "Open", "new"))
-    PutRows wb, "JiraTransitions", Array(Array("Workflow", "From", "To", "JiraTransition", "TransitionId", "Scope", "Project"), _
-                                         Array("WF-A", "Open", "Doing", "Start", "11", "DIRECTED", "PRG, TA"), _
-                                         Array("WF-A", "Doing", "Closed", "Close", "12", "DIRECTED", "PRG, TA"), _
-                                         Array("WF-F", "Draft", "Ready", "Go", "13", "DIRECTED", "PRG"))
-    PutRows wb, "JiraFields", Array(Array("Id", "Name", "Custom", "SchemaType", "SchemaDetail"), _
-                                    Array("customfield_1", "Sprint", "Yes", "array", "com.pyxis.greenhopper.jira:gh-sprint"), _
-                                    Array("customfield_2", "Team", "Yes", "team", "com.atlassian.teams:rm-teams-custom-field-team"), _
-                                    Array("customfield_3", "Story Points", "Yes", "number", ""), _
-                                    Array("customfield_4", "PI", "Yes", "option", ""), _
-                                    Array("customfield_5", "Business Value", "Yes", "number", ""), _
-                                    Array("customfield_6", "business value", "Yes", "number", ""))
-    Application.DisplayAlerts = False
-    wb.Worksheets(1).Delete
-    Application.DisplayAlerts = True
-    Set ProposalBook = wb
-End Function
-
-Public Sub T_ProposeFromSheets()
-    ' Only EMPTY cells get a proposal, each one yellow, the first of a row with a note; what was typed is never changed.
-    Dim wb As Object, wsW As Object, wsT As Object, wsC As Object, summary As String, again As String, yellow As Long
+Public Sub T_ConfigProposals()
+    ' What 1. Extract from Jira takes from Jira for Config (AL, 2026-12-07): an EMPTY field id gets the one field that fits (by its custom type, else its
+    ' name), two that fit give no value but a note that names them, a typed id is never changed; BlocksLinkType empty or still the default gets the one
+    ' link type that blocks, a typed one stays, two that block give nothing. Each cell written is yellow with its note.
+    Dim wb As Object, wsC As Object, fields As New Collection, links As New Collection, p As Collection, row As Variant, got As String, yellow As Long, n As Long
     yellow = RGB(255, 242, 204)
-    Set wb = ProposalBook()
-    summary = ProposeFromSheets(wb)
-    Set wsW = wb.Worksheets(SheetName("Workflows")): Set wsT = wb.Worksheets(SheetName("Transitions")): Set wsC = wb.Worksheets(SheetName("Config"))
-    Check "propose", "the summary names Config with its count and no longer the sheets Workflows and Transitions", "3", True, _
-          InStr(summary, " | Config_from_user: 3 proposed") > 0 And InStr(summary, "Workflows_from_user") = 0 And InStr(summary, "Transitions_from_user") = 0
-    Check "propose", "the sheet Workflows is left as typed: Jira's statuses are read by the metrics, not copied", "rows", "3|Team|Open|Backlog||0", _
-          LastRow(wsW) & "|" & RowText(wsW, 2, 5)
-    Check "propose", "the sheet Transitions is left as typed", "rows", 2, LastRow(wsT)
-    Check "propose", "an empty field id gets the one field that fits (by its custom type)", "SprintField", "customfield_1", CStr(wsC.Cells(2, 2).Value)
-    Check "propose", "a typed field id is never changed", "TeamField", "customfield_9", CStr(wsC.Cells(3, 2).Value)
-    Check "propose", "by the name when the custom type says nothing", "StoryPointsField", "customfield_3", CStr(wsC.Cells(4, 2).Value)
-    Check "propose", "the PI field by its name", "PIField", "customfield_4", CStr(wsC.Cells(5, 2).Value)
-    Check "propose", "two fields fit: nothing, the person chooses", "BusinessValueField", "", CStr(wsC.Cells(6, 2).Value & "")
-    Check "propose", "no field fits: nothing", "TargetStartField", "", CStr(wsC.Cells(7, 2).Value & "")
-    Check "propose", "a proposed id is yellow with a note", "SprintField", yellow & "|To confirm: proposed from Jira", wsC.Cells(2, 2).Interior.Color & "|" & wsC.Cells(2, 2).Comment.Text
-    again = ProposeFromSheets(wb)
-    Check "propose", "a second run adds nothing", "nothing new", True, InStr(again, " | Proposed: nothing new") = 1
-    Application.DisplayAlerts = False
-    wb.Close False
-    Application.DisplayAlerts = True
+    Set wb = Workbooks.Add
+    PutRows wb, "Config", Array(Array("Parameter", "Value", "Example", "Mandatory", "Description"), Array("SprintField", "", "x", "False", ""), _
+        Array("TeamField", "customfield_9", "x", "False", ""), Array("StoryPointsField", "", "x", "False", ""), Array("PIField", "", "x", "False", ""), _
+        Array("BusinessValueField", "", "x", "False", ""), Array("TargetStartField", "", "x", "False", ""), Array("BlocksLinkType", "Blocks", "Blocks", "False", ""))
+    Set wsC = wb.Worksheets(SheetName("Config"))
+    fields.Add Array("customfield_1", "Sprint", "com.pyxis.greenhopper.jira:gh-sprint", False)
+    fields.Add Array("customfield_2", "Team", "com.atlassian.teams:rm-teams-custom-field-team", False)
+    fields.Add Array("customfield_3", "Story Points", "", False)
+    fields.Add Array("customfield_4", "PI", "", False)
+    fields.Add Array("customfield_5", "Business Value", "", False)
+    fields.Add Array("customfield_6", "business value", "", False)
+    links.Add Array("Bloquant", "est bloque par", "blocks"): links.Add Array("Relates", "relates to", "relates to")
+    Set p = ConfigProposals(wsC, fields, links)
+    For Each row In p
+        got = got & row(0) & "=" & row(1) & ";"
+    Next row
+    Check "proposals", "the empty ids one field fits (its type, else its name), two that fit without a value, the default link type", "Config", _
+          "SprintField=customfield_1;StoryPointsField=customfield_3;PIField=customfield_4;BusinessValueField=;BlocksLinkType=Bloquant;", got
+    Check "proposals", "two fields that fit: the note names them", "Business Value", _
+          "2 Jira fields fit: customfield_5 (Business Value), customfield_6 (business value). Type the id of one", RowItem(p, 4, 2)
+    n = WriteConfigProposals(wsC, p)
+    Check "proposals", "written: the values, yellow with the note; a typed id is never changed", "Config", _
+          "4|customfield_1|customfield_9|Bloquant|" & yellow & "|To confirm: proposed from Jira", _
+          n & "|" & wsC.Cells(2, 2).Value & "|" & wsC.Cells(3, 2).Value & "|" & wsC.Cells(8, 2).Value & "|" & wsC.Cells(2, 2).Interior.Color & "|" & NoteText(wsC.Cells(2, 2))
+    Check "proposals", "two fields that fit: the cell stays empty, yellow with the note", "BusinessValueField", "|" & yellow & "|2 Jira fields fit", _
+          wsC.Cells(6, 2).Value & "|" & wsC.Cells(6, 2).Interior.Color & "|" & Left$(NoteText(wsC.Cells(6, 2)), 17)
+    got = ""
+    For Each row In ConfigProposals(wsC, fields, links)
+        got = got & row(0) & "=" & row(1) & ";"
+    Next row
+    Check "proposals", "a second extraction: the ids are typed now, the link type differs from the default: only the note of the two fields", "again", _
+          "BusinessValueField=;", got
+    wsC.Cells(8, 2).Value = "Blocks"
+    Set links = New Collection
+    links.Add Array("Blocks", "is blocked by", "blocks")
+    Check "proposals", "Jira agrees with the default: nothing", "Blocks", 0, Count(ConfigProposals(wsC, New Collection, links))
+    links.Add Array("Stops", "is stopped by", "blocks")
+    Check "proposals", "two link types that block: nothing, the person chooses", "Blocks, Stops", "", BlocksLinkName(links)
+    CloseBook wb
 End Sub
 
+Private Function Count(ByVal items As Collection) As Long
+    Count = items.Count
+End Function
+
 Public Sub T_UserFieldIds()
-    ' The fields that hold a person come from the schema Jira gives, not from a name: a single user, a list of users, a custom picker.
-    Dim cfg As Object, ids As Object, base As String
+    ' Every field of the site with its custom type (else its system field), and the fields that hold a person from the schema Jira gives, not from a
+    ' name: a single user, a list of users, a custom picker.
+    Dim cfg As Object, fields As Collection, base As String
     Set cfg = TestConfig(): base = cfg("BaseUrl")
     FakeReset
-    FakeAdd "GET", base & "/rest/api/3/field", 200, J("[{'id':'assignee','schema':{'type':'user'}},{'id':'customfield_10050','schema':{'type':'user','custom':'x'}}," & _
-        "{'id':'customfield_10051','schema':{'type':'array','items':'user'}},{'id':'summary','schema':{'type':'string'}},{'id':'status'}]")
-    Set ids = UserFieldIds(cfg)
-    Check "userfields", "a user, a custom user and a list of users", "3", "assignee|customfield_10050|customfield_10051", _
-          Join(ids.Keys, "|")
+    FakeAdd "GET", base & "/rest/api/3/field", 200, J("[{'id':'assignee','name':'Assignee','schema':{'type':'user','system':'assignee'}}," & _
+        "{'id':'customfield_10050','name':'Owner','schema':{'type':'user','custom':'x'}},{'id':'customfield_10051','name':'Helpers','schema':{'type':'array','items':'user'}}," & _
+        "{'id':'summary','name':'Summary','schema':{'type':'string','system':'summary'}},{'id':'status'},{'name':'no id'}]")
+    Set fields = ReadJiraFields(cfg)
+    Check "userfields", "every field with an id; its custom type, else its system field", "5 of 6", "5|customfield_10050|Owner|x|assignee", _
+          fields.Count & "|" & RowItem(fields, 2, 0) & "|" & RowItem(fields, 2, 1) & "|" & RowItem(fields, 2, 2) & "|" & RowItem(fields, 1, 2)
+    Check "userfields", "a user, a custom user and a list of users", "3", "assignee|customfield_10050|customfield_10051", Join(UserFieldIds(fields).Keys, "|")
     FakeReset
     FakeAdd "GET", base & "/rest/api/3/field", 403, J("{'errorMessages':['no permission']}")
-    Check "userfields", "a call that fails gives none, never an error", "403", 0, UserFieldIds(cfg).Count
+    Check "userfields", "a call that fails gives none, never an error", "403", 0, ReadJiraFields(cfg).Count
 End Sub
 
 Public Sub T_TeamNames()
@@ -2672,45 +2738,6 @@ Public Sub T_ReadStatusCatalog()
     Application.DisplayAlerts = True
 End Sub
 
-Public Sub T_FilterProjectKeys()
-    ' The projects whose configuration is read (AL, 2026-12-06: no sheet Projects): those of the tickets of the sheet Issues, else those of the tickets
-    ' the Filter returns (the field project only, every page); an empty Filter stops before any call.
-    Dim cfg As Object, base As String, wb As Object, keys As Collection, e As Variant, calls As Long, raised As Long, jql As String
-    Set cfg = TestConfig(): base = cfg("BaseUrl")
-    Set wb = Workbooks.Add
-    PutRows wb, "Config", Array(Array("Parameter", "Value", "Example", "Mandatory", "Description"), Array("Filter", "project in (TB, TA) AND updated >= -90d", "", "True", ""))
-    PutRows wb, "Issues", Array(Array("Key", "Id", "Project"), Array("TB-1", "1", "TB"), Array("TA-1", "2", " TA "), Array("TB-2", "3", "TB"))
-    FakeReset
-    Set keys = FilterProjectKeys(cfg, wb)
-    For Each e In gHttpLog
-        calls = calls + 1
-    Next e
-    Check "filterkeys", "the projects of the sheet Issues, each once, in the order of the tickets, trimmed; no call to Jira", "TB, TA, TB", "|TB|TA|0", _
-          JoinNames(keys) & "|" & calls
-    PutRows wb, "Issues", Array(Array("Key", "Id", "Project"))
-    jql = "(project in (TB, TA) AND updated >= -90d) ORDER BY key ASC"
-    FakeReset
-    FakeAdd "GET", JiraSearchUrl(base, jql, "", JIRA_PAGE_SIZE, "project", ""), 200, _
-        J("{'issues':[{'id':'1','key':'TA-1','fields':{'project':{'key':'TA'}}},{'id':'2','key':'TA-2','fields':{'project':{'key':'TA'}}}],'isLast':false,'nextPageToken':'p2'}")
-    FakeAdd "GET", JiraSearchUrl(base, jql, "p2", JIRA_PAGE_SIZE, "project", ""), 200, _
-        J("{'issues':[{'id':'3','key':'TB-9','fields':{'project':{'key':'TB'}}}],'isLast':true}")
-    Check "filterkeys", "no ticket in Issues: the projects of the tickets the Filter returns, every page, each once", "TA, TA / TB", "|TA|TB", _
-          JoinNames(FilterProjectKeys(cfg, wb))
-    PutRows wb, "Config", Array(Array("Parameter", "Value", "Example", "Mandatory", "Description"), Array("Filter", "", "", "True", ""))
-    FakeReset
-    On Error Resume Next
-    FilterProjectKeys cfg, wb
-    raised = Err.Number - vbObjectError: Err.Clear
-    On Error GoTo 0
-    calls = 0
-    For Each e In gHttpLog
-        calls = calls + 1
-    Next e
-    Check "filterkeys", "no ticket in Issues and an empty Filter: 608, before any call", "Filter empty", "608|0", raised & "|" & calls
-    CloseBook wb
-    FakeOff
-End Sub
-
 Public Sub T_ReadWorkflowRules()
     ' The starts and the free statuses of the workflows of the projects, without any sheet: the first status in progress from the creation, the GLOBAL ones.
     Dim cfg As Object, keys As New Collection, base As String, starts As Object, frees As Object, wb As Object
@@ -2728,30 +2755,28 @@ Public Sub T_ReadWorkflowRules()
         "{'type':'DIRECTED','name':'Start','id':'11','toStatusReference':'r2','links':[{'fromStatusReference':'r1'}]}," & _
         "{'type':'DIRECTED','name':'Close','toStatusReference':'r3','links':[{'fromStatusReference':'r2'}]}," & _
         "{'type':'GLOBAL','name':'Park','toStatusReference':'r4','links':[]}]}]}")
-    Set wb = Workbooks.Add
-    Check "rules", "every project read: nothing refused", "0", 0, ReadWorkflowRules(cfg, keys, starts, frees, wb)
+    Dim types As Collection, flows As Collection, moves As Collection, failCode As String, e As Variant, previews As Long
+    Check "rules", "every project read: nothing refused", "0", 0, ReadWorkflowRules(cfg, keys, True, starts, frees, types, flows, moves)
     Check "rules", "the start and the free status of the workflows of the projects", "Doing | Parked", "Doing|Parked", Join(starts.Keys, ",") & "|" & Join(frees.Keys, ",")
-    Check "rules", "the workflow of each issue type is kept in a sheet", "PRG|Feature|WF-A", "PRG|Feature|WF-A", RowText(wb.Worksheets(SheetName("JiraIssueTypes")), 2, 3)
-    Check "rules", "the creation status of the workflow is marked, the moves are kept", "Open", "Open|Start", _
-          IIf(Val(CStr(wb.Worksheets(SheetName("JiraWorkflows")).Cells(2, 8).Value)) = 1, CStr(wb.Worksheets(SheetName("JiraWorkflows")).Cells(2, 2).Value), "?") & "|" & _
-          CStr(wb.Worksheets(SheetName("JiraTransitions")).Cells(2, 4).Value)
-    Application.DisplayAlerts = False
-    wb.Close False
-    Application.DisplayAlerts = True
+    Check "rules", "the rows of the three Jira sheets: the workflow of each issue type, the creation status, the moves", "PRG|Feature|WF-A", _
+          "PRG|Feature|WF-A|Open|Start", RowItem(types, 1, 0) & "|" & RowItem(types, 1, 1) & "|" & RowItem(types, 1, 2) & "|" & IIf(RowItem(flows, 1, 7) = "1", RowItem(flows, 1, 1), "?") & "|" & RowItem(moves, 1, 3)
     FakeReset
     Set starts = Dict(): Set frees = Dict()
-    Set wb = Workbooks.Add
-    Dim failCode As String
     Check "rules", "a reading that fails is told to the caller, with the code of its error", "-1 J2D-JIRA-404", "-1 J2D-JIRA-404", _
-          ReadWorkflowRules(cfg, keys, starts, frees, wb, failCode) & " " & failCode
-    Check "rules", "a call that fails gives nothing, writes no sheet and never raises", "404", 0, starts.Count + frees.Count + IIf(SheetExists(wb, "JiraWorkflows"), 1, 0)
+          ReadWorkflowRules(cfg, keys, True, starts, frees, types, flows, moves, failCode) & " " & failCode
+    Check "rules", "a call that fails gives nothing and never raises", "404", 0, starts.Count + frees.Count + flows.Count
     FakeAdd "GET", ProjectSearchUrl(base, keys, 1, 0), 200, J("{'startAt':0,'isLast':true,'values':[{'id':'10100','key':'PRG','style':'classic'," & _
         "'issueTypes':[{'id':'10001','name':'Feature','subtask':false,'hierarchyLevel':1}]}]}")
     FakeAdd "POST", base & "/rest/api/3/workflows/preview", 403, J("{'errorMessages':['no permission']}")
-    Check "rules", "a project whose workflows Jira refuses (no administrator right) is counted", "1", 1, ReadWorkflowRules(cfg, keys, starts, frees, wb)
-    Application.DisplayAlerts = False
-    wb.Close False
-    Application.DisplayAlerts = True
+    Check "rules", "a project whose workflows Jira refuses (no administrator right) is counted", "1", 1, ReadWorkflowRules(cfg, keys, True, starts, frees, types, flows, moves)
+    FakeReset
+    FakeAdd "GET", ProjectSearchUrl(base, keys, 1, 0), 200, J("{'startAt':0,'isLast':true,'values':[{'id':'10100','key':'PRG','style':'classic'," & _
+        "'issueTypes':[{'id':'10001','name':'Feature','subtask':false,'hierarchyLevel':1}]}]}")
+    Check "rules", "not a project administrator: the issue types, no workflow", "False", 0, ReadWorkflowRules(cfg, keys, False, starts, frees, types, flows, moves)
+    For Each e In gHttpLog
+        If InStr(e(1), "/workflows/preview") > 0 Then previews = previews + 1
+    Next e
+    Check "rules", "no call to workflows/preview, the types still read", "previews", "0|1|0|Feature", previews & "|" & types.Count & "|" & flows.Count & "|" & RowItem(types, 1, 1)
     FakeOff
 End Sub
 
@@ -2773,112 +2798,6 @@ Public Sub T_ReadLinkTypes()
     FakeReset
     FakeAdd "GET", base & "/rest/api/3/issueLinkType", 200, "not json"
     Check "linktypes", "an answer that is not JSON gives none", "text", 0, ReadLinkTypes(cfg).Count
-End Sub
-
-Private Function LinkTypesBook(ByVal pointsValue As String, ByVal blocksValue As String) As Object
-    ' The Config rows (Value = Example: the delivered default) and what Jira says about the issue types and the link types.
-    Dim wb As Object
-    Set wb = Workbooks.Add
-    PutRows wb, "Config", Array(Array("Parameter", "Value", "Example", "Mandatory", "Description"), _
-        Array("SubTaskTypes", "Sub-task", "Sub-task", "False", ""), Array("FeatureTypes", "Feature", "Feature", "True", ""), _
-        Array("ParentRequiredTypes", "Story,Task,Gadget", "Story,Task,Gadget", "False", ""), Array("PointsRequiredTypes", pointsValue, "Story", "False", ""), _
-        Array("BlocksLinkType", blocksValue, "Blocks", "True", ""))
-    PutRows wb, "JiraIssueTypes", Array(Array("Project", "IssueType", "Workflow", "Subtask", "HierarchyLevel", "ProjectStyle"), _
-        Array("PRG", "Epic", "WF", "No", 1, "classic"), Array("PRG", "Feature", "WF", "No", 2, "classic"), Array("PRG", "Enabler", "WF", "No", 2, "classic"), _
-        Array("TA", "Story", "WF", "No", 0, "classic"), Array("TA", "Bug", "WF", "No", 0, "classic"), _
-        Array("TA", "Sub-task", "WF", "Yes", -1, "classic"), Array("TA", "Technical task", "WF", "Yes", -1, "classic"), _
-        Array("TB", "Task", "WF", "No", 0, "classic"))
-    PutRows wb, "JiraLinkTypes", Array(Array("Name", "Inward", "Outward"), Array("Blocks", "is blocked by", "blocks"), Array("Relates", "relates to", "relates to"))
-    Application.DisplayAlerts = False
-    wb.Worksheets(1).Delete
-    Application.DisplayAlerts = True
-    Set LinkTypesBook = wb
-End Function
-
-Public Sub T_ProposeTypes()
-    ' Config: the lists of issue types come from JiraIssueTypes, BlocksLinkType from JiraLinkTypes, where the Value is empty or still the
-    ' delivered default (= its Example); a typed value stays; yellow with a note.
-    Dim wb As Object, wsC As Object, summary As String, yellow As Long
-    yellow = RGB(255, 242, 204)
-    Set wb = LinkTypesBook("Story", "Blocks")
-    summary = ProposeFromSheets(wb)
-    Set wsC = wb.Worksheets(SheetName("Config"))
-    Check "propose", "the sub-tasks of Jira replace the default", "SubTaskTypes", "Sub-task,Technical task", CStr(wsC.Cells(2, 2).Value)
-    Check "propose", "the types at the highest hierarchy level, in any project, replace the default", "FeatureTypes", "Feature,Enabler", CStr(wsC.Cells(3, 2).Value)
-    Check "propose", "a type that no project has is taken out of the rule", "ParentRequiredTypes", "Story,Task", CStr(wsC.Cells(4, 2).Value)
-    Check "propose", "Jira agrees with the default: nothing written", "PointsRequiredTypes", "Story|" & -4142, CStr(wsC.Cells(5, 2).Value) & "|" & wsC.Cells(5, 2).Interior.ColorIndex
-    Check "propose", "the link type that blocks agrees with the default: nothing written", "BlocksLinkType", "Blocks|" & -4142, CStr(wsC.Cells(6, 2).Value) & "|" & wsC.Cells(6, 2).Interior.ColorIndex
-    Check "propose", "a replaced default is yellow with the note", "SubTaskTypes", yellow & "|To confirm: proposed from Jira", wsC.Cells(2, 2).Interior.Color & "|" & wsC.Cells(2, 2).Comment.Text
-    Check "propose", "the summary counts the three", "3", True, InStr(summary, " | Config_from_user: 3 proposed") > 0
-    Check "propose", "a second run adds nothing", "nothing new", True, InStr(ProposeFromSheets(wb), " | Proposed: nothing new") = 1
-    Application.DisplayAlerts = False
-    wb.Close False
-    Application.DisplayAlerts = True
-    ' a value the person typed stays, the link type of the site is another one
-    Set wb = LinkTypesBook("Story,Task", "Bloque")
-    PutRows wb, "JiraLinkTypes", Array(Array("Name", "Inward", "Outward"), Array("Blocks", "is blocked by", "blocks"))
-    ProposeFromSheets wb
-    Set wsC = wb.Worksheets(SheetName("Config"))
-    Check "propose", "a typed link type stays, whatever Jira says", "BlocksLinkType", "Bloque", CStr(wsC.Cells(6, 2).Value)
-    Application.DisplayAlerts = False
-    wb.Close False
-    Application.DisplayAlerts = True
-    ' two link types that block: nothing, the person chooses; the default link type is replaced by the one Jira names once
-    Set wb = LinkTypesBook("Story", "Blocks")
-    PutRows wb, "JiraLinkTypes", Array(Array("Name", "Inward", "Outward"), Array("Blocks", "is blocked by", "blocks"), Array("Stops", "is stopped by", "blocks"))
-    ProposeFromSheets wb
-    Check "propose", "two link types that block: nothing proposed", "BlocksLinkType", "Blocks", CStr(wb.Worksheets(SheetName("Config")).Cells(6, 2).Value)
-    PutRows wb, "JiraLinkTypes", Array(Array("Name", "Inward", "Outward"), Array("Bloquant", "est bloque par", "blocks"))
-    ProposeFromSheets wb
-    Check "propose", "the one link type that blocks replaces the default name", "BlocksLinkType", "Bloquant", CStr(wb.Worksheets(SheetName("Config")).Cells(6, 2).Value)
-    Application.DisplayAlerts = False
-    wb.Close False
-    Application.DisplayAlerts = True
-End Sub
-
-Private Function AgileCalls() As Long
-    ' The calls of the fake HTTP log to the agile API of Jira Software (boards, sprints).
-    Dim e As Variant
-    For Each e In gHttpLog
-        If InStr(e(1), "/rest/agile/") > 0 Then AgileCalls = AgileCalls + 1
-    Next e
-End Function
-
-Public Sub T_ProposeValuesNotAdmin()
-    ' IsUserProjectAdmin = False: no call to workflows/preview (it needs the project administrator right); the statuses of
-    ' each issue type are still read (JiraStatuses), and the status says why the workflows were not read.
-    Dim cfg As Object, keys As New Collection, base As String, wb As Object, summary As String, e As Variant, previews As Long
-    Dim wsW As Object
-    Set cfg = TestConfig(): base = cfg("BaseUrl")
-    keys.Add "TB"
-    Set wb = ProposalBook()
-    FakeReset
-    FakeAdd "GET", ProjectSearchUrl(base, keys, 1, 0), 200, J("{'isLast':true,'values':[{'id':'10102','key':'TB','style':'classic'," & _
-        "'issueTypes':[{'id':'10002','name':'Story','subtask':false,'hierarchyLevel':0}]}]}")
-    FakeAdd "GET", StatusesUrl(base, "TB"), 200, J("[{'id':'1','name':'Story','subtask':false,'statuses':[" & _
-        "{'id':'5','name':'Doing','statusCategory':{'key':'indeterminate','name':'In progress'}}," & _
-        "{'id':'6','name':'Shipped','statusCategory':{'key':'done','name':'Done'}}]}]")
-    FakeAdd "GET", CreateMetaUrl(base, "TB", "10002", 0), 403, J("{'errorMessages':['no permission']}")
-    FakeAdd "GET", JiraSearchUrl(base, ProjectsJql(ColOf("TB")), "", JIRA_PAGE_SIZE, "*all", "names"), 200, J("{'isLast':true,'names':{},'issues':[]}")
-    FakeAdd "GET", base & "/rest/api/3/field", 200, J("[{'id':'customfield_7','name':'Sprint','custom':true,'schema':{'type':'array'," & _
-        "'custom':'com.pyxis.greenhopper.jira:gh-sprint'}}]")
-    summary = ProposeValues(cfg, keys, wb, False)
-    For Each e In gHttpLog
-        If InStr(e(1), "/workflows/preview") > 0 Then previews = previews + 1
-    Next e
-    Check "propose", "no call to workflows/preview", "previews", 0, previews
-    Check "propose", "the sprints are no longer read: no call to the agile API, no word about them", "TB", "0|0", _
-          AgileCalls() & "|" & InStr(summary, "Sprints")
-    Check "propose", "the status starts with its title and keeps the counts of the reading", "title", True, _
-          InStr(summary, "Values proposed from Jira | Projects: 1 | Workflows: 0 | Fields: 1 | ") = 1
-    Check "propose", "the status says why the workflows were not read", "IsUserProjectAdmin", True, _
-          InStr(summary, " | Workflows not read: IsUserProjectAdmin is False") > 0
-    Set wsW = wb.Worksheets(SheetName("Workflows"))
-    Check "propose", "the sheet Workflows is left alone: no status copied from JiraStatuses", "rows", "3|Team|Doing|||0", LastRow(wsW) & "|" & RowText(wsW, 3, 5)
-    Check "propose", "the Sprint field is proposed too", "SprintField", "customfield_7", CStr(wb.Worksheets(SheetName("Config")).Cells(2, 2).Value)
-    Application.DisplayAlerts = False
-    wb.Close False
-    Application.DisplayAlerts = True
 End Sub
 
 ' ================= What to look at after an extraction =================
@@ -3270,7 +3189,7 @@ Public Sub T_HealthFields()
           InStr(text, " | Statuses unknown to Jira: 2 (Ghost (Workflows_from_user), Nowhere (FeatureStartStatuses)): type each name as Jira spells it") > 0
     Check "health", "a field of Config empty in every ticket, a name is no id", "WorkTypeField", True, _
           InStr(text, " | Fields empty in every ticket: 1 (WorkTypeField (Activit") > 0 And _
-          InStr(text, ": not a field id)): type the id of the field (customfield_ and digits, listed in JiraFields_from_Jira) in Config_from_user") > 0
+          InStr(text, ": not a field id)): type the id of the field (customfield_ and digits) in Config_from_user, or empty it: 1. Extract from Jira fills it") > 0
     wb.Worksheets(SheetName("Workflows")).Range("B2").Formula = "=NA()"     ' an error cell in Workflows: that field goes, the others stay
     text = HealthFields(wb)
     Check "health", "an error cell in the sheet Workflows takes no other field down", "#N/A", "no|yes|yes", _
@@ -3901,19 +3820,18 @@ Public Sub T_ParamsOnWorkbook()
 End Sub
 
 Public Sub T_JiraConfig()
-    ' The proposal sheets from fake Jira answers: 3 projects of 4 keys (two pages), one workflow shared by two projects
+    ' The Jira sheets of the extraction from fake Jira answers: 3 projects of 4 keys (two pages), one workflow shared by two projects
     ' (written once), a project whose issue types follow two workflows, a third project whose workflows the account may
-    ' not read (401), both category enums, an error that leaves the proposal sheets as they were.
+    ' not read (401), both category enums.
     Dim cfg As Object, keys As New Collection, base As String, summary As String, nm As Variant, e As Variant, wf As String
     Dim wfB As String, statusesB As String, rowsW As New Collection, rowsM As New Collection
-    Dim wsT As Object, wsS As Object, wsW As Object, wsM As Object, wsF As Object, previews As String, raised As Long
-    Dim many As New Collection, one As New Collection, i As Long, wsU As Object, wsP As Object, wsG As Object
+    Dim wsT As Object, wsW As Object, wsM As Object, previews As String, raised As Long
+    Dim many As New Collection, one As New Collection, i As Long, types As Collection, flows As Collection, moves As Collection
     Set cfg = TestConfig()
     base = cfg("BaseUrl")
     keys.Add "PRG": keys.Add "TA": keys.Add "TB": keys.Add "XX"
     Application.DisplayAlerts = False
-    For Each nm In Array("JiraIssueTypes", "JiraStatuses", "JiraWorkflows", "JiraTransitions", "JiraFields", "JiraProjectWorkflows", _
-                         "JiraProjectFields", "JiraFieldUsage")
+    For Each nm In Array("JiraIssueTypes", "JiraWorkflows", "JiraTransitions")
         If SheetExists(ThisWorkbook, CStr(nm)) Then ThisWorkbook.Worksheets(SheetName(CStr(nm))).Delete
     Next nm
     Application.DisplayAlerts = True
@@ -3945,57 +3863,13 @@ Public Sub T_JiraConfig()
     FakeAdd "POST", base & "/rest/api/3/workflows/preview", 200, _
         J(Replace(Replace(Replace(wf, "TYPES", "'10002'"), "MORE_STATUSES", statusesB), "MORE_WORKFLOWS", wfB))
     FakeAdd "POST", base & "/rest/api/3/workflows/preview", 401, J("{'errorMessages':['no permission']}")
-    For Each nm In Array("PRG", "TA", "TB")
-        FakeAdd "GET", StatusesUrl(base, CStr(nm)), 200, J("[{'id':'1','name':'Story','subtask':false,'statuses':[" & _
-            "{'id':'5','name':'Doing','statusCategory':{'key':'indeterminate','name':'In progress'}}]}]")
-    Next nm
-    ' The create screens (createmeta, paged) and one page of issues per project (which fields are filled).
-    FakeAdd "GET", CreateMetaUrl(base, "PRG", "10001", 0), 200, J("{'startAt':0,'total':1,'fields':[{'fieldId':'summary'," & _
-        "'name':'Summary','required':true,'schema':{'type':'string'}}]}")
-    FakeAdd "GET", CreateMetaUrl(base, "TA", "10002", 0), 200, J("{'startAt':0,'total':2,'fields':[{'fieldId':'labels'," & _
-        "'name':'Labels','required':false,'schema':{'type':'array'}}]}")
-    FakeAdd "GET", CreateMetaUrl(base, "TA", "10002", 1), 200, J("{'startAt':1,'total':2,'fields':[{'fieldId':'duedate'," & _
-        "'name':'Due date','required':false,'schema':{'type':'date'}}]}")
-    FakeAdd "GET", CreateMetaUrl(base, "TA", "10005", 0), 200, J("{'total':1,'results':[{'fieldId':'parent'," & _
-        "'name':'Parent','required':true,'schema':{'type':'issuelink'}}]}")
-    FakeAdd "GET", CreateMetaUrl(base, "TB", "10002", 0), 403, J("{'errorMessages':['no permission']}")
-    For Each nm In Array("PRG", "TA", "TB")
-        FakeAdd "GET", JiraSearchUrl(base, ProjectsJql(ColOf(CStr(nm))), "", JIRA_PAGE_SIZE, "*all", "names"), 200, _
-            J("{'isLast':true,'names':{'summary':'Summary','labels':'Labels'},'issues':[" & _
-              "{'key':'A-1','fields':{'summary':'s','labels':[],'duedate':null,'assignee':{'name':'x'}}}," & _
-              "{'key':'A-2','fields':{'summary':'','labels':['l'],'duedate':null,'assignee':null}}]}")
-    Next nm
-    FakeAdd "GET", base & "/rest/api/3/field", 200, J("[{'id':'customfield_1','name':'Team','custom':true,'schema':{'type':'team'," & _
-        "'custom':'com.atlassian.teams:rm-teams-custom-field-team'}},{'id':'status','name':'Status','custom':false," & _
-        "'schema':{'type':'status','system':'status'}}]")
-    summary = ReadJiraConfiguration(cfg, keys, ThisWorkbook)
-    Set wsT = ThisWorkbook.Worksheets(SheetName("JiraIssueTypes")): Set wsS = ThisWorkbook.Worksheets(SheetName("JiraStatuses"))
+    Check "jiraconfig", "a project whose workflows cannot be read is counted", "401 on TB", 1, ReadWorkflowRules(cfg, keys, True, Dict(), Dict(), types, flows, moves)
+    WriteWorkflowSheets ThisWorkbook, types, flows, moves
+    Set wsT = ThisWorkbook.Worksheets(SheetName("JiraIssueTypes"))
     Set wsW = ThisWorkbook.Worksheets(SheetName("JiraWorkflows")): Set wsM = ThisWorkbook.Worksheets(SheetName("JiraTransitions"))
-    Set wsF = ThisWorkbook.Worksheets(SheetName("JiraFields"))
-    Set wsU = ThisWorkbook.Worksheets(SheetName("JiraProjectWorkflows")): Set wsP = ThisWorkbook.Worksheets(SheetName("JiraProjectFields"))
-    Set wsG = ThisWorkbook.Worksheets(SheetName("JiraFieldUsage"))
     Check "jiraconfig", "a workflow shared by two projects names both", "WF-A", "WF-A|Open|Backlog|||0|TODO|1|PRG, TA", RowText(wsW, 2, 9)
     Check "jiraconfig", "a workflow of one project names it", "WF-B", "WF-B|Triage|Backlog|||0|TODO|1|TA", RowText(wsW, 6, 9)
     Check "jiraconfig", "a move has its id, its scope and its projects", "Start", "WF-A|Open|Doing|Start|11|DIRECTED|PRG, TA", RowText(wsM, 2, 7)
-    Check "jiraconfig", "summary: a project, its workflow, its issue types, its counts", "PRG", "PRG|WF-A|Feature|4|4", RowText(wsU, 2, 5)
-    Check "jiraconfig", "summary: the shared workflow is listed for each project", "TA", "TA|WF-A|Story|4|4", RowText(wsU, 3, 5)
-    Check "jiraconfig", "summary: the second workflow of a project", "TA", "TA|WF-B|Sub-task|2|1", RowText(wsU, 4, 5)
-    Check "jiraconfig", "summary: a workflow that could not be read stays visible", "TB", "TB||Story|0|0", RowText(wsU, 5, 5)
-    Check "jiraconfig", "create screen of the first project", "PRG", "PRG|Feature|summary|Summary|Yes|string", RowText(wsP, 2, 6)
-    Check "jiraconfig", "create screen read page by page", "TA Story", "TA|Story|labels|Labels|No|array;TA|Story|duedate|Due date|No|date", _
-          RowText(wsP, 3, 6) & ";" & RowText(wsP, 4, 6)
-    Check "jiraconfig", "create screen answered with results", "TA Sub-task", "TA|Sub-task|parent|Parent|Yes|issuelink", RowText(wsP, 5, 6)
-    Check "jiraconfig", "no right on the create screen: no row, and the status says so", "TB", 5, LastRow(wsP)
-    Check "jiraconfig", "the status tells the create screen could not be read", "403 on TB", True, _
-          InStr(summary, " | Create screen not read: 1 project(s), ") > 0
-    Check "jiraconfig", "fields filled: counted in the issues read", "summary", "PRG|summary|Summary|1|2", RowText(wsG, 2, 5)
-    Check "jiraconfig", "fields filled: an empty list is not filled", "labels", "PRG|labels|Labels|1|2", RowText(wsG, 3, 5)
-    Check "jiraconfig", "fields filled: null is not filled; a field without a name", "duedate", "PRG|duedate||0|2", RowText(wsG, 4, 5)
-    Check "jiraconfig", "fields filled: an object is filled, null is not", "assignee", "PRG|assignee||1|2", RowText(wsG, 5, 5)
-    Check "jiraconfig", "fields filled: 4 fields for each of 3 projects", "rows", 13, LastRow(wsG)
-    Check "jiraconfig", "summary counts", "3 of 4 keys, 2 workflows, 2 fields", True, _
-          InStr(summary, "Jira configuration read | Projects: 3 | Workflows: 2 | Fields: 2 | ") = 1
-    Check "jiraconfig", "a project whose workflows cannot be read is told", "401 on TB", True, InStr(summary, " | Workflows not read: 1 project(s), ") > 0
     Check "jiraconfig", "issue type of the first page", "PRG", "PRG|Feature|WF-A|No|1|classic", RowText(wsT, 2, 6)
     Check "jiraconfig", "one project, two workflows: the story", "TA Story", "TA|Story|WF-A|No|0|next-gen", RowText(wsT, 3, 6)
     Check "jiraconfig", "one project, two workflows: the sub-task", "TA Sub-task", "TA|Sub-task|WF-B|Yes|-1|next-gen", RowText(wsT, 4, 6)
@@ -4012,32 +3886,12 @@ Public Sub T_JiraConfig()
     Check "jiraconfig", "a reference the answer does not list is shown, not hidden", "zz", "WF-A|zz|Closed|Close", RowText(wsM, 5, 4)
     Check "jiraconfig", "the moves of the second workflow follow", "WF-B", "WF-B|Triage|Fixed|Fix", RowText(wsM, 6, 4)
     Check "jiraconfig", "4 + 1 moves, the shared workflow written once", "rows", 6, LastRow(wsM)
-    Check "jiraconfig", "statuses per issue type with the category key", "PRG", "PRG|Story|Doing|indeterminate", RowText(wsS, 2, 4)
-    Check "jiraconfig", "one status row per project", "3 projects", 4, LastRow(wsS)
-    Check "jiraconfig", "a custom field: id, name, custom, type, custom type", "Team", _
-          "customfield_1|Team|Yes|team|com.atlassian.teams:rm-teams-custom-field-team", RowText(wsF, 2, 5)
-    Check "jiraconfig", "a system field shows its system name", "status", "status|Status|No|status|status", RowText(wsF, 3, 5)
     For Each e In gHttpLog
         If InStr(e(1), "/workflows/preview") > 0 Then previews = previews & e(2) & ";"
     Next e
     Check "jiraconfig", "one preview per project, with its id and its issue types", "request bodies", _
           J("{'projectId':'10100','issueTypeIds':['10001']};{'projectId':'10101','issueTypeIds':['10002','10005']};" & _
             "{'projectId':'10102','issueTypeIds':['10002']};"), previews
-    ' An error after some answers: nothing is written, the proposals of the run before stay.
-    FakeReset
-    FakeAdd "GET", ProjectSearchUrl(base, keys, 1, 0), 200, J("{'isLast':true,'values':[{'id':'10100','key':'PRG','issueTypes':[]}]}")
-    FakeAdd "GET", StatusesUrl(base, "PRG"), 400, J("{'errorMessages':['bad']}")
-    On Error Resume Next
-    ReadJiraConfiguration cfg, keys, ThisWorkbook
-    raised = Err.Number - vbObjectError
-    On Error GoTo 0
-    Check "jiraconfig", "an error on the statuses call stops the run", "HTTP 400", 602, raised
-    Check "jiraconfig", "an error leaves the proposal sheets as they were", "JiraWorkflows", 7, LastRow(wsW)
-    On Error Resume Next
-    ReadJiraConfiguration cfg, New Collection, ThisWorkbook
-    raised = Err.Number - vbObjectError
-    On Error GoTo 0
-    Check "jiraconfig", "no project (the Filter returns no ticket) is refused", "no key", 620, raised
     ' A project/search that never says isLast stops after 100 pages.
     one.Add "K"
     FakeReset
@@ -4369,14 +4223,14 @@ Public Function RunWithCoverage(ByVal includeNetwork As Boolean) As String
 End Function
 
 Public Sub M_JiraConfig()
-    ' Round trip: the fake Jira is built from the parameters of the repo, so the proposals give them back (every status of
-    ' the sheet Workflows with its free flag, every move of the sheet Transitions); a 401 on the preview keeps the rest.
-    Dim cfg As Object, summary As String, row As Variant, want As Object, got As Object, program As String, wrong As Long
+    ' Round trip: the fake Jira is built from the parameters of the repo, so the Jira sheets of the extraction give them back (every status of
+    ' the sheet Workflows with its free flag, every move of the sheet Transitions); a 401 on the preview keeps the issue types.
+    Dim cfg As Object, row As Variant, want As Object, got As Object, program As String, wrong As Long
+    Dim types As Collection, flows As Collection, moves As Collection
     Set cfg = MockConfig()
     MockReset cfg
-    summary = ReadJiraConfiguration(cfg, MockProjects(), ThisWorkbook)
-    Check "mock", "the configuration is read", "summary", True, _
-          InStr(summary, "Jira configuration read | Projects: " & MockProjects().Count & " | Workflows: 2 | ") = 1
+    Check "mock", "the workflows are read, none refused", "projects", 0, ReadWorkflowRules(cfg, MockProjects(), True, Dict(), Dict(), types, flows, moves)
+    WriteWorkflowSheets ThisWorkbook, types, flows, moves
     Set want = CreateObject("Scripting.Dictionary"): Set got = CreateObject("Scripting.Dictionary")
     For Each row In ReadTable(ThisWorkbook.Worksheets(SheetName("Workflows")))
         want(row("Workflow") & "|" & row("Status") & "|" & row("IsFree")) = True
@@ -4400,11 +4254,9 @@ Public Sub M_JiraConfig()
     Next row
     Check "mock", "the Program types follow Feature, the team types Team", "JiraIssueTypes", 0, wrong
     MockFault cfg, "/rest/api/3/workflows/preview", 401, 100, "POST"
-    summary = ReadJiraConfiguration(cfg, MockProjects(), ThisWorkbook)
-    Check "mock", "without the right to read workflows the run says so", "401 on the preview", True, _
-          InStr(summary, " | Workflows not read: " & MockProjects().Count & " project(s), ") > 0
-    Check "mock", "and writes no workflow", "JiraWorkflows", 1, LastRow(ThisWorkbook.Worksheets(SheetName("JiraWorkflows")))
-    Check "mock", "but the statuses of each issue type", "JiraStatuses", True, LastRow(ThisWorkbook.Worksheets(SheetName("JiraStatuses"))) > 1
+    Check "mock", "without the right to read workflows every project is counted", "401 on the preview", MockProjects().Count, _
+          ReadWorkflowRules(cfg, MockProjects(), True, Dict(), Dict(), types, flows, moves)
+    Check "mock", "and no workflow is read, but the issue types are", "flows", "0|yes", flows.Count & "|" & IIf(types.Count > 0, "yes", "no")
     MockReset cfg
 End Sub
 
@@ -4428,6 +4280,18 @@ Private Function SortedKeys(ByVal d As Object) As String
 End Function
 
 ' ---------- Moved from the delivered modules: no caller there, the tests below still use them ----------
+
+' (from modJira)
+Public Function ProjectsJql(ByVal projectKeys As Collection) As String
+    ' ("ABC","DEF") -> project in ("ABC","DEF") ORDER BY key ASC: the searches of the tests against the fake Jira (AL, 2026-12-07: the button Read the
+    ' Jira configuration, its only caller in the workbook, is gone).
+    Dim parts() As String, i As Long
+    ReDim parts(1 To projectKeys.Count)
+    For i = 1 To projectKeys.Count
+        parts(i) = """" & Replace(Trim$(projectKeys(i)), """", "") & """"
+    Next i
+    ProjectsJql = "project in (" & Join(parts, ",") & ") ORDER BY key ASC"
+End Function
 
 ' (from modJira)
 Public Function JiraSearchAll(ByVal cfg As Object, ByVal jql As String, ByRef names As Object, _

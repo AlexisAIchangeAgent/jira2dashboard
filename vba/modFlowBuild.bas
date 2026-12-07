@@ -226,7 +226,7 @@ End Function
 
 Private Function FeatureDepths(ByVal wb As Object, ByVal features As Object) As Object
     ' status -> its smallest depth (moves from the creation status) in the Jira workflows that the Feature types follow, in any project
-    ' (flow/jira_workflows.feature_depths). Empty when the sheets of the Jira configuration are not there (Read the Jira configuration was not run).
+    ' (flow/jira_workflows.feature_depths). Empty when the sheets of the Jira configuration are empty (the workflows were not read).
     Dim out As Object, names As Object, row As Variant, wf As Variant, initial As String, moves As Collection, d As Object, s As Variant
     Dim flowRows As Collection, moveRows As Collection
     Set out = CreateObject("Scripting.Dictionary")

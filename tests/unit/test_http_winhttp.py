@@ -136,3 +136,23 @@ def test_the_status_catalog_lists_every_status_of_the_instance_page_by_page_and_
     with caplog.at_level(logging.WARNING, logger="jira2dashboard.extract"):
         assert client(jira.base_url, waits).status_catalog() == {}
     assert "statuses of the instance could not be read" in caplog.text
+
+
+def test_the_fields_are_read_once_and_a_refused_list_gives_none(jira, caplog):
+    waits = []
+    reader = client(jira.base_url, waits)
+    assert reader.user_fields() == {"assignee"} and reader.jira_fields()
+    assert sum(1 for r in jira.requests if r.path == "/rest/api/3/field") == 1                       # once for both
+    jira.fail_next("GET", "/rest/api/3/field", 403, times=1, body={"errorMessages": ["no permission"]})
+    with caplog.at_level(logging.WARNING, logger="jira2dashboard.extract"):
+        assert client(jira.base_url, waits).user_fields() == frozenset()
+    assert "the fields could not be read (602)" in caplog.text
+
+
+def test_the_link_types_of_the_site_and_a_refused_list_gives_none(jira, caplog):
+    waits = []
+    assert [t["name"] for t in client(jira.base_url, waits).link_types()][0] == "Blocks"
+    jira.fail_next("GET", "/rest/api/3/issueLinkType", 403, times=1, body={"errorMessages": ["no permission"]})
+    with caplog.at_level(logging.WARNING, logger="jira2dashboard.extract"):
+        assert client(jira.base_url, waits).link_types() == []
+    assert "the issue link types could not be read (602)" in caplog.text

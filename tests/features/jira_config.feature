@@ -1,59 +1,44 @@
 # language: fr
-Fonctionnalité: Le bouton « Read the Jira configuration » propose les paramètres à partir de Jira
-  Le bouton lit Jira en lecture seule (projets, types de ticket, statuts, workflows, transitions, champs) et écrit des
-  feuilles de propositions dans le classeur : JiraIssueTypes, JiraStatuses, JiraWorkflows, JiraTransitions, JiraFields,
-  JiraProjectWorkflows (les workflows de chaque projet), JiraProjectFields (les champs de chaque type de ticket) et
-  JiraFieldUsage (les champs remplis dans les tickets lus). Il ne change jamais les feuilles de paramètres : l'utilisateur relit les propositions, décide ce qui
-  reste humain (ordre, début, fin, attente ou activité, type de passage) et recopie. Rien ne sort du poste.
-  Le faux Jira est construit à partir des paramètres du dépôt : les propositions doivent redonner ces paramètres.
+Fonctionnalité: « 1. Extract from Jira » prend dans Jira ce que la feuille Config ne dit pas
+  AL, 2026-12-07 : plus de bouton « Propose values from Jira » ni « Read the Jira configuration ». L'extraction lit Jira en
+  lecture seule et remplit les identifiants de champs vides de Config et BlocksLinkType, en jaune avec la note « To confirm ».
+  Deux champs qui conviennent : aucune valeur, la note les nomme (T_ConfigProposals, test_config_from_jira). Une valeur saisie
+  ne change jamais. Elle lit aussi les workflows des projets des tickets (JiraIssueTypes, JiraWorkflows, JiraTransitions) et
+  les écrit avec les feuilles brutes : une extraction annulée ne change rien. Rien ne sort du poste.
 
   @excel
-  Scénario: Les propositions redonnent les statuts, les transitions et les champs du faux Jira
+  Scénario: L'extraction remplit les identifiants de champs vides et BlocksLinkType, en jaune, et écrit les workflows de Jira
     Soit un faux Jira avec 120 tickets générés avec les projets des paramètres
     Et le classeur à livrer dont la feuille Config pointe sur ce faux Jira avec FlowLoadMode "A"
-    Quand je clique sur le bouton Lire la configuration Jira
-    Alors l'état du tableau de bord dit que la configuration est lue
+    Et la feuille Config n'a pas BlocksLinkType ni d'identifiant de champ, sauf celui du champ Team saisi à la main
+    Quand je clique sur le bouton « 1. Extract from Jira » sans attendre la fin
+    Et j'attends la fin de l'extraction du bouton
+    Alors l'état du tableau de bord dit combien de cellules de Config viennent de Jira
+    Et les identifiants de champs vides sont ceux du faux Jira, en jaune avec la note à confirmer
+    Et l'identifiant saisi à la main n'a pas changé
+    Et BlocksLinkType vaut Blocks, en jaune avec la note à confirmer
     Et la feuille JiraIssueTypes donne le workflow de chaque type de ticket de chaque projet des tickets du Filter
-    Et la feuille JiraStatuses donne les statuts de chaque type de ticket avec leur catégorie Jira
     Et la feuille JiraWorkflows redonne les statuts de la feuille Workflows, avec une catégorie proposée et les statuts libres
     Et la feuille JiraTransitions redonne les passages de la feuille Transitions
-    Et la feuille JiraFields liste les champs du faux Jira avec leur identifiant
     Et les feuilles JiraWorkflows et JiraTransitions disent quels projets utilisent chaque workflow
-    Et la feuille JiraProjectWorkflows résume les workflows de chaque projet avec leurs types de ticket
-    Et la feuille JiraProjectFields donne les champs de chaque type de ticket de chaque projet
-    Et la feuille JiraFieldUsage compte les tickets où chaque champ est rempli
-    Et les feuilles de paramètres n'ont pas changé
-    Et le journal local décrit la lecture de la configuration, avec ses paramètres et le temps de chaque étape, sans jeton, adresse ni réponse de Jira
+    Et le journal local dit combien de champs Jira a donnés et de cellules de Config il a remplies, sans jeton, adresse ni réponse de Jira
 
   @excel
-  Scénario: Sans droit de lire les workflows, les autres propositions sont écrites et l'état le dit
+  Scénario: Sans droit de lire les workflows, l'extraction se termine et les feuilles des workflows restent vides
     Soit un faux Jira avec 120 tickets générés avec les projets des paramètres
     Et le faux Jira refuse l'aperçu des workflows avec 401
     Et le classeur à livrer dont la feuille Config pointe sur ce faux Jira avec FlowLoadMode "A"
-    Quand je clique sur le bouton Lire la configuration Jira
-    Alors l'état du tableau de bord dit que les workflows n'ont pas pu être lus
-    Et la feuille JiraStatuses donne les statuts de chaque type de ticket avec leur catégorie Jira
-    Et la feuille JiraFields liste les champs du faux Jira avec leur identifiant
-    Et les feuilles JiraWorkflows et JiraTransitions n'ont que leurs en-têtes
+    Quand je clique sur le bouton « 1. Extract from Jira » sans attendre la fin
+    Et j'attends la fin de l'extraction du bouton
+    Alors les feuilles JiraWorkflows et JiraTransitions n'ont que leurs en-têtes
+    Et le journal local dit que les workflows de Jira n'ont pas pu être lus, avec le code J2D-JIRA-030
 
   @excel
-  Scénario: Le bouton « Propose values from Jira » remplit les cellules vides de Config, marque à confirmer, et ne recopie plus les statuts ni les passages
+  Scénario: Avec IsUserProjectAdmin à False, l'extraction ne demande pas les workflows
     Soit un faux Jira avec 120 tickets générés avec les projets des paramètres
     Et le classeur à livrer dont la feuille Config pointe sur ce faux Jira avec FlowLoadMode "A"
-    Et les feuilles Workflows et Transitions ont perdu leur dernière ligne et la feuille Config n'a plus l'identifiant du champ Story Points
-    Quand je clique sur le bouton Propose values from Jira
-    Alors l'état du tableau de bord dit que des valeurs sont proposées
-    Et le statut et le passage perdus ne sont pas recopiés : Jira les donne aux métriques
-    Et l'identifiant du champ Story Points est revenu en jaune
-    Et aucune cellule saisie n'a changé
-
-  @excel
-  Scénario: Avec IsUserProjectAdmin à False, le bouton ne lit pas les workflows
-    Soit un faux Jira avec 120 tickets générés avec les projets des paramètres
-    Et le classeur à livrer dont la feuille Config pointe sur ce faux Jira avec FlowLoadMode "A"
-    Et les feuilles Workflows et Transitions ont perdu leur dernière ligne et la feuille Config n'a plus l'identifiant du champ Story Points
     Et IsUserProjectAdmin vaut "False" dans la feuille Config
-    Quand je clique sur le bouton Propose values from Jira
-    Alors l'état du tableau de bord dit que les workflows n'ont pas été lus faute d'être administrateur
-    Et le faux Jira n'a reçu aucun appel à l'aperçu des workflows
-    Et le statut et le passage perdus ne sont pas recopiés : Jira les donne aux métriques
+    Quand je clique sur le bouton « 1. Extract from Jira » sans attendre la fin
+    Et j'attends la fin de l'extraction du bouton
+    Alors le faux Jira n'a reçu aucun appel à l'aperçu des workflows
+    Et le journal local dit que les workflows de Jira ne sont pas lus faute d'être administrateur

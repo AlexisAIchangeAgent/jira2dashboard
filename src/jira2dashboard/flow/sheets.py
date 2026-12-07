@@ -46,8 +46,6 @@ def error_cells(wb) -> dict[str, int]:
 CANCEL_MACRO = "modActions.BtnCancelExtraction"
 COMPUTE_MACRO = "modActions.BtnComputeMetrics"
 DRAW_MACRO = "modActions.BtnDrawCharts"
-CONFIG_MACRO = "modActions.BtnReadJiraConfiguration"
-PROPOSE_MACRO = "modActions.BtnProposeValues"
 
 
 def write_blueprint(wb, dash=None, button_macro: str | None = None) -> None:
@@ -77,7 +75,7 @@ def write_blueprint(wb, dash=None, button_macro: str | None = None) -> None:
 
 def write_dashboard_frame(wb, dash, button_macro: str | None = None) -> None:
     """Title, the as-of date, the status cell (name dashStatus, its fields in the rows under it) and, with the button, the
-    buttons Read the Jira configuration, Propose, the three steps (Extract, Compute, Draw), Cancel and the progress bar. Right after the Dashboard, the sheet
+    buttons of the three steps (Extract, Compute, Draw), Cancel and the progress bar. Right after the Dashboard, the sheet
     Charts: its title and the team selector (B2, name dashTeam); the charts come after each extraction, on that sheet, so
     that they hide nothing of the Dashboard."""
     dash.Range("A1").Value = "Flow metrics"
@@ -103,9 +101,7 @@ def write_dashboard_frame(wb, dash, button_macro: str | None = None) -> None:
     dash.Activate()
     if button_macro:
         R.add_progress_bar(dash, D.BAR_CELL, D.BUTTON_WIDTH, D.BAR_HEIGHT)
-        for cell, caption, macro in ((D.CONFIG_CELL, D.CONFIG_CAPTION, CONFIG_MACRO),
-                                     (D.PROPOSE_CELL, D.PROPOSE_CAPTION, PROPOSE_MACRO),
-                                     (D.EXTRACT_CELL, D.EXTRACT_CAPTION, button_macro),
+        for cell, caption, macro in ((D.EXTRACT_CELL, D.EXTRACT_CAPTION, button_macro),
                                      (D.COMPUTE_CELL, D.COMPUTE_CAPTION, COMPUTE_MACRO),
                                      (D.DRAW_CELL, D.DRAW_CAPTION, DRAW_MACRO),
                                      (D.CANCEL_CELL, D.CANCEL_CAPTION, CANCEL_MACRO)):

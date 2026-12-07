@@ -59,31 +59,37 @@ Part of CLAUDE.md (section Architecture), moved here on 2026-11-29 to keep CLAUD
   **The account first (AL, 2026-11-26: v0.19.1 at the client, Read the Jira configuration gave Projects 0, Workflows 0).** Jira Cloud answers a WRONG Email or ApiToken (or a token with scopes on the site
   address) as an unknown visitor: 200 with empty lists (JRACLOUD-82932), only `GET /rest/api/3/myself` says 401; an extraction would read 0 tickets and clear
   the previous results without a word. `modJira.RequireLogin` (Python `JiraClient.require_login`, `jira_api.require_account`) asks myself first, after
-  `RequireEditable` and `RequireMandatory` (so `first_use.feature` still sees no request then): `RunJiraConfiguration` and `modExtract.ExtractParameters`
+  `RequireEditable` and `RequireMandatory` (so `first_use.feature` still sees no request then): `modExtract.ExtractParameters`
   (BtnExtract, ExtractAndCompute; `BtnExtract` has the 610 branch for a Cancel during that wait); a 401 or an answer without `accountId` is error 602
   "HTTP 401 ..." = `J2D-JIRA-401`, whose hint (`StatusHint` = `jira_api.HINTS[401]`, the same text) names `Config_from_user` and the token without scopes.
   The fake Jira imitates it with `MockJira(..., anonymous=True)` / `mock-jira --anonymous` (`server.anonymous_answer`); its default stays 401 everywhere.
-  **The projects (AL, 2026-12-06: no sheet Projects).** The projects to read (workflows/preview, Read the Jira configuration, Propose) are those of the
-  tickets: at the extraction the projects of the tickets read; else the distinct projects of `Issues_from_Jira` when it has rows, else a search of the
-  Filter with `fields=project` only (`modJiraConfig.FilterProjectKeys`, `T_FilterProjectKeys`). `J2D-CFG-016` (keys of the sheet Projects not found) is retired.
-- **Propose values from Jira (button, VBA, AL 2026-11-13).** `modPropose` (`BtnProposeValues`, cell `A5`) runs `ReadJiraConfiguration` and then copies what fits
-  of the proposal sheets (`_from_Jira`) into the parameter sheets (`_from_user`), **only into empty cells**: **since 2026-11-18 (AL) it no longer copies statuses or moves into
-  `Workflows` / `Transitions`** (the metrics read them from Jira, `flow/status_rules.py`; those sheets hold exceptions), the `...Field` ids of `Config` that Jira names once (by the custom type, else by the name; two candidates = nothing;
-  also `WorkTypeField` by the names "Work type category" / "TypeCategorie"). **Since 2026-11-18 (AL) the sheets `Workflows` and `Transitions` have no `Order` / `Type`
-  column and the sheet `FieldMapping` is gone (nothing read them).** Since 2026-12-06 the team of a ticket that is not a Feature is its project key
-  (`ItemFlow.Team`, `modFlowBuild.TeamNames`, `flow_adapter`, `mapping.flow_issue`; note metrics.md). The Config lists of issue types and `BlocksLinkType` follow another rule (`SetListValue`): the Value is
-  written when EMPTY or when it still equals its **Example** (the delivered default = never chosen), a typed value never changes, Jira agreeing = nothing: `SubTaskTypes`
-  (JiraIssueTypes.Subtask), `FeatureTypes` (the types, sub-tasks left out, at the highest `HierarchyLevel` of the projects of the tickets), `ParentRequiredTypes` /
-  `PointsRequiredTypes` (a rule, not a fact), `BlocksLinkType` (the ONE link type of `JiraLinkTypes` whose outward text is "blocks", read by `modJiraConfig.ReadLinkTypes`,
-  GET `issueLinkType`, a refused call gives none). A change of those defaults in `params/config.md` must keep Value = Example.
-  Every cell written is yellow (`RGB(255, 242, 204)`), the first of a row has the note "To confirm: proposed from Jira". `Config.IsUserProjectAdmin` (True by
-  default, False = no call to `workflows/preview`, which needs the project administrator right: `JiraStatuses` is still read, no moves).
-  A new proposal rule goes in `modPropose` with its case in `T_ProposeFromSheets` / `T_ProposeTypes`. Not yet: PI dates (no API); the sprints are no
-  longer read (2026-12-06: no sheet Iterations, `JiraSprints` and `ProposeIterations` removed).
-- **Jira configuration (VBA).** `modJiraConfig` (button Read the Jira configuration, `BtnReadJiraConfiguration`) reads
-  projects, issue types, statuses, workflows (`workflows/preview`) and fields into proposal sheets `Jira*`; it never writes
-  the parameter sheets (calls and mapping: the header of `modJiraConfig.bas`). Besides the five first sheets it writes
-  `JiraProjectWorkflows`, `JiraProjectFields` (createmeta, needs Create issues) and `JiraFieldUsage` (one page of issues per project).
+  **The projects (AL, 2026-12-06: no sheet Projects).** The projects to read (project/search, workflows/preview) are those of the tickets the
+  extraction read (`RowProjects`). `J2D-CFG-016` (keys of the sheet Projects not found) is retired.
+- **Config from Jira (AL, 2026-12-07: no button Propose values from Jira nor Read the Jira configuration; one Jira button).** 1. Extract from Jira,
+  in a step of its own before the first search page (`modExtract.ConfigFromJira`; the search asks for the fields by their ids), reads `GET field`
+  (`modJiraConfig.ReadJiraFields`, also the people of the Changelog: `UserFieldIds`) and `GET issueLinkType` (`ReadLinkTypes`); a refused or unreadable
+  answer gives none, never a stop. `modPropose.ConfigProposals` decides in memory, only for the workbook extraction (`mClear`): an EMPTY `...Field` /
+  `WorkTypeField` gets the one field that fits (`FieldRules`: the custom type first, else the name; the first rule a field fits decides the parameter);
+  two that fit = no value, the note names them ("2 Jira fields fit: id (name), ... Type the id of one"); `BlocksLinkType` empty or still its Example
+  (the delivered default) gets the ONE link type whose outward text is "blocks" (two = nothing). The run uses the values at once; they are written in
+  phase 5 after `ClearFlowSheets` (`WriteConfigProposals`: value, yellow `RGB(255, 242, 204)`, note "To confirm: proposed from Jira"), so a Cancel
+  leaves Config as it was. The status of the button adds `Config_from_user: n cells from Jira, in yellow: to confirm`; the log
+  `END Jira fields and link types: n fields, m cells of Config_from_user from Jira`. Python twin: `standalone/config_from_jira.py` (the same rules, the
+  values only: no colour), called by `__main__.config_from_jira` right after the login. `BlocksLinkType` is Mandatory False since (empty = the two
+  dependency checks not computable). The issue-type lists (`FeatureTypes`, `SubTaskTypes`, `ParentRequiredTypes`, `PointsRequiredTypes`) are no longer
+  proposed (phase 2 of the plan: a table of the types with their role). PI dates have no API.
+- **Jira configuration (VBA).** `modJiraConfig.ReadWorkflowRules` (phase 4 of the extraction, `RulesInit`, at every extraction): project/search with
+  the issue types for the projects of the tickets and, for a project administrator (`IsUserProjectAdmin`, True by default), `workflows/preview`;
+  it returns the rows of `JiraIssueTypes`, `JiraWorkflows` and `JiraTransitions`, written in phase 5 (`WriteWorkflowSheets`) when workflows were read.
+  A refusal for an administrator is a WARN `J2D-JIRA-030`, never a stop; a non-administrator gets an INFO line and no preview call. The diagnostic
+  sheets `JiraStatuses`, `JiraFields`, `JiraProjectWorkflows`, `JiraProjectFields`, `JiraFieldUsage`, `JiraLinkTypes` are gone (2026-12-07);
+  `J2D-CFG-006` (no project to read) is retired. Known: all the previews are read in ONE step of the job (one per project, about 0.3 s each), and a
+  Cancel during one of them is only seen at the next step (`ReadWorkflowRules` traps every error).
+  Known differences of the two paths (parity check, 2026-12-07; accepted, small): a non-administrator VBA run reads project/search (for the
+  table of the types, phase 2) and, with no workflow read, keeps the free statuses of the `JiraWorkflows` of an earlier extraction; the Python path
+  reads neither. A Config without the column Example (an old workbook) gets no `BlocksLinkType` from Jira in VBA, Jira's in Python. A refused
+  `GET field` / `GET issueLinkType` is a WARN line in python.log, nothing in the VBA log. The Python path reads AsOf from the clock of Jira
+  BEFORE `config_from_jira` (the Date of the answer of myself, as `modJira.RequireLogin`).
 - **Fake Jira.** `mockjira/` is a stdlib `http.server` Jira Cloud (search/jql, changelog bulkfetch, proxy/CONNECT, fault
   injection) fed by `dataset.py` (hand-written cases via `issue()`) and `generator.py` (seeded volume);
   `anomalies.py` adds known data-quality cases; `config.py` answers the configuration calls from the parameters (round

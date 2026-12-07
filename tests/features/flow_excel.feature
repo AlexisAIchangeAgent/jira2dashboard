@@ -67,7 +67,7 @@ Fonctionnalité: Le classeur livré extrait Jira et calcule les mêmes chiffres 
   Scénario: Un contrôle dont le champ Jira n'est pas configuré est « not computable » et ne signale personne
     Soit un faux Jira avec 150 tickets générés et les anomalies de données connues
     Et le classeur à livrer dont la feuille Config pointe sur ce faux Jira avec FlowLoadMode "A"
-    Et les champs Jira des contrôles et la feuille PIs sont vides
+    Et les champs Jira des contrôles et la feuille PIs sont vides, et le faux Jira refuse la liste de ses champs
     Quand j'exécute la macro Extraire et calculer du classeur
     Alors aucune cellule des feuilles de flux ne montre une erreur Excel
     Et la table FillRates reproduit les taux de remplissage de la référence Python

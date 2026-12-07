@@ -7,16 +7,15 @@ empty here, and **`ApiToken` must stay empty** (a test refuses a token in this f
 
 **Example** shows the expected form of the value. It is never read: only **Value** counts.
 
-**Propose values from Jira** fills the empty values of the field ids (`...Field`), of `SubTaskTypes`, `FeatureTypes`,
-`ParentRequiredTypes`, `PointsRequiredTypes` and `BlocksLinkType`. A value that still is the delivered default (the same text
-as **Example**) counts as not chosen: Jira's answer replaces it, in yellow with a note. A value you typed is never changed.
+**1. Extract from Jira** fills the empty values of the field ids (`...Field`, `WorkTypeField`) and `BlocksLinkType` with what
+Jira says, in yellow with a note "To confirm". Two Jira fields that fit: no value, the note names them. A `BlocksLinkType` that
+still is the delivered default (the same text as **Example**) counts as not chosen: Jira's answer replaces it. A value you
+typed is never changed.
 
 **Mandatory** says whether the macros work while the value is empty:
 - `True`: a button stops while a value it needs is empty and names it: **1. Extract from Jira** (BaseUrl, Email, ApiToken,
-  Filter, BlocksLinkType) before any call to Jira, **2. Compute the metrics** (FlowLoadMode, PredictabilityMode, FeatureTypes,
-  FillRateThreshold) before computing. The
-  button **Read the Jira configuration** checks only `BaseUrl`, `Email` and `ApiToken`. Without the value, a request
-  would fail or a figure or a data check would be wrong.
+  Filter) before any call to Jira, **2. Compute the metrics** (FlowLoadMode, PredictabilityMode, FeatureTypes,
+  FillRateThreshold) before computing. Without the value, a request would fail or a figure or a data check would be wrong.
 - `False`: empty is allowed. A default is used, nothing is added (no filter, no proxy), or the data checks that need
   the value show "not computable".
 
@@ -30,7 +29,7 @@ as **Example**) counts as not chosen: Jira's answer replaces it, in yellow with 
 | ProxyServer |  | proxy.company.com:8080, or DIRECT | False | Proxy as host:port or http://host:port. Empty = the proxy of the Windows settings, found as the browser finds it (automatic detection WPAD, proxy script PAC, then the fixed proxy). DIRECT = no proxy |
 | ProxyBypass |  | *.company.local;<local> | False | Hosts that skip the proxy, for example *.client.local;<local>. Empty with an empty ProxyServer = the list of the Windows settings |
 | ProxyWindowsAuth | Yes | Yes | False | Yes = answer the proxy's Windows authentication with the Windows session. No = never send it |
-| IsUserProjectAdmin | True | True | False | True = you are an administrator of the Jira projects: the button Propose values from Jira reads the full workflows (statuses, transitions, initial status). False = it reads only the statuses and their categories (the right to browse the projects is enough), and the extraction does not ask for the workflows either (the check "Status transition not allowed by the workflow" then reads the sheet Transitions_from_user only). Anything but True, Yes or 1 counts as False |
+| IsUserProjectAdmin | True | True | False | True = you are an administrator of the Jira projects: the button 1. Extract from Jira reads the full workflows (statuses, transitions, initial status). False = it reads only the statuses and their categories (the right to browse the projects is enough) and does not ask for the workflows (the check "Status transition not allowed by the workflow" then reads the sheet Transitions_from_user only). Anything but True, Yes or 1 counts as False |
 | FlowLoadMode | A | A | True | A = a ticket counts from its first start until it is done or removed, except while in a Backlog status. B = only from its last start (after the last return to backlog) |
 | FeatureStartStatuses |  | En développement | False | Statuses where the flow time of a Feature starts, separated by commas, for example En développement. Empty = the first status in progress after the last To Do one (Jira category In Progress, or Active / Wait in the sheet Workflows_from_user), whatever the workflow and its changes. Filled = only these statuses start the flow of the Features (a name is compared without case; one that Jira does not know is named by the status field Statuses unknown to Jira) |
 | TeamStartStatuses |  | En développement | False | Statuses where the flow time of a ticket of a Team project starts, separated by commas. Empty = the first status in progress after the last To Do one (Jira category In Progress, or Active / Wait in the sheet Workflows_from_user). Filled = only these statuses start the flow of the Team tickets |
@@ -49,7 +48,7 @@ as **Example**) counts as not chosen: Jira's answer replaces it, in yellow with 
 | SprintField |  | customfield_10020 | False | Id of the Sprint field (data checks "Story without story points in an active or future sprint"; "In progress without sprint"; "Carried over 2+ sprints"; "Feature PI inconsistent with its stories' sprints"; "Dependency risk: blocker ends after the blocked item starts"; "Cross-team dependency without both items planned"). Empty = not computable |
 | TargetStartField |  | customfield_10401 | False | Id of the Target start date field (data checks "Feature without fixed dates (Target start / Target end)"; "Target end before Target start, or child dates outside parent dates"). Empty = not computable |
 | TargetEndField |  | customfield_10402 | False | Id of the Target end date field (data checks "Feature without fixed dates (Target start / Target end)"; "Target end before Target start, or child dates outside parent dates"). Empty = not computable |
-| BlocksLinkType | Blocks | Blocks | True | Name of the issue link type that means blocks (data checks "Dependency risk: blocker ends after the blocked item starts"; "Cross-team dependency without both items planned") |
+| BlocksLinkType | Blocks | Blocks | False | Name of the issue link type that means blocks (data checks "Dependency risk: blocker ends after the blocked item starts"; "Cross-team dependency without both items planned"). Empty or Blocks = 1. Extract from Jira takes the one link type whose outward text is "blocks". Empty = those checks are not computable |
 | FillRateThreshold | 90 | 90 | True | Minimum percentage of filled values per field, team and issue type (data check "Field fill rate below threshold") |
 | LogLevel | Steps | Steps | False | Detail of the local log of the runs (the folder logs next to the workbook): Steps = each step (BEGIN/END), Errors = only the start, the end and the errors |
 | OpenLogOnError | Yes | Yes | False | After an error of a button, open the local log in Notepad (Yes or No). The status of the Dashboard names the log file in both cases |

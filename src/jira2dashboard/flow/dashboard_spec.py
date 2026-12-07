@@ -16,16 +16,15 @@ CHARTS_SHEET = "Charts"                       # the sheet of the charts and of t
 SELECTOR = "dashTeam"                         # name of the cell that picks the team of the Distribution chart
 SELECTOR_CELL = "B2"                          # on the sheet Charts
 STATUS = "dashStatus"                          # name of the cell where the extraction tells what it does (its headline)
-# Top left, one under the other (AL's order): the progress bar, Read the Jira configuration, Propose values from Jira, then the
-# three steps (AL, 2026-11-22: correct and compute again without reading Jira): 1. Extract from Jira, 2. Compute the metrics,
-# 3. Draw the charts, Cancel; then the status, so that no text of the status runs under a button (the Rovo buttons: removed 2026-12-06).
+# Top left, one under the other (AL's order): the progress bar, then the three steps (AL, 2026-11-22: correct and compute again
+# without reading Jira): 1. Extract from Jira, 2. Compute the metrics, 3. Draw the charts, Cancel; then the status, so that no text of
+# the status runs under a button (the Rovo buttons: removed 2026-12-06; Read the Jira configuration and Propose values from Jira:
+# removed 2026-12-07, 1. Extract from Jira reads what they read).
 BAR_CELL = "A2"                               # the progress bar (rectangles pbBack, pbFill)
-CONFIG_CELL = "A3"                            # the button that reads the Jira configuration into proposal sheets
-PROPOSE_CELL = "A5"                           # the button that proposes values in the parameter sheets (empty cells only)
-EXTRACT_CELL = "A7"                           # the button 1. Extract from Jira
-COMPUTE_CELL = "A9"                           # the button 2. Compute the metrics
-DRAW_CELL = "A11"                             # the button 3. Draw the charts
-CANCEL_CELL = "A13"                           # the button Cancel
+EXTRACT_CELL = "A3"                           # the button 1. Extract from Jira
+COMPUTE_CELL = "A5"                           # the button 2. Compute the metrics
+DRAW_CELL = "A7"                              # the button 3. Draw the charts
+CANCEL_CELL = "A9"                            # the button Cancel
 STATUS_CELL = "A22"
 STATUS_ROWS = 20                              # rows of fields under it (A23:A42): name in A, value in B (modActions.ShowProgress)
 BUTTON_WIDTH, BUTTON_HEIGHT, BAR_HEIGHT = 190, 26, 14
@@ -64,8 +63,6 @@ EXTRACT_CAPTION = "1. Extract from Jira"              # the captions of the Dash
 COMPUTE_CAPTION = "2. Compute the metrics"
 DRAW_CAPTION = "3. Draw the charts"
 CANCEL_CAPTION = "Cancel"
-CONFIG_CAPTION = "Read the Jira configuration"
-PROPOSE_CAPTION = "Propose values from Jira"
 STEPS_CELL = "T1"           # the first steps (manual.first_steps), right of the status rows
 
 # AL, 2026-11-17: a PI where nothing was done (every Feature deferred, say) has Velocity 0 (no bar) and no Flow Time or Flow

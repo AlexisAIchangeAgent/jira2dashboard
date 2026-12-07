@@ -486,7 +486,7 @@ Private Function EmptyFields(ByVal wb As Object) As String
     If n > 0 Then
         Cov "HLT60"
         EmptyFields = " | Fields empty in every ticket: " & n & " (" & names & IIf(n > MAX_NAMES, ", ...", "") & _
-                      "): type the id of the field (customfield_ and digits, listed in " & SheetName("JiraFields") & ") in " & SheetName("Config")
+                      "): type the id of the field (customfield_ and digits) in " & SheetName("Config") & ", or empty it: 1. Extract from Jira fills it from Jira"
         LogLine "WARN", EMPTY_FIELDS_CODE & " | a field of " & SheetName("Config") & " is empty in every ticket" & Mid$(EmptyFields, Len(" | Fields empty in every ticket") + 1)
     End If
     Exit Function

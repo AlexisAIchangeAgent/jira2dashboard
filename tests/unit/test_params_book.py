@@ -59,9 +59,9 @@ def test_the_settings_of_a_run(tmp_path):
 
 
 def test_an_empty_mandatory_value_stops_with_the_message_of_the_vba(tmp_path):
-    sheets = P.read_params(book(tmp_path, {"Email": "", "BlocksLinkType": ""}))
+    sheets = P.read_params(book(tmp_path, {"Email": "", "FlowLoadMode": ""}))
     with pytest.raises(ParamsError, match=r"^Fill these values of the sheet Config_from_user first \(Mandatory = True\): "
-                                          r"Email, BlocksLinkType$"):
+                                          r"Email, FlowLoadMode$"):
         P.run_settings(sheets)
 
 

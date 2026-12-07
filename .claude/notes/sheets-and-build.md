@@ -36,9 +36,9 @@ Part of CLAUDE.md (section Architecture), moved here on 2026-11-29 to keep CLAUD
   holds at most 30 000, so it has NO linked cell, its macro reads how far it moved from `SPIN_MIDDLE` and puts it back. **A validation formula is read
   in the language of Excel** (COM too): "73050.99999" is refused on the French PC, a list is joined with `Application.International[xlListSeparator]`
   (";" here): keep the bounds whole serials. Scenarios: `config_controls.feature`.
-- **Dashboard and Charts.** Top left, one under the other (AL's order): the progress bar `A2`, the buttons Read the Jira
-  configuration `A3`, Propose values from Jira `A5`, then the three steps `1. Extract from Jira` `A7`, `2. Compute the metrics` `A9`,
-  `3. Draw the charts` `A11`, Cancel `A13` (the Rovo buttons: removed 2026-12-06, AL) (cells and captions in
+- **Dashboard and Charts.** Top left, one under the other (AL's order): the progress bar `A2`, then the three steps `1. Extract from Jira` `A3`,
+  `2. Compute the metrics` `A5`, `3. Draw the charts` `A7`, Cancel `A9` (the Rovo buttons: removed 2026-12-06; Read the Jira configuration and
+  Propose values from Jira: removed 2026-12-07, AL) (cells and captions in
   `dashboard_spec`, the captions also in `modActions`: a test). A
   final status is `Title | Name: value | ...`: `A22` (name `dashStatus`) shows the title and `A23:B42` one row per field (`modText.StatusParts`, `modActions.ShowProgress`; `ProgressSnapshot` rebuilds the line from the
   cells for the tests). The 10 charts, their notes and the team selector `B2` (name `dashTeam`) are on the sheet `Charts`, made

@@ -29,7 +29,7 @@ Fonctionnalité: Paramètres écrits dans le classeur
   Scénario: La feuille Config dit quels paramètres sont obligatoires
     Soit les fichiers de paramètres du dépôt
     Quand je les charge
-    Alors les paramètres obligatoires de la feuille Config sont "BaseUrl, Email, ApiToken, Filter, FlowLoadMode, PredictabilityMode, FeatureTypes, BlocksLinkType, FillRateThreshold"
+    Alors les paramètres obligatoires de la feuille Config sont "BaseUrl, Email, ApiToken, Filter, FlowLoadMode, PredictabilityMode, FeatureTypes, FillRateThreshold"
 
   Scénario: Une valeur de Mandatory autre que True ou False est refusée
     Soit les fichiers de paramètres du dépôt
@@ -51,9 +51,9 @@ Fonctionnalité: Paramètres écrits dans le classeur
 
   Scénario: Un paramètre obligatoire qui n'est pas une valeur du client a une valeur dans le dépôt
     Soit les fichiers de paramètres du dépôt
-    Quand je remplace "| BlocksLinkType | Blocks |" par "| BlocksLinkType |  |" dans "config.md"
+    Quand je remplace "| PredictabilityMode | A |" par "| PredictabilityMode |  |" dans "config.md"
     Et je les charge
-    Alors le chargement est refusé avec "Config_from_user: BlocksLinkType is mandatory: give it a value"
+    Alors le chargement est refusé avec "Config_from_user: PredictabilityMode is mandatory: give it a value"
 
   # AL, 2026-12-06: le Filter seul dit ce qui est lu; un ticket d'un type de FeatureTypes est une Feature de l'ART, tout autre ticket est
   # de l'équipe de son projet.

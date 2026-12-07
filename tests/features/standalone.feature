@@ -20,11 +20,11 @@ Fonctionnalité: Extraction Python sans VBA
     Et la feuille Config des résultats masque le token
 
   Scénario: Une valeur obligatoire vide arrête l'extraction avant tout appel à Jira
-    Soit le paramètre "BlocksLinkType" vidé dans le classeur de paramètres
+    Soit le paramètre "Email" vidé dans le classeur de paramètres
     Quand je lance l'extraction Python
     Alors elle se termine avec le code 1
     Et le faux Jira n'a reçu aucun appel
-    Et le journal dit "Fill these values of the sheet Config_from_user first (Mandatory = True): BlocksLinkType"
+    Et le journal dit "Fill these values of the sheet Config_from_user first (Mandatory = True): Email"
 
   Scénario: Une erreur de Jira qui dure est décrite dans le journal et le fichier précédent reste
     Soit un fichier de résultats précédent

@@ -141,15 +141,32 @@ class JiraClient:
         raise J.JiraError(601, f"Jira search did not end after {J.MAX_SEARCH_PAGES} pages: narrow the extraction "
                                f"with the Filter of the sheet {J.CONFIG}.")
 
+    def jira_fields(self) -> list:
+        """Every field of the site (GET field), read once: the field ids that Config lacks (config_from_jira) and the fields that hold a person.
+        A call that fails gives none (the fixed list of the Changelog still applies), never an error (modJiraConfig.ReadJiraFields)."""
+        if getattr(self, "_fields", None) is None:
+            try:
+                answer = self.call("GET", "/rest/api/3/field", "fields")
+            except J.JiraError as err:
+                log.warning("the fields could not be read (%s): only assignee, reporter and creator are hidden in the Changelog", err.code)
+                answer = []
+            self._fields = answer if isinstance(answer, list) else []
+        return self._fields
+
+    def link_types(self) -> list:
+        """The issue link types of the site (GET issueLinkType): the one that means blocks. A call that fails gives none (modJiraConfig.ReadLinkTypes)."""
+        try:
+            answer = self.call("GET", "/rest/api/3/issueLinkType", "link types")
+        except J.JiraError as err:
+            log.warning("the issue link types could not be read (%s): BlocksLinkType stays as typed", err.code)
+            return []
+        found = answer.get("issueLinkTypes") if isinstance(answer, dict) else None
+        return found if isinstance(found, list) else []
+
     def user_fields(self) -> frozenset:
         """The ids of the fields that hold a person (schema type or items "user": assignee, reporter, a custom people picker):
-        the sheet Changelog keeps no value for them. A call that fails gives none (the fixed list still applies), never an error."""
-        try:
-            answer = self.call("GET", "/rest/api/3/field", "fields")
-        except J.JiraError as err:
-            log.warning("the fields could not be read (%s): only assignee, reporter and creator are hidden in the Changelog", err.code)
-            return frozenset()
-        return frozenset(f["id"] for f in answer if isinstance(f, dict) and f.get("id")
+        the sheet Changelog keeps no value for them."""
+        return frozenset(f["id"] for f in self.jira_fields() if isinstance(f, dict) and f.get("id")
                          and ((f.get("schema") or {}).get("type") == "user" or (f.get("schema") or {}).get("items") == "user"))
 
     def status_catalog(self) -> dict[str, str]:

@@ -10,11 +10,13 @@ def line_with(lines, text):
     return next(n for n, line in enumerate(lines) if text in line)
 
 
-def test_the_first_steps_click_read_the_configuration_before_extract():
+def test_the_first_steps_fill_config_then_extract_then_compute():
     steps = manual.first_steps()
     assert steps[0].startswith("First time") and manual.MANUAL_SHEET in steps[0]
-    assert line_with(steps, "Sheet Config") < line_with(steps, D.CONFIG_CAPTION) < line_with(steps, D.EXTRACT_CAPTION)
+    assert line_with(steps, "Sheet Config") < line_with(steps, D.EXTRACT_CAPTION) < line_with(steps, D.COMPUTE_CAPTION)
     assert D.CANCEL_CAPTION in steps[line_with(steps, D.EXTRACT_CAPTION)]
+    assert "yellow" in steps[line_with(steps, D.EXTRACT_CAPTION)]          # it says what Extract filled from Jira
+    assert not any("Propose" in line or "Read the Jira configuration" in line for line in steps)
 
 
 def test_the_first_steps_name_the_mandatory_values_typed_at_the_client():
@@ -27,13 +29,13 @@ def test_the_manual_lists_the_mandatory_parameters_it_is_given():
     rows = manual.manual(MANDATORY)
     assert f"The mandatory parameters: {', '.join(MANDATORY)}." in [text for _kind, text in rows]
     assert MANDATORY == ("BaseUrl", "Email", "ApiToken", "Filter", "FlowLoadMode", "PredictabilityMode", "FeatureTypes",
-                         "BlocksLinkType", "FillRateThreshold")
+                         "FillRateThreshold")
 
 
 def test_the_manual_has_a_heading_per_section_and_one_per_button():
     headings = [text for kind, text in manual.manual(MANDATORY) if kind == manual.HEADING]
     assert headings[0] == "jira2dashboard - user manual"
-    assert f'Button "{D.CONFIG_CAPTION}"' in headings and f'Button "{D.EXTRACT_CAPTION}"' in headings
+    assert f'Button "{D.EXTRACT_CAPTION}"' in headings
     assert f'Button "{D.COMPUTE_CAPTION}"' in headings and f'Button "{D.DRAW_CAPTION}"' in headings
     assert {kind for kind, _text in manual.manual(MANDATORY)} == {manual.HEADING, manual.TEXT}
 
@@ -50,7 +52,7 @@ def test_the_manual_names_only_sheets_of_the_workbook():
 
 def test_the_buttons_have_their_section_in_the_order_of_the_dashboard():
     headings = [text for kind, text in manual.manual(MANDATORY) if kind == manual.HEADING]
-    captions = (D.CONFIG_CAPTION, D.PROPOSE_CAPTION, D.EXTRACT_CAPTION, D.COMPUTE_CAPTION, D.DRAW_CAPTION)
+    captions = (D.EXTRACT_CAPTION, D.COMPUTE_CAPTION, D.DRAW_CAPTION)
     at = [headings.index(f'Button "{caption}"') for caption in captions]
     assert at == sorted(at)
 

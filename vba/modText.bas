@@ -6,7 +6,7 @@ Option Explicit
 ' The code keeps the LOGICAL names ("Config", "Issues"...) and SheetName gives the real one where it meets Excel. The same three
 ' lists as the Python side (src/jira2dashboard/sheet_names.py): tests/unit/test_sheet_names.py compares them.
 Private Const USER_SHEETS As String = "|Config|PIs|Workflows|Transitions|"
-Private Const JIRA_SHEETS As String = "|Issues|StatusIntervals|IssueLinks|JiraIssueTypes|JiraStatuses|JiraWorkflows|JiraTransitions|JiraFields|JiraProjectWorkflows|JiraProjectFields|JiraFieldUsage|JiraLinkTypes|JiraStatusCatalog|Changelog|PIIntervals|"
+Private Const JIRA_SHEETS As String = "|Issues|StatusIntervals|IssueLinks|JiraIssueTypes|JiraWorkflows|JiraTransitions|JiraStatusCatalog|Changelog|PIIntervals|"
 Private Const EXCEL_SHEETS As String = "|Dashboard|Charts|Manual|ErrorCodes|Steps|StatusRules|ItemFlow|DailyLoad|Metrics|PIMetrics|PIStatusTime|VelocityCheck|FlowTimeCheck|FlowEfficiencyCheck|FlowLoadCheck|FlowDistCheck|MetricItems|Reconciliation|DataChecks|FillRates|Controls|ChartData|FlowFormulas|ChartSpec|ChecksSpec|RawTypesSpec|Run|Errors|"
 Private Const SUFFIX_USER As String = "_from_user"
 Private Const SUFFIX_JIRA As String = "_from_Jira"

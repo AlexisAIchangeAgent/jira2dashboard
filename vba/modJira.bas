@@ -95,18 +95,6 @@ Public Function JiraConfigFromWorkbook() As Object
     Set JiraConfigFromWorkbook = JiraConfigFromSheet(ThisWorkbook.Worksheets(SheetName("Config")))
 End Function
 
-Public Function ProjectsJql(ByVal projectKeys As Collection) As String
-    ' ("ABC","DEF") -> project in ("ABC","DEF") ORDER BY key ASC: the searches of Read the Jira configuration (one project at a time). The keys are
-    ' those of the tickets the Filter returns (modJiraConfig.FilterProjectKeys), never empty there.
-    Cov "JIR02"
-    Dim parts() As String, i As Long
-    ReDim parts(1 To projectKeys.Count)
-    For i = 1 To projectKeys.Count
-        parts(i) = """" & Replace(Trim$(projectKeys(i)), """", "") & """"
-    Next i
-    ProjectsJql = "project in (" & Join(parts, ",") & ") ORDER BY key ASC"
-End Function
-
 Public Function ExtractionJql(ByVal wsConfig As Object) As String
     ' What the extraction searches (AL, 2026-12-06): the Filter of the sheet Config alone, sorted by key; every ticket it returns counts. The mandatory
     ' check (608) names an empty Filter before this is called, and an empty Filter is refused here too (608: Mandatory may say False). Python: standalone/jira_api.extraction_jql.
