@@ -1,11 +1,11 @@
-"""The accounting of each flow metric, iteration by iteration and team by team (AL, 2026-11-22: "flow metrics are still not computable, I need the same
+"""The accounting of each flow metric, PI by PI and team by team (AL, 2026-11-22: "flow metrics are still not computable, I need the same
 kind of accountability checks made for predictability for each flow metric").
 
-One table per metric, the keys of Metrics (iteration x team), like VelocityCheck and IterationFeatures: a funnel of counts from the population to the
+One table per metric, the keys of Metrics (PI x team), like VelocityCheck: a funnel of counts from the population to the
 figure, a Gap that compares two independent paths and is 0, and a Reason that says in clear why a point is not computable ("" when it is). Excel: the
 tables of formulas.FLOWTIMECHECK_COLUMNS...; the texts of the reasons are these constants on both sides.
 
-FlowTimeCheck: Done is counted again from the status intervals (an open end status entered in the iteration, as VelocityCheck counts the changes); the
+FlowTimeCheck: Done is counted again from the status intervals (an open end status entered in the period, as VelocityCheck counts the changes); the
 done items left out of Flow Time each under ONE reason, the first that applies: reopened, then no start status in the rules of their workflow (a setting
 to fix: IsStart in the sheet Workflows), then no start after their last backlog entry; Counted is Metrics.FlowTimeCount. Gap = Done - the three - Counted.
 """
@@ -14,8 +14,8 @@ from dataclasses import dataclass
 
 from jira2dashboard.flow.itemflow import ItemFlow
 from jira2dashboard.flow.load import ONE_DAY, in_process_at, snapshot_days
-from jira2dashboard.flow.metrics import TeamIterationMetrics
-from jira2dashboard.flow.model import ACTIVE, ART, UNMAPPED, WAIT, WORK_TYPES, FlowIssue, Iteration, Rules, work_type_bucket
+from jira2dashboard.flow.metrics import TeamPeriodMetrics
+from jira2dashboard.flow.model import ACTIVE, ART, UNMAPPED, WAIT, WORK_TYPES, FlowIssue, Period, Rules, work_type_bucket
 
 NO_ITEM = "no item done in the PI"
 NO_PERIOD = "no PI with dates in PIs_from_user"     # the Reason of the one row per team written when no PI has good dates (AL, 2026-12-06)
@@ -29,9 +29,9 @@ LEFT_OUT_CAUSE = "every done item left out, mostly: "        # the Cause of a po
 
 @dataclass(frozen=True)
 class FlowTimeCheck:
-    iteration: str
+    period: str
     team: str
-    done: int                    # done in the iteration, counted from the intervals
+    done: int                    # done in the period, counted from the intervals
     excl_reopened: int           # done, left out of Flow Time because reopened
     excl_no_start_rule: int      # not reopened, left out because the workflow has no start status
     excl_never_started: int      # not reopened, left out because it never entered a start status
@@ -64,18 +64,18 @@ def flow_time_reason(done: int, reopened: int, no_start_rule: int, never_started
     return f"{ALL}{done}{LEFT_OUT}{', '.join(parts)}"
 
 
-def flow_time_check(issues: list[FlowIssue], items: list[ItemFlow], iteration: Iteration, team: str, rules: Rules,
-                    metric: TeamIterationMetrics) -> FlowTimeCheck:
-    """One row: `items[n]` is the ItemFlow of `issues[n]`, `metric` the row of Metrics of the same iteration and team."""
+def flow_time_check(issues: list[FlowIssue], items: list[ItemFlow], period: Period, team: str, rules: Rules,
+                    metric: TeamPeriodMetrics) -> FlowTimeCheck:
+    """One row: `items[n]` is the ItemFlow of `issues[n]`, `metric` the row of Metrics of the same period and team."""
     done = sum(1 for issue, item in zip(issues, items) if item.team == team and any(
-        visit.left is None and rules.rule(issue.workflow, visit.status).is_end and iteration.contains(visit.entered) for visit in item.intervals))
-    finished = [item for item in items if item.team == team and iteration.contains(item.done)]
+        visit.left is None and rules.rule(issue.workflow, visit.status).is_end and period.contains(visit.entered) for visit in item.intervals))
+    finished = [item for item in items if item.team == team and period.contains(item.done)]
     reopened = sum(1 for item in finished if item.reopened > 0)
     no_start_rule = sum(1 for item in finished if item.reopened == 0 and item.skipped_start and not item.start_rule)
     started = [item for item in finished if item.reopened == 0 and item.skipped_start and item.start_rule]
     never, back = sum(1 for item in started if item.first_start is None), sum(1 for item in started if item.first_start is not None)
     counted = metric.flow_time_count
-    return FlowTimeCheck(iteration.name, team, done, reopened, no_start_rule, never, back, counted,
+    return FlowTimeCheck(period.name, team, done, reopened, no_start_rule, never, back, counted,
                          done - reopened - no_start_rule - never - back - counted, flow_time_reason(done, reopened, no_start_rule, never, back, counted))
 
 
@@ -92,7 +92,7 @@ GAP_DIGITS = 9                     # the Gap is rounded: two sums of days in ano
 
 @dataclass(frozen=True)
 class FlowEfficiencyCheck:
-    iteration: str
+    period: str
     team: str
     counted: int                 # the items behind Flow Time and Flow Efficiency (Metrics.FlowTimeCount)
     with_unclassified: int       # of which with time in an Unclassified status
@@ -119,9 +119,9 @@ def flow_efficiency_reason(wait_statuses: int, counted: int, with_unclassified: 
     return NO_TIME if active + wait == 0 else ""
 
 
-def flow_efficiency_check(items: list[ItemFlow], iteration: Iteration, team: str, rules: Rules, metric: TeamIterationMetrics) -> FlowEfficiencyCheck:
-    """One row, `metric` the row of Metrics of the same iteration and team."""
-    counted = [i for i in items if i.team == team and iteration.contains(i.done) and not i.excluded_from_flow_time]
+def flow_efficiency_check(items: list[ItemFlow], period: Period, team: str, rules: Rules, metric: TeamPeriodMetrics) -> FlowEfficiencyCheck:
+    """One row, `metric` the row of Metrics of the same period and team."""
+    counted = [i for i in items if i.team == team and period.contains(i.done) and not i.excluded_from_flow_time]
 
     def days(category: str) -> float:
         return sum(v.duration_days for i in counted for v in i.intervals if v.category == category and i.start <= v.entered < i.done)
@@ -136,10 +136,10 @@ def flow_efficiency_check(items: list[ItemFlow], iteration: Iteration, team: str
         gap = round(efficiency - metric.flow_efficiency, GAP_DIGITS)
     else:
         gap = 1.0                                                   # computable here, not in Metrics: a difference to look at
-    return FlowEfficiencyCheck(iteration.name, team, len(counted), with_unclassified, active, wait, waits, efficiency, gap, reason)
+    return FlowEfficiencyCheck(period.name, team, len(counted), with_unclassified, active, wait, waits, efficiency, gap, reason)
 
 
-# --- FlowLoadCheck: the days of the iteration, those that have a snapshot (not after AsOf), the start statuses of the workflow of the team, the
+# --- FlowLoadCheck: the days of the period, those that have a snapshot (not after AsOf), the start statuses of the workflow of the team, the
 # average load and the load at the end of the last measured day counted again (Excel: SUMPRODUCT over StatusIntervals in mode A, over ItemFlow in
 # mode B: another writing of the rule than the COUNTIFS of DailyLoad), Gap against Metrics where it is computable, and the Reason.
 NO_START_STATUS = "the workflow of the team has no start status (no status in progress, or a start status of Config_from_user that Jira does not know)"
@@ -148,9 +148,9 @@ AFTER_AS_OF = "every day of the PI is after the as-of date (AsOf)"
 
 @dataclass(frozen=True)
 class FlowLoadCheck:
-    iteration: str
+    period: str
     team: str
-    days: int                    # days of the iteration
+    days: int                    # days of the period
     days_measured: int           # of which a snapshot exists (the end of the day is not after AsOf)
     start_statuses: int          # rules of the workflow of the team that start the flow (IsStart)
     average: float | None        # the load averaged over the measured days; None when not computable
@@ -159,37 +159,37 @@ class FlowLoadCheck:
     reason: str
 
 
-def _load_frame(iteration: Iteration, team: str, rules: Rules, as_of: dt.datetime) -> tuple[list[dt.datetime], int, str]:
-    """The measured days of the iteration, the start statuses of the workflow of the team and the Reason of the row."""
+def _load_frame(period: Period, team: str, rules: Rules, as_of: dt.datetime) -> tuple[list[dt.datetime], int, str]:
+    """The measured days of the period, the start statuses of the workflow of the team and the Reason of the row."""
     workflow = "Feature" if team == ART else "Team"
-    measured = snapshot_days(iteration.start, iteration.end, as_of)
+    measured = snapshot_days(period.start, period.end, as_of)
     starts = sum(1 for r in rules.listed() if r.workflow == workflow and r.is_start == 1)
     return measured, starts, NO_START_STATUS if starts == 0 else AFTER_AS_OF if not measured else ""
 
 
-def in_process_at_end(items: list[ItemFlow], rows: list[tuple[Iteration, str]], rules: Rules, mode: str, as_of: dt.datetime) -> list[tuple]:
-    """The tickets behind Metrics.FlowLoadEnd (the 4th list of MetricItems): for each (iteration, team) of `rows` whose Flow Load is computable (its
-    Reason is ""), the items of the team in process at the end of its last measured day, as (iteration, start, team, key, type, WorkTypeBucket),
-    by start, team, key. Their number per iteration and team is FlowLoadCheck.AtEnd (a control of the Reconciliation)."""
+def in_process_at_end(items: list[ItemFlow], rows: list[tuple[Period, str]], rules: Rules, mode: str, as_of: dt.datetime) -> list[tuple]:
+    """The tickets behind Metrics.FlowLoadEnd (the 4th list of MetricItems): for each (period, team) of `rows` whose Flow Load is computable (its
+    Reason is ""), the items of the team in process at the end of its last measured day, as (period, start, team, key, type, WorkTypeBucket),
+    by start, team, key. Their number per period and team is FlowLoadCheck.AtEnd (a control of the Reconciliation)."""
     out = []
-    for iteration, team in rows:
-        measured, _starts, reason = _load_frame(iteration, team, rules, as_of)
+    for period, team in rows:
+        measured, _starts, reason = _load_frame(period, team, rules, as_of)
         if reason:
             continue
         moment = measured[-1] + ONE_DAY
-        out += [(iteration.name, iteration.start, team, i.key, i.type, work_type_bucket(i.work_type))
+        out += [(period.name, period.start, team, i.key, i.type, work_type_bucket(i.work_type))
                 for i in items if i.team == team and in_process_at(i, moment, mode)]
     out.sort(key=lambda r: (r[1], r[2], r[3]))
     return out
 
 
-def flow_load_check(items: list[ItemFlow], iteration: Iteration, team: str, rules: Rules, mode: str, as_of: dt.datetime,
-                    metric: TeamIterationMetrics) -> FlowLoadCheck:
+def flow_load_check(items: list[ItemFlow], period: Period, team: str, rules: Rules, mode: str, as_of: dt.datetime,
+                    metric: TeamPeriodMetrics) -> FlowLoadCheck:
     """One row; the ART follows the Feature workflow, a team of a Team project the Team workflow."""
-    measured, starts, reason = _load_frame(iteration, team, rules, as_of)
-    days = (iteration.end - iteration.start).days
+    measured, starts, reason = _load_frame(period, team, rules, as_of)
+    days = (period.end - period.start).days
     if reason:
-        return FlowLoadCheck(iteration.name, team, days, len(measured), starts, None, None, 0.0, reason)
+        return FlowLoadCheck(period.name, team, days, len(measured), starts, None, None, 0.0, reason)
     mine = [i for i in items if i.team == team]
     loads = [sum(1 for i in mine if in_process_at(i, day + ONE_DAY, mode)) for day in measured]
     average, at_end = sum(loads) / len(loads), loads[-1]
@@ -197,10 +197,10 @@ def flow_load_check(items: list[ItemFlow], iteration: Iteration, team: str, rule
         gap = round(average - metric.flow_load_average, GAP_DIGITS) + (at_end - metric.flow_load_end)
     else:
         gap = 1.0
-    return FlowLoadCheck(iteration.name, team, days, len(measured), starts, average, at_end, gap, "")
+    return FlowLoadCheck(period.name, team, days, len(measured), starts, average, at_end, gap, "")
 
 
-# --- FlowDistCheck: the items done in the iteration, counted again per work type from the raw WorkType of the tickets (Excel: COUNTIFS on
+# --- FlowDistCheck: the items done in the period, counted again per work type from the raw WorkType of the tickets (Excel: COUNTIFS on
 # ItemFlow.WorkType, not on WorkTypeBucket), Unmapped = the rest, Gap = the sum of |count - DistDone x Velocity| of Metrics, Reason (only "no item
 # done" makes it not computable) and a Note when every done item is Unmapped (WorkTypeField empty, or no known work type).
 ALL_UNMAPPED = "every done item is Unmapped: "
@@ -211,7 +211,7 @@ BLANK = "".join(map(chr, range(33))) + "\u00a0"     # what TRIM(SUBSTITUTE(CLEAN
 
 @dataclass(frozen=True)
 class FlowDistCheck:
-    iteration: str
+    period: str
     team: str
     done: int
     counts: tuple[int, ...]      # one per WORK_TYPES, then Unmapped
@@ -220,8 +220,8 @@ class FlowDistCheck:
     note: str
 
 
-def flow_distribution_check(items: list[ItemFlow], iteration: Iteration, team: str, metric: TeamIterationMetrics, work_type_field: str) -> FlowDistCheck:
-    done = [i for i in items if i.team == team and iteration.contains(i.done)]
+def flow_distribution_check(items: list[ItemFlow], period: Period, team: str, metric: TeamPeriodMetrics, work_type_field: str) -> FlowDistCheck:
+    done = [i for i in items if i.team == team and period.contains(i.done)]
     known = [sum(1 for i in done if work_type_bucket(i.work_type) == w) for w in WORK_TYPES]
     counts = (*known, len(done) - sum(known))
     shares = metric.distribution_done if isinstance(metric.distribution_done, dict) else {}
@@ -229,4 +229,4 @@ def flow_distribution_check(items: list[ItemFlow], iteration: Iteration, team: s
     note = ""
     if done and counts[-1] == len(done):
         note = ALL_UNMAPPED + (NO_WORK_TYPE_FIELD if not (work_type_field or "").strip(BLANK) else NO_KNOWN_TYPE)
-    return FlowDistCheck(iteration.name, team, len(done), counts, gap, NO_ITEM if not done else "", note)
+    return FlowDistCheck(period.name, team, len(done), counts, gap, NO_ITEM if not done else "", note)

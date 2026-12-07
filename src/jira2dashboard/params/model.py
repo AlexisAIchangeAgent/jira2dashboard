@@ -218,7 +218,7 @@ def _parse_moment(text: str):
 
 
 # Why a row of the sheet PIs is left out of the metrics (AL, 2026-12-06: nothing about the PIs ever stops a button). The same texts as
-# modParams.PiProblem: the health field "PIs left out" shows them.
+# modFlowBuild.PiProblem: the health field "PIs left out" shows them.
 PI_NO_DATES, PI_NOT_A_DATE, PI_ONE_DATE = "no dates", "not a date such as 2026-10-05", "one date only"
 PI_OUT_OF_RANGE, PI_TIME, PI_REVERSED, PI_TWICE = "outside 2000 to 2099", "a time of day", "End not after Start", "listed twice"
 PI_COLUMNS = ("PI", "Start", "End")

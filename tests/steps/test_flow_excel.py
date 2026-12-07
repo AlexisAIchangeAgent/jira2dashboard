@@ -24,7 +24,7 @@ from jira2dashboard.flow.formulas import AS_OF_USED, CHANGELOG_RAW, METRICS_KEYS
 from jira2dashboard.flow.itemflow import item_flow
 from jira2dashboard.flow.load import daily_load
 from jira2dashboard.flow.metrics import BUCKETS, feature_predictability, flow_metrics
-from jira2dashboard.flow.model import NOT_COMPUTABLE, Iteration, Rules, work_type_bucket
+from jira2dashboard.flow.model import NOT_COMPUTABLE, Period, Rules, work_type_bucket
 from jira2dashboard.flow.checks import CHECKS, IDS, PER_ISSUE, CheckSettings, Moves, fill_rates, run_checks
 from jira2dashboard.mockjira.anomalies import EARLIER_PI, PI, PI_WINDOW, UNDATED_PI, with_anomalies
 from jira2dashboard.mockjira import config as jira_config
@@ -211,7 +211,7 @@ def _check_fields(world):
     put_pis(world["wb"], [(UNDATED_PI, None, None), (PI, *PI_WINDOW)])
     world["settings"] = dataclasses.replace(CheckSettings.from_params(), fields=ids | {}, pis={PI: PI_WINDOW},
                                             left_out_pis=((UNDATED_PI, "no dates"),))
-    world["periods"] = [Iteration(PI, *PI_WINDOW)]                       # the one PI of good dates: the rows of Metrics
+    world["periods"] = [Period(PI, *PI_WINDOW)]                       # the one PI of good dates: the rows of Metrics
 
 
 @given("les champs Jira des contrôles et la feuille PIs sont vides")
@@ -706,7 +706,7 @@ def _velocity_check_generated(world):
                                   ("CreatedDone", "created_done"),
                                   ("ChangedToEnd", "changed_to_end"), ("ChangedToEndFeatures", "changed_to_end_features"),
                                   ("ReopenedLater", "reopened_later"), ("Gap", "gap"), ("Reason", "reason")):
-            assert row[column] == getattr(ref, attribute), (ref.iteration, ref.team, column, row[column], getattr(ref, attribute))
+            assert row[column] == getattr(ref, attribute), (ref.period, ref.team, column, row[column], getattr(ref, attribute))
     assert [r["Velocity"] for r in got] == [r["Velocity"] for r in metrics]                      # the same figure as the chart's table
     assert all(r["Gap"] == 0 for r in got)
     assert any(e.changed_to_end > 0 for e in expected) and any(e.reopened_later > 0 for e in expected), expected[:6]
@@ -717,19 +717,19 @@ def _flow_time_check_generated(world):
     """Why the Flow Time of each point is what it is, on generated data (reopened and unstarted items): every row against flow/metric_checks, cell by
     cell; the Gap is 0; the Reason is "" exactly where the Flow Time is computable; the data holds left out items."""
     from jira2dashboard.flow.metric_checks import flow_time_check
-    from jira2dashboard.flow.metrics import team_iteration_metrics
+    from jira2dashboard.flow.metrics import team_period_metrics
     issues, rules = to_flow_issues(world["dataset"]), world["rules"]
     periods = {p.name: p for p in world["periods"]}
     got, metrics = table_dicts(world["wb"], "FlowTimeCheck"), table_dicts(world["wb"], "Metrics")
     assert [(r["PI"], r["Team"]) for r in got] == [(r["PI"], r["Team"]) for r in metrics] and got
     expected = [flow_time_check(issues, world["items"], periods[r["PI"]], r["Team"], rules,
-                                team_iteration_metrics(world["items"], r["Team"], periods[r["PI"]], "A", world["dataset"].as_of)) for r in got]
+                                team_period_metrics(world["items"], r["Team"], periods[r["PI"]], "A", world["dataset"].as_of)) for r in got]
     for row, ref in zip(got, expected):
         for column, attribute in (("Done", "done"), ("ExclReopened", "excl_reopened"), ("ExclNoStartRule", "excl_no_start_rule"),
                                   ("ExclNeverStarted", "excl_never_started"), ("ExclBackToBacklog", "excl_back_to_backlog"), ("Counted", "counted"),
                                   ("Gap", "gap"), ("Reason", "reason"),
                                   ("Cause", "cause")):
-            assert row[column] == getattr(ref, attribute), (ref.iteration, ref.team, column, row[column], getattr(ref, attribute))
+            assert row[column] == getattr(ref, attribute), (ref.period, ref.team, column, row[column], getattr(ref, attribute))
     for row, metric in zip(got, metrics):
         assert (row["Reason"] == "") == (metric["FlowTimeMedian"] != "not computable"), (row, metric["FlowTimeMedian"])
     assert all(r["Gap"] == 0 for r in got) and any(e.excl_reopened + e.excl_never_started + e.excl_back_to_backlog > 0 for e in expected), expected[:6]
@@ -740,20 +740,20 @@ def _flow_efficiency_check_generated(world):
     """Why the Flow Efficiency of each point is what it is, on generated data: every row against flow/metric_checks, cell by cell (days with a
     tolerance); the Gap is 0; the Reason is "" exactly where Flow Efficiency is computable; the data holds active and wait days."""
     from jira2dashboard.flow.metric_checks import flow_efficiency_check
-    from jira2dashboard.flow.metrics import team_iteration_metrics
+    from jira2dashboard.flow.metrics import team_period_metrics
     rules = world["rules"]
     periods = {p.name: p for p in world["periods"]}
     got, metrics = table_dicts(world["wb"], "FlowEfficiencyCheck"), table_dicts(world["wb"], "Metrics")
     assert [(r["PI"], r["Team"]) for r in got] == [(r["PI"], r["Team"]) for r in metrics] and got
     expected = [flow_efficiency_check(world["items"], periods[r["PI"]], r["Team"], rules,
-                                      team_iteration_metrics(world["items"], r["Team"], periods[r["PI"]], "A", world["dataset"].as_of,
+                                      team_period_metrics(world["items"], r["Team"], periods[r["PI"]], "A", world["dataset"].as_of,
                                                              rules.waits)) for r in got]
     for row, ref in zip(got, expected):
         for column, attribute in (("Counted", "counted"), ("WithUnclassified", "with_unclassified"), ("WaitStatuses", "wait_statuses"),
                                   ("Reason", "reason"), ("Cause", "cause")):
-            assert row[column] == getattr(ref, attribute), (ref.iteration, ref.team, column, row[column], getattr(ref, attribute))
+            assert row[column] == getattr(ref, attribute), (ref.period, ref.team, column, row[column], getattr(ref, attribute))
         for column, attribute in (("ActiveDays", "active_days"), ("WaitDays", "wait_days"), ("Gap", "gap")):
-            assert abs(row[column] - getattr(ref, attribute)) < 1e-6, (ref.iteration, ref.team, column, row[column], getattr(ref, attribute))
+            assert abs(row[column] - getattr(ref, attribute)) < 1e-6, (ref.period, ref.team, column, row[column], getattr(ref, attribute))
         assert (row["Efficiency"] == "") == (ref.efficiency is None) and (ref.efficiency is None or abs(row["Efficiency"] - ref.efficiency) < 1e-9)
     for row, metric in zip(got, metrics):
         assert (row["Reason"] == "") == (metric["FlowEfficiency"] != "not computable"), (row, metric["FlowEfficiency"])
@@ -763,20 +763,20 @@ def _flow_efficiency_check_generated(world):
 @then("la table FlowLoadCheck reproduit la référence Python sur les données générées")
 def _flow_load_check_generated(world):
     """Why the Flow Load of each point is what it is, on generated data: every row against flow/metric_checks, cell by cell; the Gap is 0; the
-    Reason is "" exactly where Flow Load is computable; the data holds items in process at the end of an iteration."""
+    Reason is "" exactly where Flow Load is computable; the data holds items in process at the end of an period."""
     from jira2dashboard.flow.metric_checks import flow_load_check
-    from jira2dashboard.flow.metrics import team_iteration_metrics
+    from jira2dashboard.flow.metrics import team_period_metrics
     rules, as_of = world["rules"], world["dataset"].as_of
     periods = {p.name: p for p in world["periods"]}
     got, metrics = table_dicts(world["wb"], "FlowLoadCheck"), table_dicts(world["wb"], "Metrics")
     assert [(r["PI"], r["Team"]) for r in got] == [(r["PI"], r["Team"]) for r in metrics] and got
     expected = [flow_load_check(world["items"], periods[r["PI"]], r["Team"], rules, "A", as_of,
-                                team_iteration_metrics(world["items"], r["Team"], periods[r["PI"]], "A", as_of)) for r in got]
+                                team_period_metrics(world["items"], r["Team"], periods[r["PI"]], "A", as_of)) for r in got]
     for row, ref in zip(got, expected):
         for column, attribute in (("Days", "days"), ("DaysMeasured", "days_measured"), ("StartStatuses", "start_statuses"), ("Reason", "reason"),
                                   ("AtEnd", "at_end")):
             want = "" if getattr(ref, attribute) is None else getattr(ref, attribute)
-            assert row[column] == want, (ref.iteration, ref.team, column, row[column], want)
+            assert row[column] == want, (ref.period, ref.team, column, row[column], want)
         assert (row["Average"] == "") == (ref.average is None) and (ref.average is None or abs(row["Average"] - ref.average) < 1e-9), (row, ref)
     for row, metric in zip(got, metrics):
         assert (row["Reason"] == "") == (metric["FlowLoadAverage"] != "not computable"), (row, metric["FlowLoadAverage"])
@@ -789,12 +789,12 @@ def _flow_distribution_check_generated(world):
     exactly where Flow Distribution is computable; the data holds done items in every bucket. The Note is compared by its presence
     only (the reference is given a WorkTypeField: its text depends on Config)."""
     from jira2dashboard.flow.metric_checks import flow_distribution_check
-    from jira2dashboard.flow.metrics import team_iteration_metrics
+    from jira2dashboard.flow.metrics import team_period_metrics
     periods = {p.name: p for p in world["periods"]}
     got, metrics = table_dicts(world["wb"], "FlowDistCheck"), table_dicts(world["wb"], "Metrics")
     assert [(r["PI"], r["Team"]) for r in got] == [(r["PI"], r["Team"]) for r in metrics] and got
     expected = [flow_distribution_check(world["items"], periods[r["PI"]], r["Team"],
-                                        team_iteration_metrics(world["items"], r["Team"], periods[r["PI"]], "A", world["dataset"].as_of), "x")
+                                        team_period_metrics(world["items"], r["Team"], periods[r["PI"]], "A", world["dataset"].as_of), "x")
                 for r in got]
     for row, ref in zip(got, expected):
         assert (row["Done"], tuple(row[b] for b in BUCKETS), row["Reason"]) == (ref.done, ref.counts, ref.reason), (ref, row)
@@ -938,18 +938,18 @@ def _art_metric_items(world):
     assert {pi: sum(1 for r in subtasks if r[0] == pi) for pi in SUBTASK_VELOCITY} == SUBTASK_VELOCITY
     assert [r[1] for r in done] == sorted(r[1] for r in done)                                                  # by the start of the PI
     assert left_out == [], left_out                                                                           # every done ticket is counted
-    assert cutoff == [], cutoff                                                                               # every release is at day 10 of an iteration: far from a PI boundary
+    assert cutoff == [], cutoff                                                                               # every release is at day 10 of an period: far from a PI boundary
 
 
 @then("la table Reconciliation reproduit la référence Python sur les données générées")
 def _reconciliation_generated(world):
     """The controls (expected, found, and the verdict) against flow/reconciliation, and the census of the types against its reference."""
-    from jira2dashboard.flow.metrics import team_iteration_metrics
+    from jira2dashboard.flow.metrics import team_period_metrics
     from jira2dashboard.flow.reconciliation import census, reconcile
     issues, items, periods = to_flow_issues(world["dataset"]), world["items"], world["periods"]
     metrics_rows = table_dicts(world["wb"], "Metrics")
     by_name = {i.name: i for i in periods}
-    metrics = [team_iteration_metrics(items, r["Team"], by_name[r["PI"]], "A", world["dataset"].as_of) for r in metrics_rows]
+    metrics = [team_period_metrics(items, r["Team"], by_name[r["PI"]], "A", world["dataset"].as_of) for r in metrics_rows]
     expected = reconcile(issues, items, metrics, periods, world["rules"], expected_flags(world), mode="A", as_of=world["dataset"].as_of)
     got = table_dicts(world["wb"], "Reconciliation")
     assert [r["Control"] for r in got] == [c.name for c in expected]
@@ -1162,23 +1162,23 @@ def _the_sheets_by_source(world):
 
 @then("les feuilles de flux ont exactement la taille des nouvelles données")
 def _sizes(world):
-    wb, teams, iterations = world["wb"], team_names(world["dataset"]), world["periods"]
+    wb, teams, periods = world["wb"], team_names(world["dataset"]), world["periods"]
     size = {name: len(table_dicts(wb, name)) for name in ("Issues", "StatusIntervals", "ItemFlow", "DailyLoad", "Metrics")}
     assert size["Issues"] == size["ItemFlow"] == len(world["items"]) == 120
     assert size["StatusIntervals"] == sum(len(item.intervals) for item in world["items"])
-    assert size["DailyLoad"] == (iterations[-1].end - iterations[0].start).days * len(teams)
-    assert size["Metrics"] == len(iterations) * len(teams)
+    assert size["DailyLoad"] == (periods[-1].end - periods[0].start).days * len(teams)
+    assert size["Metrics"] == len(periods) * len(teams)
     assert wb.Worksheets(S.of(D.CHARTS_SHEET)).ChartObjects().Count == len(D.CHARTS) == 10
     assert wb.Worksheets(S.of("Dashboard")).ChartObjects().Count == 0                  # nothing hides the Dashboard
     names = [sheet.Name for sheet in wb.Worksheets]
     assert len(names) == len(set(names)), names
 
 
-def expected_point(spec, iteration, team, expected, metrics_rows):
+def expected_point(spec, period, team, expected, metrics_rows):
     """Reference figure as drawn: a number, or NA for « not computable ». Where the reference has no row (a team
     without any issue) the figure is the one of the Metrics table (checked against the reference elsewhere)."""
-    want = expected.get((iteration, team))
-    value = getattr(want, REFERENCE_FIELD[spec.column]) if want else metrics_rows[(iteration, team)][spec.column]
+    want = expected.get((period, team))
+    value = getattr(want, REFERENCE_FIELD[spec.column]) if want else metrics_rows[(period, team)][spec.column]
     return NA if isinstance(value, str) else value
 
 
@@ -1188,8 +1188,8 @@ def same_point(got, wanted) -> bool:
     return not isinstance(got, str) and got != NA and abs(got - wanted) < TOLERANCE
 
 
-def expected_distribution(iteration, selected, expected, bucket):
-    rows = [m for (p, t), m in expected.items() if p == iteration and (selected == D.ALL_TEAMS or t == selected)]
+def expected_distribution(period, selected, expected, bucket):
+    rows = [m for (p, t), m in expected.items() if p == period and (selected == D.ALL_TEAMS or t == selected)]
     if selected == D.ALL_TEAMS:
         total = sum(m.velocity for m in rows)
         return NA if total == 0 else sum(m.distribution_done[bucket] * m.velocity for m in rows
@@ -1220,7 +1220,7 @@ def daily_curve_differences(world, mode, block):
                     "avec #N/A pour « not computable »"))
 def _chart_data(world, mode):
     wb, as_of = world["wb"], world["dataset"].as_of
-    expected = {(m.iteration, m.team): m for m in flow_metrics(world["items"], world["periods"], mode, as_of)}
+    expected = {(m.period, m.team): m for m in flow_metrics(world["items"], world["periods"], mode, as_of)}
     metrics_rows = {(r["PI"], r["Team"]): r for r in table_dicts(wb, "Metrics")}
     blocks, wrong, gaps = chart_blocks(wb, world), [], 0
     for spec in D.CHARTS:
@@ -1271,7 +1271,7 @@ def _series(world):
 @then("le graphique Flow Distribution suit l'équipe choisie dans la cellule B2")
 def _distribution(world):
     wb, dash, as_of = world["wb"], world["wb"].Worksheets(S.of(D.CHARTS_SHEET)), world["dataset"].as_of
-    expected = {(m.iteration, m.team): m for m in flow_metrics(world["items"], world["periods"], "A", as_of)}
+    expected = {(m.period, m.team): m for m in flow_metrics(world["items"], world["periods"], "A", as_of)}
     by_team = {}
     for (_p, team), m in expected.items():
         by_team[team] = by_team.get(team, 0) + m.velocity
@@ -1307,7 +1307,7 @@ def _png(world):
 @then(parsers.parse('la table Metrics reproduit la référence Python en mode "{mode}"'))
 def _metrics(world, mode):
     as_of = world["dataset"].as_of
-    expected = {(m.iteration, m.team): m for m in flow_metrics(world["items"], world["periods"], mode, as_of)}
+    expected = {(m.period, m.team): m for m in flow_metrics(world["items"], world["periods"], mode, as_of)}
     rows = table_dicts(world["wb"], "Metrics")
     seen, wrong = 0, []
     for row in rows:

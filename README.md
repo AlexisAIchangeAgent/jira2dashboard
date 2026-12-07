@@ -108,15 +108,15 @@ Excel tables keep the logical names (`Config`, `Issues[Key]`); `sheet_names.py` 
 |---|---|---|
 | `Dashboard_from_excel`, `Manual_from_excel`, `Charts_from_excel` | Progress bar and buttons stacked in `A2:A14` (the three steps: 1. Extract from Jira, 2. Compute the metrics, 3. Draw the charts; then Cancel), status `A22` and one row per field under it; user manual; the 10 charts and their team `B2` | build |
 | `ErrorCodes_from_excel`, `Steps_from_excel` | The support codes (what each means and what to check); the steps of the last run | build, VBA |
-| `Config_from_user`, `Iterations_from_user`, `PIs_from_user`, `Workflows_from_user`, `Transitions_from_user` | Parameters | build, then user |
+| `Config_from_user`, `PIs_from_user`, `Workflows_from_user`, `Transitions_from_user` | Parameters | build, then user |
 | `Issues_from_Jira`, `StatusIntervals_from_Jira`, `IssueLinks_from_Jira` | Raw data (values) | VBA |
-| `Controls_from_excel`, `ItemFlow_from_excel`, `DailyLoad_from_excel`, `Metrics_from_excel`, `PIMetrics_from_excel`, `PIStatusTime_from_excel`, `VelocityCheck_from_excel`, `FlowTimeCheck_from_excel`, `FlowEfficiencyCheck_from_excel`, `FlowLoadCheck_from_excel`, `FlowDistCheck_from_excel`, `MetricItems_from_excel`, `Reconciliation_from_excel`, `IterationFeatures_from_excel`, `IterationCharts_from_excel`, `FillRates_from_excel`, `DataChecks_from_excel`, `ChartData_from_excel` | Results (formulas) | VBA |
+| `Controls_from_excel`, `ItemFlow_from_excel`, `DailyLoad_from_excel`, `Metrics_from_excel`, `PIMetrics_from_excel`, `PIStatusTime_from_excel`, `VelocityCheck_from_excel`, `FlowTimeCheck_from_excel`, `FlowEfficiencyCheck_from_excel`, `FlowLoadCheck_from_excel`, `FlowDistCheck_from_excel`, `MetricItems_from_excel`, `Reconciliation_from_excel`, `FillRates_from_excel`, `DataChecks_from_excel`, `ChartData_from_excel` | Results (formulas) | VBA |
 | `FlowFormulas_from_excel`, `ChartSpec_from_excel`, `ChecksSpec_from_excel`, `RawTypesSpec_from_excel` | The plan. Do not edit. | build |
 | `JiraIssueTypes_from_Jira`, `JiraStatuses_from_Jira`, `JiraWorkflows_from_Jira`, `JiraTransitions_from_Jira`, `JiraFields_from_Jira` | Proposals read from Jira (workflows and moves end with the column Project) | VBA |
 | `JiraProjectWorkflows_from_Jira`, `JiraProjectFields_from_Jira`, `JiraFieldUsage_from_Jira` | Per project: workflow and issue types; fields of the create screen; fields filled in one page of issues | VBA |
 | `PIIntervals_from_Jira` | The PI field of each ticket through time, from its changelog: one row per stretch with a PI (from, to, still open); Feature Predictability counts what was engaged at the start of the PI | VBA |
 | `Changelog_from_Jira` | Every changelog item of the tickets read (all fields, no author, texts cut at 255 characters, no value for assignee, reporter, creator), the date read and as Jira sent it | VBA |
-| `JiraSprints_from_Jira`, `JiraLinkTypes_from_Jira` | The sprints of the scrum boards of the projects, the issue link types (read by the button Propose values from Jira) | VBA |
+| `JiraLinkTypes_from_Jira` | The issue link types (read by the button Propose values from Jira) | VBA |
 
 ## 4. Repository layout
 
@@ -184,7 +184,7 @@ publishes); `activate.cmd` opens a console with `.venv` activated. `_launch.cmd`
 | `check-machine` | 24 checks: Python, Excel, VBA project access, what Excel writes stays on disk, compile, macro of the built workbook | `--workbook` |
 | `diagnose` | Report to paste into a ticket when the macros are blocked | `--workbook` |
 | `mock-jira` | The fake Jira on `http://127.0.0.1:8099`, or one scenario alone (`--scenario art-metrics`, port 8101) | `--anomalies`, `--issues`, `--port`, `--scenario` |
-| `mock-workbook` | Writes the manual-test copy (with `--scenario`, the copy of that scenario with only its own Workflows, Iterations and PIs; `--run`: unattended) | `--workbook`, `--port`, `--scenario`, `--run` |
+| `mock-workbook` | Writes the manual-test copy (with `--scenario`, the copy of that scenario with only its own Workflows and PIs; `--run`: unattended) | `--workbook`, `--port`, `--scenario`, `--run` |
 | `build` | Builds `out\release\jira2dashboard.xlsm` | `--out` (to `out\inter`) |
 | `clean` | Empties `out\inter`, keeps the test caches | none |
 | `extract` | Reads Jira with Python, writes `jira2dashboard.xlsx` | `--workbook`, `--out`, `--team` |
@@ -224,8 +224,7 @@ Parameters are workbook sheets. Their sources are the files of `params/`, which 
 | Sheet | Source | Holds |
 |---|---|---|
 | `Config` | [`config.md`](params/config.md) | Connection, proxy, the Filter (the whole JQL), field ids, check settings, log level |
-| `Iterations` | [`iterations.md`](params/iterations.md) | Short cycles inside a PI, `[Start, End[` (empty in the repo) |
-| `PIs` | [`pis.md`](params/pis.md) | Long cycles (PI), each holding several iterations (empty in the repo) |
+| `PIs` | [`pis.md`](params/pis.md) | The PIs, `[Start, End[`: every metric is per PI (empty in the repo; a row whose dates cannot be read is left out, never a stop) |
 | `Workflows` | [`workflows.md`](params/workflows.md) | Exceptions to Jira: a status Wait, Removed, a Done that is no end |
 | `Transitions` | [`transitions.md`](params/transitions.md) | Allowed moves |
 
@@ -233,7 +232,7 @@ Parameters are workbook sheets. Their sources are the files of `params/`, which 
   Mandatory = `True` stops the extraction before any call to Jira (error 608).
 - Controls against typing mistakes ([`params/controls.py`](src/jira2dashboard/params/controls.py)): a check box in the cell
   of each yes/no parameter, a drop-down list for the modes and `LogLevel`, a date check (2000 to 2099) on `AsOf` and on
-  the dates of `Iterations` and `PIs`, three arrows that move `AsOf` by a year, a day or an hour.
+  the dates of `PIs`, three arrows that move `AsOf` by a year, a day or an hour.
 - `AsOf` empty = the clock of Jira (the `Date` header of its answer to `myself`) at the extraction. The workbook keeps
   that moment in the hidden name `J2D_AsOfUsed` for the steps 2 and 3, and so does the `.xlsx` of `extract` for `compute`.
 - The flow of a ticket starts at its first status in progress (Jira category In Progress) after its last To Do one,
@@ -274,11 +273,12 @@ On the development PC, with fake data only, `compute` makes the same results aga
 ## 10. Metrics and data checks
 
 Definitions: [`docs/safe-flow-metrics-and-data-checks.md`](docs/safe-flow-metrics-and-data-checks.md). Metrics are
-per iteration and per team; Program features count under "ART".
+per PI and per team: a Feature (its type in `FeatureTypes`) counts under "ART", any other ticket under its project key.
+Without a PI of good dates every figure is a gap and the health field says why; the extraction never stops for the PIs.
 
 | Metric | In short |
 |---|---|
-| Velocity | Issues done in the iteration |
+| Velocity | Issues done in the PI |
 | Flow Time | Median and P85 from start to done (no valid start or reopened: counted apart) |
 | Flow Load | Issues in process at the end of each UTC day, averaged (`FlowLoadMode` A or B) |
 | Flow Efficiency | Active / (active + wait) time |
@@ -293,7 +293,7 @@ A figure that cannot be computed shows "not computable", never 0. Each data chec
 | Hierarchy and types | DC01–DC03, DC24 |
 | Status history and workflow | DC04–DC10, DC27, DC28 |
 | Sprints and story points | DC11, DC12, DC15, DC16 |
-| Team and PI | DC13, DC14, DC17, DC18 |
+| Team and PI | DC13, DC17, DC18 (DC14 retired) |
 | Dates, business value, fix versions | DC19–DC21, DC26 |
 | Dependencies, fill rates | DC22, DC23; DC25 |
 

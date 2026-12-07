@@ -9,7 +9,7 @@ import math
 from xml.sax.saxutils import escape
 
 from jira2dashboard.flow import dashboard_spec as D
-from jira2dashboard.flow.metrics import BUCKETS, PIPredictability, TeamIterationMetrics
+from jira2dashboard.flow.metrics import BUCKETS, PIPredictability, TeamPeriodMetrics
 from jira2dashboard.flow.model import NOT_COMPUTABLE
 from jira2dashboard.flow.pi_status_time import PIStatusTime
 from jira2dashboard.standalone.xlsx_write import Picture
@@ -154,11 +154,11 @@ def _number(value) -> float | None:
     return None if value == NOT_COMPUTABLE or value is None else float(value)
 
 
-def distribution(metrics: list[TeamIterationMetrics], periods: list[str], team: str) -> dict[str, list[float | None]]:
+def distribution(metrics: list[TeamPeriodMetrics], periods: list[str], team: str) -> dict[str, list[float | None]]:
     """The share of each work type among the items done in each PI: one team, or all teams weighted by velocity."""
     out = {bucket: [] for bucket in BUCKETS}
     for period in periods:
-        rows = [m for m in metrics if m.iteration == period and (team == D.ALL_TEAMS or m.team == team)]
+        rows = [m for m in metrics if m.period == period and (team == D.ALL_TEAMS or m.team == team)]
         done = sum(m.velocity for m in rows)
         for bucket in BUCKETS:
             if not done:
@@ -168,13 +168,13 @@ def distribution(metrics: list[TeamIterationMetrics], periods: list[str], team: 
     return out
 
 
-def chart_pictures(metrics: list[TeamIterationMetrics], teams: list[str], periods: list[str],
+def chart_pictures(metrics: list[TeamPeriodMetrics], teams: list[str], periods: list[str],
                    loads: dict[str, dict[dt.datetime, int]], days: list[dt.datetime],
                    team: str = D.ALL_TEAMS, predictability: list[PIPredictability] = (),
                    status_time: list[PIStatusTime] = (), causes: dict[str, list[str]] | None = None) -> list[Picture]:
     """The charts of dashboard_spec.CHARTS, in its order. `periods`: the names of the PIs of good dates (the rows of Metrics; [NO_PI] when
     there is none, every point a gap, as the workbook). `predictability`: Feature Predictability per PI (one row, a gap, when there is no PI)."""
-    by_key = {(m.iteration, m.team): m for m in metrics}
+    by_key = {(m.period, m.team): m for m in metrics}
     attribute = {"Velocity": "velocity", "FlowTimeMedian": "flow_time_median", "FlowTimeP85": "flow_time_p85",
                  "FlowLoadAverage": "flow_load_average", "FlowEfficiency": "flow_efficiency",
                  "FlowPredictability": "flow_predictability"}

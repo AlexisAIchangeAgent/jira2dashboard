@@ -9,12 +9,12 @@ import datetime as dt
 import pytest
 
 from jira2dashboard.flow.itemflow import item_flow
-from jira2dashboard.flow.model import Change, FlowIssue, Iteration, Rules, StatusRule, periods
+from jira2dashboard.flow.model import Change, FlowIssue, Period, Rules, StatusRule, periods
 from jira2dashboard.flow.trace import (ACCOUNT_COUNTED, ACCOUNT_OPEN, ACCOUNT_OUTSIDE, ACCOUNT_REMOVED, ACCOUNTS, MetricItems,
                                        Trace, metric_items, trace)
 
-I1 = Iteration("I1", dt.datetime(2025, 5, 1), dt.datetime(2025, 5, 11))
-I2 = Iteration("I2", dt.datetime(2025, 5, 11), dt.datetime(2025, 5, 21))
+I1 = Period("I1", dt.datetime(2025, 5, 1), dt.datetime(2025, 5, 11))
+I2 = Period("I2", dt.datetime(2025, 5, 11), dt.datetime(2025, 5, 21))
 RULES = Rules.from_params()
 AS_OF = dt.datetime(2025, 12, 1)
 

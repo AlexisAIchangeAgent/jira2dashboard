@@ -2,35 +2,31 @@
 
 Part of CLAUDE.md (section Architecture), moved here on 2026-11-29 to keep CLAUDE.md short: read this note before changing one of its subjects. The text is the one CLAUDE.md held; keep it up to date as CLAUDE.md was.
 
-- **Feature Predictability (AL's decision, 2026-11-12).** A variant of Flow Predictability, whose SAFe definition (business
-  value of the PI objectives, `docs/` section 2.2) stays as a chart, not computable. **Since 2026-11-16 (AL) a PI is judged on
-  what was ENGAGED at its start, read in the changelog of the PI field, not on the PI field as it is now** (a Feature deferred
-  later, PI emptied or moved, would leave the denominator; one added later would inflate it). Per PI of the sheet `PIs`, for the
-  ART: planned = the Features (`FeatureTypes`) that carry the PI at the start of its first iteration (the baseline), done =
-  released in an iteration of the PI (`PredictabilityMode` A, default: among the planned; B: also the added); a cancelled Feature
-  stays planned, not done; nothing planned = a gap. Both come from the table `IterationFeatures` (one row per iteration x PI that
-  holds its start x team: the ART, then the teams of the Features = their Team field; Engaged, Added, Deferred, Released,
-  ReleasedPlanned, ReleasedAdded, CarryOver, with Engaged(next) = CarryOver), itself counted by COUNTIFS on `PIIntervals` (raw,
-  written from the changelog by `modFlow.PiIntervalRows`: one row per stretch in which an issue carried a PI, touching stretches of
-  the same PI merged). Reference `flow/pi_history.py`, `flow/iteration_features.py`, `flow/metrics.pi_predictability`; a PI with no
-  iteration has no baseline (a gap). Existing metrics keep Features under the team ART; `FeatureTeam` is for this table only. Then
-  the PIs that Features carry but `PIs` lacks, not computable, counted by the PI field as it is now (AL, 2026-11-12; `modFlowBuild.FeaturePis`).
-  **Any name is a PI and the PIs come by Start (AL, 2026-11-25):** DC29 (the format `PI#XX-YYYY`) is gone, DC17 = a Feature with an empty PI; the PIs with
-  dates by Start then name (`model.ordered_pis` = `modFlowBuild.DatedPis`: the keys of PIMetrics, the PIs of an iteration, DonePI), the others after them in
-  the natural order of the names (`model.pi_sort_key` = `modFlowBuild.PiSortKey`, the same text, typed lists in `test_pi_order` and `T_PiSortKey`). **A row of `PIs` with no Start and no End (AL, 2026-11-25: v0.18.2 stopped with
-  J2D-CFG-013)** counts as a PI the sheet lacks (`modParams.PiWithoutDates` = `params.model.pi_without_dates`, `CheckSettings.undated_pis`; DC18 never
-  judges its Features), the health field `PIs without dates` names it; one date alone still stops (710). Load settings CSV writes a PI cell that holds a
-  list as one row per PI (`modParams.OnePiPerRow`). The manual-test copy declares both PIs of the generator (its Features are
-  created before the PIs start, in the generator, so that they are engaged). Table `PIMetrics` (`formulas.PIMETRICS_COLUMNS`; keys
-  `modFlowBuild.PiNames`), chart point `dashboard_spec.pi_point`, the 5 charts of the sheet `IterationCharts`
-  (`dashboard_spec.ITERATION_CHARTS`, `ChartSpec` column `Sheet`) and their SVG in `charts_svg`. Known and left: a Feature done in
-  an iteration where it left the PI and came back counts twice in the workbook (`iteration_features._flags`; pinned by no scenario).
+- **Every metric is per PI (AL, 2026-12-06).** The sheet `Iterations_from_user`, Propose from sprints, `IterationFeatures`, `IterationCharts` and the
+  carry-over control are gone. The period of every table (`Metrics`, `VelocityCheck`, the four check tables, `MetricItems`, the trace of `ItemFlow`) is a
+  PI of the sheet `PIs` whose dates are good (`model.periods` = `modFlowBuild.MetricPeriods`; keys `PI | PIStart | PIEnd | Team`, the dates written as
+  VALUES by the VBA, so formula and VBA never read a date differently). The class of the Python reference is `model.Period`, its rows
+  `metrics.TeamPeriodMetrics`. **PIs never stop a button:** a row whose dates cannot be read (one date, a text, out of 2000-2099, End <= Start, a wrong
+  header) is left out of the metrics and named with why by the health field (`params.model.pi_problem` = `modFlowBuild.PiProblem`, `ReadPis`,
+  `PisHeaderRight`; errors 701, 703, 704, 710, 713, 714 retired). Without a PI of good dates each table has one row per team, PI = `(no PI in the sheet
+  PIs)` (`dashboard_spec.NO_PI`), empty dates, every figure a gap; DailyLoad has no day. PIs that overlap: each metric counts by its own window, `DonePI`
+  takes the first PI (in the order of `ordered_pis`).
+- **Feature Predictability (AL's decision, 2026-11-12; per PI since 2026-12-06).** A variant of Flow Predictability, whose SAFe definition (business
+  value of the PI objectives, `docs/` section 2.2) stays as a chart, not computable. **A PI is judged on what was ENGAGED at its Start, read in the
+  changelog of the PI field, not on the PI field as it is now** (AL, 2026-11-16: a Feature deferred later would leave the denominator; one added later
+  would inflate it). Table `PIMetrics` (`formulas.PIMETRICS_COLUMNS`): FeaturesPlanned = the Features (`FeatureTypes`) that held the PI at its Start and
+  were not done before it; FeaturesDone = among them, those released (DoneUtc) in [Start, End) (`PredictabilityMode` A, default) or (B) the Features
+  released in the PI that held it at its Start or at its End; a cancelled Feature stays planned, not done; nothing planned = a gap. Both are COUNTIFS on
+  `PIIntervals` (raw, written from the changelog by `modFlow.PiIntervalRows`: one row per stretch in which an issue carried a PI, touching stretches of the
+  same PI merged). Reference `flow/pi_history.py`, `flow/metrics.feature_predictability`, hand-typed cases in `tests/unit/test_feature_predictability.py`.
+  Then the PIs that Features carry but `PIs` lacks or leaves out, not computable, counted by the PI field as it is now (`modFlowBuild.PiKeys`).
+  **Any name is a PI and the PIs come by Start (AL, 2026-11-25):** DC17 = a Feature with an empty PI; the PIs with dates by Start then name
+  (`model.ordered_pis` = `modFlowBuild.DatedPis`), the others after them in the natural order of the names (`model.pi_sort_key` =
+  `modFlowBuild.PiSortKey`, typed lists in `test_pi_order` and `T_PiSortKey`). The manual-test copy declares both PIs of the generator (consecutive
+  windows; its Features are created before the PIs start, so that they are engaged). Chart point `dashboard_spec.pi_point`.
   Names are not escaped: a team or a PI name with `*`, `?`, `~` or a leading `=`, `<`, `>` is read as a wildcard or an operator by
   `COUNTIFS`, which also ignores case and trims only the ends by `TRIM` (Excel) / `TrimWhite` (VBA) / `.strip()` (Python) differently
-  for inner double spaces and non-breaking spaces; a team named `(none)` would match the Features without a team (`PIIntervals.FeatureTeam`).
-  The PI figures are sums of iteration rows: PIs and iterations that do not tile each other (an iteration that starts outside every PI,
-  a Feature done after the last iteration of its PI) leave figures out; the PIs of the manual-test copy share one window, so each
-  iteration has a row per PI.
+  for inner double spaces and non-breaking spaces.
 - **Cycle time by status (AL, 2026-11-17).** The chart `pi_status_time` (stacked 100 % columns, PI on the X axis, one colour per status) and the
   table `PIStatusTime` (sheet `PIStatusTime_from_excel`: PI | Status | Start | End | Items | TotalDays | AverageDays | Share) show where the cycle
   time of the Features goes, to find the statuses that take most of it. A PI = the Features RELEASED in it (DoneUtc in [Start, End) of the sheet
@@ -45,19 +41,18 @@ Part of CLAUDE.md (section Architecture), moved here on 2026-11-29 to keep CLAUD
   `SelectorColumn` (the selector list sits right of the widest ChartData block: teams, Feature teams or statuses), `WritePiStatusKeys`.
   Python path: sheet `PIStatusTime`, SVG chart. The report of the scenario art-metrics has a 6th section.
 - **VelocityCheck (AL, 2026-11-18).** On the client PC the Velocity of the ART read 4 / 10 / 60 where Jira's `status CHANGED TO "Terminé" DURING` read +8 in
-  the last sprint. The table `VelocityCheck` (sheet `VelocityCheck_from_excel`, the keys of `Metrics`, reference `flow/velocity_check.py`) counts the Velocity again
-  from the intervals of `StatusIntervals`: `Velocity`, `VelocityFeatures` (types of `FeatureTypes`: **the team ART is every issue of the Program project, `Velocity`
-  has no type filter**), `CreatedDone` (done because CREATED in an IsEnd status: no change in the changelog), `ChangedToEnd` / `ChangedToEndFeatures` (changes into
+  the last sprint. The table `VelocityCheck` (sheet `VelocityCheck_from_excel`, the keys of `Metrics`: PI x team, reference `flow/velocity_check.py`) counts the Velocity again
+  from the intervals of `StatusIntervals`: `Velocity`, `VelocityFeatures` (types of `FeatureTypes`; the team ART holds the Features only since 2026-12-06), `CreatedDone` (done because CREATED in an IsEnd status: no change in the changelog), `ChangedToEnd` / `ChangedToEndFeatures` (changes into
   IsEnd, one per change), `ReopenedLater`, `Gap` = Velocity - CreatedDone - (ChangedToEnd - ReopenedLater), always 0. Helper `StatusIntervals.ItemIsFeature`.
   `Reason` (AL, 2026-11-24; a property of the Python row, `velocity_reason`, TEXTJOIN in Excel): why the Velocity differs from Jira's count of the changes into an
-  end status (created done, closed then reopened, other types of the Program), or that nothing was done; "" when it is that count.
+  end status (created done, closed then reopened), or that nothing was done; "" when it is that count.
   Hand-typed cases in `tests/unit/test_velocity_check.py`; `flow_excel.feature` (cell by cell) and `art_metrics_excel.feature` (= the oracle's Velocity).
-- **The ART counts the Features only (AL, 2026-11-18).** `ItemFlow.Team` of a Program ticket is `ART` when its type is in `Config.FeatureTypes`, else `ART (other types)`
-  (`flow/model.OTHER_TYPES`, `program_team`; formula `formulas.ITEMFLOW_COLUMNS` Team; Python `flow_adapter.to_flow_issues` reads FeatureTypes from the sheet Config,
-  `mapping.flow_issue/extracted(feature_types)` from the settings). No metric counts the other team (the teams list is ART + the Team projects), they stay in ItemFlow
-  (findable by key), the data checks and `VelocityCheck.OtherTypes`; `PIStatusTime` reads `Team = ART`, not the workflow; the Python `fill_teams` leaves the other team out.
-  `modHealth.NotFeatures` says `Not Features: N of M` and, when the ART has no Feature, that `FeatureTypes "X" matches no ticket` (the client's type is "Fonctionnalité",
-  the delivered default stays `Feature`). Scenario art-metrics holds 3 Program sub-tasks (TTT-26..28) that no ART figure counts. Sub-tasks of Team projects are still counted.
+- **The team of a ticket (AL, 2026-12-06: no sheet Projects, the JQL is the Filter alone).** A ticket whose type is in `Config.FeatureTypes` is a
+  Feature: workflow kind `Feature`, team `ART`, whatever its project; any other ticket is kind `Team`, its team = its project key (`model.kind_of` /
+  `team_of` = `modParams.KindOfType`; formulas `Workflow` and `Team` of `ItemFlow`; Python `flow_adapter.to_flow_issues`, `mapping.flow_issue`). The teams of
+  the tables = `ART` + the project keys of the other tickets, sorted. Button 2 derives kind and team again from `FeatureTypes` (`RefreshRules`), so a wrong
+  FeatureTypes (the client's type is "Fonctionnalité", the delivered default stays `Feature`) is fixed without a new extraction. `modHealth.NoFeature`
+  says when the ART has no Feature (`FeatureTypes "X" matches no ticket`). DC14 (Team field vs the team project) is retired with the sheet Projects.
 - **Jira-first status rules (AL, 2026-11-18).** The metrics read the statuses from Jira; the sheet `Workflows_from_user` holds EXCEPTIONS (an empty cell takes Jira's value, an
   empty `Workflow` touches both kinds, a row of the kind beats a row of both). Per status name (`flow/status_rules.py`, VBA twin `modParams.EffectiveRules`, same cases in
   `T_StatusRules`): Category from the Jira category (new -> Backlog, indeterminate -> Active, done -> Done), IsEnd = every Done status (exceptions: Removed / Wait / Backlog are no end),
@@ -87,26 +82,24 @@ Part of CLAUDE.md (section Architecture), moved here on 2026-11-29 to keep CLAUD
   VBA `modFlowBuild.StatusNames(wb)` reading the RAW sheets). **The scenario art-metrics keeps Jira's full definition in `Dataset.jira_sheets` and only the 3 Wait exceptions in its
   `sheets`** (`flow_adapter.jira_rules/jira_workflows` give the references): a test that builds `Rules` from `ds.sheets` alone sees only the categories of the exceptions. Not done yet: the delivered `params/workflows.md` / `transitions.md` still hold the complete example. The Python path writes the Jira sheets it read (JiraStatusCatalog, JiraIssueTypes, JiraWorkflows, JiraTransitions in the VBA layout: `jira_workflows.sheet_rows` / `from_sheets`, headers pinned against `modJiraConfig.bas`; the Python reading keeps no status id, Category, IsEnd or Project: empty cells) and StatusRules (`Rules.entries` keep the source).
 - **MetricItems and Reconciliation (AL, 2026-11-18, "c'est de la comptabilite").** Every figure can be traced back to its tickets. `ItemFlow` gets the trace columns
-  `DoneIteration` (+ `DoneIterationStart/End`, found in the key columns of `Metrics`: no circular reference), `DonePI` (from `PIMetrics`), `Account` (the partition of the
-  population: done in an iteration / done outside the iterations / left out: not a Feature / removed / open), `WhyNotInFlowTime` (Reopened, No valid start),
-  `BoundaryHours` (distance of DoneUtc to the nearest iteration boundary); reference `flow/trace.py`. The sheet `MetricItems_from_excel` holds three lists of SPILLED
-  formulas side by side (columns A.. Done in an iteration: Iteration, Start, End, Team, Key, Type, DoneUtc, FlowTimeCounted, FlowTimeDays, WhyNotInFlowTime,
-  ActiveDays, WaitDays, UnclassifiedDays, WorkTypeBucket (2026-11-24); P.. done but not counted with the reason; W.. cut-off within 24 h; AC.. in process at the end of
-  each iteration, the tickets behind FlowLoadEnd and DistWip: ONE spilled formula in its first column (the other columns have no formula: BuildMetricItems skips an empty
-  one), an iterations x candidates matrix (mode A the intervals of StatusIntervals, mode B the tickets of ItemFlow, the rule of `FlowLoadCheck.AtEnd`), the pairs of a team
-  whose FlowLoadCheck.Reason is not "" left out, flattened with INDEX and CHOOSE (not TOCOL/HSTACK/CHOOSEROWS); reference `metric_checks.in_process_at_end`; LET names
-  `r`/`c` are refused by Excel (R1C1), use `rw`/`cl`; measured 0.043 s for the MetricItems step on 890 intervals, 0.040 s before), `modFlowBuild.BuildMetricItems`,
-  python `trace.metric_items`; the rows of an iteration and team are its Velocity. **A reader of a list takes its column from `formulas.metricitems_column` /
-  `metricitems_cell`** (the ledger of the Reconciliation, its cut-off control, `metric_blocks` of the Excel steps): a column added to a block moves the next blocks.
-  The sheet `Reconciliation_from_excel` has the table `Reconciliation` (20 controls since 2026-11-24: + a start status per workflow kind with tickets, a Wait status, the Gap of the
-  four flow check tables, and CarryOver of IterationFeatures = the Engaged of the next iteration of the same PI and team: `iteration_features.carry_over_gap`, an
-  XLOOKUP of End|PI|Team in Start|PI|Team, a gap or another PI not judged; NOT Engaged + Added - Deferred - Released = CarryOver, which is the formula of the column
-  itself and could never fail; an Excel step types one Engaged over by hand and sees the control find 1; Flow Load at the end of all iterations = the rows of the
-  in-process list of MetricItems (`SUM(Metrics[FlowLoadEnd])` against the rows of its spill); Control | Assertion | Expected | Found | Difference | Result OK/REVIEW, in the order
-  of `reconciliation.CONTROLS`; Expected and Found are a formula of their own per row, written BEFORE the table exists: **a formula typed in one cell of a table column fills
-  the whole column**, which made all the rows equal), the census of the types (spilled from H1) and the parameters in force; reference `flow/reconciliation.py`;
-  `modHealth.ReconciliationFindings` says `Reconciliation: n of m controls to review` and counts the `REVIEW` rows only (the cut-off control is `INFO`: `reconciliation.INFO_ASSERTIONS`);
-  the statuses control counts the tickets that are not in "ART (other types)" and the unclassified statuses are listed by name from column O (`reconciliation.unclassified`). The art-metrics scenario types every list and control by hand.
+  `DonePIRow`, `DonePI` (+ `DonePIStart/End`, found in the key columns of `Metrics`: no circular reference), `Account` (the partition of the population: Done in a
+  PI / Done outside the PIs / Removed / Open), `WhyNotInFlowTime` (Reopened, No valid start...), `BoundaryHours` (distance of DoneUtc to the nearest PI
+  boundary); reference `flow/trace.py`. The sheet `MetricItems_from_excel` holds lists of SPILLED formulas side by side (Done in a PI: PI, Start, End, Team,
+  Key, Type, DoneUtc, FlowTimeCounted, FlowTimeDays, WhyNotInFlowTime, ActiveDays, WaitDays, UnclassifiedDays, WorkTypeBucket; done but not counted with the
+  reason; cut-off within 24 h; in process at the end of each PI, the tickets behind FlowLoadEnd and DistWip: ONE spilled formula in its first column (the
+  other columns have no formula: BuildMetricItems skips an empty one), a PIs x candidates matrix (mode A the intervals of StatusIntervals, mode B the
+  tickets of ItemFlow, the rule of `FlowLoadCheck.AtEnd`), the pairs of a team whose FlowLoadCheck.Reason is not "" left out, flattened with INDEX and
+  CHOOSE (not TOCOL/HSTACK/CHOOSEROWS); reference `metric_checks.in_process_at_end`), `modFlowBuild.BuildMetricItems`, python `trace.metric_items`; the
+  rows of a PI and team are its Velocity. **A reader of a list takes its column from `formulas.metricitems_column` / `metricitems_cell`** (the ledger of
+  the Reconciliation, its cut-off control, `metric_blocks` of the Excel steps): a column added to a block moves the next blocks.
+  The sheet `Reconciliation_from_excel` has the table `Reconciliation` (19 controls, in the order of `reconciliation.CONTROLS`: the tickets, the accounts,
+  Velocity and Flow Time against the Done list, the Gap of the four flow check tables, Flow Load at the end of all PIs = the rows of the in-process list,
+  the cut-off, the statuses, FeatureTypes, a start status per workflow kind with tickets, a Wait status, the histories, the existence of the done tickets);
+  Control | Assertion | Expected | Found | Difference | Result OK/REVIEW; Expected and Found are a formula of their own per row, written BEFORE the table
+  exists: **a formula typed in one cell of a table column fills the whole column**, which made all the rows equal), the census of the types (spilled from
+  H1) and the parameters in force (first PI start, last PI end); reference `flow/reconciliation.py`; `modHealth.ReconciliationFindings` says
+  `Reconciliation: n of m controls to review` and counts the `REVIEW` rows only (the cut-off control is `INFO`: `reconciliation.INFO_ASSERTIONS`); the
+  unclassified statuses are listed by name from column O (`reconciliation.unclassified`). The art-metrics scenario types every list and control by hand.
 - **One accounting table per flow metric (AL, 2026-11-22: "the same accountability checks as for predictability").** `FlowTimeCheck`, `FlowEfficiencyCheck`, `FlowLoadCheck`,
   `FlowDistCheck` (sheets `..._from_excel`; `FlowDistributionCheck_from_excel` would pass the 31 characters of an Excel sheet name), the keys of `Metrics`, reference
   `flow/metric_checks.py`, the same sheets in the Python path. Each holds a funnel of counts, a `Gap` between TWO INDEPENDENT paths (always 0: a recount of the same ItemFlow

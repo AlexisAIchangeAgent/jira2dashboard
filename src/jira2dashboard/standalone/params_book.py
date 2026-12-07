@@ -16,7 +16,7 @@ from pathlib import Path
 from jira2dashboard import sheet_names as S
 from jira2dashboard.flow.checks import FIELD_PARAMETERS, CheckSettings, Moves
 from jira2dashboard.flow.jira_workflows import JiraWorkflows
-from jira2dashboard.flow.model import Iteration, Rules, periods
+from jira2dashboard.flow.model import Period, Rules, periods
 from jira2dashboard.params.model import (CONFIG_PARAMETERS, SPECS, ParamSheet, ParamsError, _parse_moment,
                                          shape_problems)
 from jira2dashboard.standalone.xlsx_read import read_sheets
@@ -183,7 +183,7 @@ class RunSettings:
     as_of: dt.datetime | None          # None = AsOf empty and no moment kept: the extraction takes the clock of Jira (AL, 2026-11-29)
     mode: str                          # FlowLoadMode, A or B
     predictability_mode: str           # PredictabilityMode, A or B (Feature Predictability: the commitment only, or also the added)
-    periods: list[Iteration]           # the PIs of good dates, in their order (model.periods): the period of every metric
+    periods: list[Period]           # the PIs of good dates, in their order (model.periods): the period of every metric
     rules: Rules
     moves: Moves
     checks: CheckSettings

@@ -87,7 +87,7 @@ cleaned; `out\manual_test` holds the manual-test copy `jira2dashboard4manualtest
 never cleaned either; `out\inter` holds the rest (test workbooks, exports, `.coverage`, `.pytest_cache`, `logs`),
 emptied by `build` / `vba-tests` except the caches and `logs` (`src/jira2dashboard/clean.py`). Tests write to `INTER_DIR`, with one
 exception (AL, 2026-11-17): the chart PNG that the Excel scenarios export to be looked at go to `out\manual_test\charts\<scenario>\`
-(`paths.CHARTS_DIR`, `flow/sheets.export_charts_to_look_at`; `flow` = the 9 + 5 charts of `flow_excel.feature`, `art_metrics` = the
+(`paths.CHARTS_DIR`, `flow/sheets.export_charts_to_look_at`; `flow` = the 10 charts of `flow_excel.feature`, `art_metrics` = the
 scenario art-metrics), so `build` and `vba-tests` do not erase them. Each chart is exported twice: `<name>.png` and `<name>.svg` (Excel
 writes the SVG itself: `Chart.Export(path, "SVG")`, a vector, so a zoom stays sharp). Each run empties the folder first (no image of a
 removed chart) and writes AFTER the export `_exported.txt` (UTC time, commit, image list) and `index.html`, a dashboard of the SVG with a
@@ -234,7 +234,7 @@ then `mermaid.parse`), and check every `](#anchor)` link against the headings.
 ## Hard constraints
 
 - **Nothing from the client may leave the client machine** (no scripts, no data). Client values (`BaseUrl`, `Email`,
-  `ApiToken`, `ProxyServer`, `ProxyBypass`, `Filter`, `WorkTypeField`, `AsOf`, the iterations calendar) stay **empty** in the
+  `ApiToken`, `ProxyServer`, `ProxyBypass`, `Filter`, `WorkTypeField`, `AsOf`, the PI calendar) stay **empty** in the
   repo; the API token must never be written to `params/config.md` (a test refuses it).
 - **Never kill an `EXCEL.EXE` the scripts did not start** (the user may have their own), except one hung for long on a
   VBA error dialog (AL allows it). A modal VB dialog (an untrapped VBA error) is the usual cause of a hung Excel run.
@@ -307,7 +307,7 @@ then `mermaid.parse`), and check every `](#anchor)` link against the headings.
 - Never name a test module like another one of `tests/` (`tests/steps/test_art_metrics.py` vs `tests/unit/test_art_metrics.py`: "imported module has
   this `__file__`"): the Python-path steps are `test_art_metrics_python.py`.
 - A local variable must not have the name of a procedure of the same module (`piRows` hid `PiRows`: VBA ignores case); a check of a test that
-  reads Excel cells goes through a function that returns "?" on an error or an error value (`IterationCell`, as `AxisEnds`).
+  reads Excel cells goes through a function that returns "?" on an error or an error value (`TableCell`, `CellSerial`, as `AxisEnds`).
 - While `test-excel` / `vba-tests` run in the background, do not edit `src/` or `vba/`: each Excel module builds its
   workbook from `vba/*.bas` when it starts, and the child processes import `src`.
 - Pester fakes of python are functions: a line they write to stderr lands in the transcript as a decorated error record,
@@ -391,7 +391,7 @@ then `mermaid.parse`), and check every `](#anchor)` link against the headings.
   `if ($Scenario) { & x -Port $Port -Scenario $Scenario } else { & x -Port $Port }`. A default that depends on another parameter is
   `[int]$Port = 0` then `if ($Port -eq 0) { $Port = ... }` (`$ScenarioPort` = `Scenario.port`, pinned by a test).
 - **Read the parameter sheets of a saved copy without Excel:** `standalone.params_book.read_params(Path(copy))` (a zip read; the keys are the
-  LOGICAL names `Config`, `Projects`, `Iterations`, `PIs`, `Workflows`, `Transitions`, not `PIs_from_user`); `xlsx_read.read_sheets` reads any
+  LOGICAL names `Config`, `PIs`, `Workflows`, `Transitions`, not `PIs_from_user`); `xlsx_read.read_sheets` reads any
   sheet by its real name. Use it to check what a run left in `out\manual_test\<scenario>\` (the calendar was checked so on 2026-11-17).
 - `_launch.cmd` traps: a `for` list drops `/?` (wildcard), so it is tested apart; a launcher starts the helper without `call`
   (`call` swallows `/?`); from a test, `cmd /c` needs `.\name.cmd`.

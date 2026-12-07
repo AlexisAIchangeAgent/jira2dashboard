@@ -64,7 +64,7 @@ def test_commit_of_without_git_is_unknown(monkeypatch, tmp_path):
     assert CI.commit_of(tmp_path) == "unknown"
 
 
-GROUPS = [("Charts", [("Velocity <per iteration>", "velocity"), ("Flow Time", "flow_time")]), ("IterationCharts", [("Engaged", "features_engaged")])]
+GROUPS = [("Charts", [("Velocity <per PI>", "velocity"), ("Flow Time", "flow_time")]), ("More", [("Engaged", "features_engaged")])]
 NOW = dt.datetime(2026, 11, 17, 9, 5, 7)
 
 
@@ -74,12 +74,12 @@ def test_the_page_shows_every_chart_as_svg_with_its_png_and_a_zoom():
         assert f'src="{name}.svg"' in page and f'href="{name}.png"' in page and f'href="{name}.svg"' in page
     assert page.count('class="pic" data-zoom') == 3 and 'id="zoom"' in page and "wheel" in page
     assert "3 charts" in page and "2026-11-17 09:05:07" in page and "commit abc1234" in page
-    assert "<h2>Charts</h2>" in page and "<h2>IterationCharts</h2>" in page
+    assert "<h2>Charts</h2>" in page and "<h2>More</h2>" in page
 
 
 def test_the_page_escapes_what_it_shows_and_loads_nothing_from_outside():
     page = CI.index_html("<x>", GROUPS, "a&b", NOW)
-    assert "Velocity &lt;per iteration&gt;" in page and "<x>" not in page and "a&amp;b" in page
+    assert "Velocity &lt;per PI&gt;" in page and "<x>" not in page and "a&amp;b" in page
     assert "http://" not in page and "https://" not in page and "src=\"//" not in page
 
 

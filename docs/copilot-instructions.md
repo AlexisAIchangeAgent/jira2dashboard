@@ -16,8 +16,8 @@ You have no internet access. These files are your only API sources. Read them be
 | `safe-flow-metrics-and-data-checks.md` | The six SAFe flow metrics, intermediate tables, traceability, data checks DC01-DC28 (DC29 removed on 2026-11-25), missing data, Jira Plans readiness |
 
 **The project:** a macro-enabled workbook that extracts all issues and change logs of a SAFe train from
-Jira Cloud (one Program project with features, several team projects), checks data quality, and computes
-the six flow metrics with every intermediate step visible. The Python generator builds this workbook.
+Jira Cloud (the tickets of one JQL filter: Features and the work of the teams), checks data quality, and computes
+the six flow metrics per PI with every intermediate step visible. The Python generator builds this workbook.
 
 Every code block in the reference was **run and passed** on 2026-11-03 on the target setup
 (Windows 11, Python 3.14.7, pywin32 312, Excel 16.0 Microsoft 365 in French).
@@ -84,7 +84,7 @@ message, after the answers. Ask only what is still unknown.
 For the Jira workbook (second message):
 - Where is the **existing PowerShell extraction script** on this machine? Read it here and copy its proxy
   settings (see `jira-cloud-api-vba-reference.md` section 3). Never copy a token or password from it.
-- The Jira site URL, the Program project key, the team project keys and team names.
+- The Jira site URL, the JQL filter of the train (Config `Filter`), the issue types of the Features (`FeatureTypes`) and the PI dates.
 - The real field ids of Team, Sprint, story points, PI, Target start, Target end, Business Value
   (from `GET /rest/api/3/field` or the `FieldCatalog` sheet).
 - The status categories (Active / Wait / Done / Removed / Backlog) in the `Workflows` sheet, and the allowed moves in the `Transitions` sheet. Decided for the 9 statuses; a status missing from the sheet is `Unclassified`.

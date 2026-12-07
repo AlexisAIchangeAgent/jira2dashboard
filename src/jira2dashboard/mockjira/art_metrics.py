@@ -9,7 +9,7 @@ text (tests/unit/test_art_metrics.py types them; nothing is computed from flow/ 
 - Every status lasts 1 day except one per PI: testing (PI-1), analyzing (PI-2), doing (PI-3), ready2deploy (PI-4): 2 days.
   A Feature is released (or deferred) at noon of day 10 of its iteration; the chain of statuses is laid back from there.
 - A deferred Feature leaves its PI in the same instant: its PI field is emptied or moved to PI-5 (a PI the sheet PIs lacks).
-  The PI field of PI-2, PI-3 and PI-4 Features is set the day before their PI starts (history); the Iteration field stays.
+  The PI field of PI-2, PI-3 and PI-4 Features is set the day before their PI starts (history); the Period field stays.
 - ft-25 is created during IT-4-2 with PI-4 and IT-4-4 as first values and released in IT-4-6: added after the start of its PI.
 - 3 teams in the Team field: ft-1,2 team-1; ft-3,4 team-2; ft-5,6 team-3, then team-1, 2, 3 in turn within each PI; ft-25 team-1.
 - 3 sub-tasks of the Program (TTT-26, 27 under ft-7, ft-8, done in IT-2-1; TTT-28 under ft-16, done in IT-3-4): not Features, so the ART leaves them out:
@@ -18,7 +18,7 @@ text (tests/unit/test_art_metrics.py types them; nothing is computed from flow/ 
 import datetime as dt
 from dataclasses import dataclass
 
-from jira2dashboard.flow.model import Iteration
+from jira2dashboard.flow.model import Period
 from jira2dashboard.mockjira.dataset import Dataset, FieldChange, FieldIds, ParamSheet, Scenario, StatusCatalog, issue
 from jira2dashboard.params.model import load_all
 
@@ -75,23 +75,23 @@ PLANS = (
 )
 
 
-def pis() -> tuple[Iteration, ...]:
+def pis() -> tuple[Period, ...]:
     """PI-1.. one after the other, 18 weeks each (End excluded: the next one starts there)."""
     start, out = START, []
     for n in range(1, PI_COUNT + 1):
         end = start + dt.timedelta(weeks=PI_WEEKS)
-        out.append(Iteration(f"PI-{n}", start, end))
+        out.append(Period(f"PI-{n}", start, end))
         start = end
     return tuple(out)
 
 
-def iterations() -> tuple[Iteration, ...]:
+def iterations() -> tuple[Period, ...]:
     """IT-<pi>-<n>: 6 iterations of 3 weeks in each PI."""
     out = []
     for n, pi in enumerate(pis(), start=1):
         for k in range(6):
             start = pi.start + dt.timedelta(weeks=ITERATION_WEEKS * k)
-            out.append(Iteration(f"IT-{n}-{k + 1}", start, start + dt.timedelta(weeks=ITERATION_WEEKS)))
+            out.append(Period(f"IT-{n}-{k + 1}", start, start + dt.timedelta(weeks=ITERATION_WEEKS)))
     return tuple(out)
 
 
@@ -119,7 +119,7 @@ def _moves(plan: Plan, released_at: dt.datetime) -> tuple[tuple[str, str], ...]:
     return tuple(reversed(entered)) + ((_stamp(released_at), plan.outcome),)
 
 
-def _feature(plan: Plan, project: str, all_iterations: tuple[Iteration, ...], all_pis: tuple[Iteration, ...], fields: FieldIds):
+def _feature(plan: Plan, project: str, all_iterations: tuple[Period, ...], all_pis: tuple[Period, ...], fields: FieldIds):
     label = f"IT-{plan.pi}-{plan.iteration}"
     found = next(i for i in all_iterations if i.name == label)
     at = found.start + RELEASE_DAY                                                    # released or deferred at this moment
@@ -142,7 +142,7 @@ def _feature(plan: Plan, project: str, all_iterations: tuple[Iteration, ...], al
 SUBTASKS = ((26, 7, "IT-2-1"), (27, 8, "IT-2-1"), (28, 16, "IT-3-4"))
 
 
-def _subtask(number: int, parent: int, label: str, project: str, all_iterations: tuple[Iteration, ...]):
+def _subtask(number: int, parent: int, label: str, project: str, all_iterations: tuple[Period, ...]):
     at = next(i for i in all_iterations if i.name == label).start + RELEASE_DAY
     moves = ((_stamp(at - dt.timedelta(days=2)), "analyzing"), (_stamp(at - dt.timedelta(days=1)), "doing"), (_stamp(at), DONE))
     return issue(f"{project}-{number}", moves=moves, created=SETTLED, initial_status=TODO, type="Sub-task", work_type="Autre",

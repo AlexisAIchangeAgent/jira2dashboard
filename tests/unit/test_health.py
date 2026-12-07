@@ -9,10 +9,10 @@ from pathlib import Path
 from jira2dashboard import sheet_names as S
 from jira2dashboard.flow import health as H
 from jira2dashboard.flow.itemflow import item_flow
-from jira2dashboard.flow.model import ART, Change, FlowIssue, Iteration, Rules, StatusRule
+from jira2dashboard.flow.model import ART, Change, FlowIssue, Period, Rules, StatusRule
 from jira2dashboard.flow.velocity_check import VelocityCheck
 
-PI1 = Iteration("PI-1", dt.datetime(2025, 5, 1), dt.datetime(2025, 5, 11))
+PI1 = Period("PI-1", dt.datetime(2025, 5, 1), dt.datetime(2025, 5, 11))
 AS_OF = dt.datetime(2025, 6, 1)
 # Team: To Do (Backlog) -> Dev (Active, start) -> Review (Wait) -> Done (end). Feature: Funnel (Backlog) -> Build (Active, start) -> Shipped (end).
 RULES = Rules({("Team", "To Do"): StatusRule("Backlog", False, False, False), ("Team", "Dev"): StatusRule("Active", True, False, False),

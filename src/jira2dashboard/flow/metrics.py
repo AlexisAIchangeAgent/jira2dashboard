@@ -1,5 +1,5 @@
 """The six flow metrics per PI and team (docs/safe-flow-metrics-and-data-checks.md section 2.2; AL, 2026-12-06: the period of every metric
-is the PI, model.periods), and Feature Predictability per PI (the variant of Flow Predictability that AL chose). The class Iteration is the
+is the PI, model.periods), and Feature Predictability per PI (the variant of Flow Predictability that AL chose). The class Period is the
 period: a PI of the sheet PIs with good dates."""
 import datetime as dt
 from dataclasses import dataclass
@@ -8,27 +8,27 @@ from jira2dashboard.flow.checks import CheckSettings
 from jira2dashboard.flow.itemflow import ItemFlow
 from jira2dashboard.flow.load import ONE_DAY, in_process_at, snapshot_days
 from jira2dashboard.flow.pi_history import PIInterval, interval_at, pi_intervals
-from jira2dashboard.flow.model import (ART, NOT_COMPUTABLE, UNMAPPED, WORK_TYPES, FlowIssue, Iteration, ordered_pis, pi_sort_key,
+from jira2dashboard.flow.model import (ART, NOT_COMPUTABLE, UNMAPPED, WORK_TYPES, FlowIssue, Period, ordered_pis, pi_sort_key,
                                        work_type_bucket)
 
 BUCKETS = WORK_TYPES + (UNMAPPED,)
 
 
 @dataclass(frozen=True)
-class TeamIterationMetrics:
-    """The metrics of one team over one iteration. A figure that cannot be computed is NOT_COMPUTABLE."""
-    iteration: str
+class TeamPeriodMetrics:
+    """The metrics of one team over one period. A figure that cannot be computed is NOT_COMPUTABLE."""
+    period: str
     team: str
-    velocity: int                          # issues done in the iteration
+    velocity: int                          # issues done in the period
     flow_time_count: int                   # issues behind the Flow Time and Flow Efficiency figures
-    flow_time_excluded: int                # done in the iteration but left out: no valid start, or reopened
+    flow_time_excluded: int                # done in the period but left out: no valid start, or reopened
     flow_time_median: float | str
     flow_time_p85: float | str
     flow_load_average: float | str
     flow_load_end: int | str
     flow_efficiency: float | str
-    distribution_done: dict[str, float] | str      # work type -> share of the issues done in the iteration
-    distribution_wip: dict[str, float] | str       # work type -> share of the work in process at the iteration end
+    distribution_done: dict[str, float] | str      # work type -> share of the issues done in the period
+    distribution_wip: dict[str, float] | str       # work type -> share of the work in process at the period end
     flow_predictability: str                       # always NOT_COMPUTABLE: there are no PI objectives in Jira
 
 
@@ -54,12 +54,12 @@ def _shares(items: list[ItemFlow]):
     return {bucket: counts[bucket] / len(items) for bucket in BUCKETS}
 
 
-def team_iteration_metrics(items: list[ItemFlow], team: str, iteration: Iteration, mode: str,
-                        as_of: dt.datetime, waits: bool = True, starts: bool = True) -> TeamIterationMetrics:
+def team_period_metrics(items: list[ItemFlow], team: str, period: Period, mode: str,
+                        as_of: dt.datetime, waits: bool = True, starts: bool = True) -> TeamPeriodMetrics:
     """`waits`: a status is declared Wait (Rules.waits). Without one Flow Efficiency would be 100 % by construction: it is not computable.
     `starts`: the workflow of the team has a start status (Rules.has_start). Without one Flow Load would read 0: it is not computable."""
     mine = [i for i in items if i.team == team]
-    done = [i for i in mine if iteration.contains(i.done)]
+    done = [i for i in mine if period.contains(i.done)]
     counted = [i for i in done if not i.excluded_from_flow_time]
 
     times = [i.flow_time_days for i in counted]
@@ -71,11 +71,11 @@ def team_iteration_metrics(items: list[ItemFlow], team: str, iteration: Iteratio
     unclassified = sum(i.unclassified_days for i in counted)
     efficiency = active / (active + wait) if waits and counted and unclassified == 0 and active + wait > 0 else NOT_COMPUTABLE
 
-    days = snapshot_days(iteration.start, iteration.end, as_of) if starts else []
+    days = snapshot_days(period.start, period.end, as_of) if starts else []
     loads = [sum(1 for i in mine if in_process_at(i, day + ONE_DAY, mode)) for day in days]
     wip_at_end = [i for i in mine if days and in_process_at(i, days[-1] + ONE_DAY, mode)]
-    return TeamIterationMetrics(
-        iteration=iteration.name, team=team, velocity=len(done), flow_time_count=len(counted),
+    return TeamPeriodMetrics(
+        period=period.name, team=team, velocity=len(done), flow_time_count=len(counted),
         flow_time_excluded=len(done) - len(counted), flow_time_median=median, flow_time_p85=p85,
         flow_load_average=sum(loads) / len(loads) if loads else NOT_COMPUTABLE,
         flow_load_end=loads[-1] if loads else NOT_COMPUTABLE,
@@ -83,11 +83,11 @@ def team_iteration_metrics(items: list[ItemFlow], team: str, iteration: Iteratio
         flow_predictability=NOT_COMPUTABLE)
 
 
-def flow_metrics(items: list[ItemFlow], iterations: list[Iteration], mode: str,
-                 as_of: dt.datetime) -> list[TeamIterationMetrics]:
-    """Every (iteration, team) of the issues, iterations in the given order, teams alphabetical."""
+def flow_metrics(items: list[ItemFlow], periods: list[Period], mode: str,
+                 as_of: dt.datetime) -> list[TeamPeriodMetrics]:
+    """Every (period, team) of the issues, periods in the given order, teams alphabetical."""
     teams = sorted({i.team for i in items})
-    return [team_iteration_metrics(items, team, iteration, mode, as_of) for iteration in iterations for team in teams]
+    return [team_period_metrics(items, team, period, mode, as_of) for period in periods for team in teams]
 
 
 @dataclass(frozen=True)

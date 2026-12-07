@@ -32,4 +32,4 @@ publication itself. Talk to AL in French, short simple sentences.
 
 - publish without AL's yes for this exact number, or reuse a number already tagged;
 - write the vendor or product name of the endpoint protection in the notes (say EPDR or "endpoint protection");
-- put a client value (BaseUrl, Email, ApiToken, proxy, Filter, iterations) in the workbook: they stay empty.
+- put a client value (BaseUrl, Email, ApiToken, proxy, Filter, PIs) in the workbook: they stay empty.

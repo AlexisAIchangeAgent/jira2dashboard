@@ -17,7 +17,7 @@ import datetime as dt
 from dataclasses import dataclass, field
 
 from jira2dashboard.flow.itemflow import ItemFlow
-from jira2dashboard.flow.model import Iteration, work_type_bucket
+from jira2dashboard.flow.model import Period, work_type_bucket
 
 ACCOUNT_COUNTED = "Done in a PI"
 ACCOUNT_OUTSIDE = "Done outside the PIs"
@@ -38,7 +38,7 @@ class Trace:
     boundary_hours: float | None         # None when the ticket is not done
 
 
-def done_period(item: ItemFlow, periods: list[Iteration]) -> Iteration | None:
+def done_period(item: ItemFlow, periods: list[Period]) -> Period | None:
     """The first PI (in the order of the periods) that holds the DoneUtc: two PIs that overlap give the first."""
     return next((p for p in periods if p.contains(item.done)), None)
 
@@ -55,14 +55,14 @@ def why_not_in_flow_time(item: ItemFlow) -> str:
     return ", ".join(reason for reason, applies in ((REOPENED, item.reopened > 0), (no_start, item.skipped_start)) if applies)
 
 
-def boundary_hours(item: ItemFlow, periods: list[Iteration]) -> float | None:
+def boundary_hours(item: ItemFlow, periods: list[Period]) -> float | None:
     """The distance in hours from DoneUtc to the nearest start or end of a PI."""
     if item.done is None or not periods:
         return None
     return min(abs((item.done - boundary).total_seconds()) for p in periods for boundary in (p.start, p.end)) / 3600
 
 
-def trace(item: ItemFlow, periods: list[Iteration]) -> Trace:
+def trace(item: ItemFlow, periods: list[Period]) -> Trace:
     found = done_period(item, periods)
     return Trace(found.name if found else "", found.start if found else None, found.end if found else None,
                  account(item, found is not None), why_not_in_flow_time(item), boundary_hours(item, periods))
@@ -93,7 +93,7 @@ def _blank(days: float | None):
     return "" if days is None else days
 
 
-def metric_items(items: list[ItemFlow], periods: list[Iteration]) -> MetricItems:
+def metric_items(items: list[ItemFlow], periods: list[Period]) -> MetricItems:
     done, left_out, cutoff = [], [], []
     for item in items:
         t = trace(item, periods)

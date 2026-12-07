@@ -2,8 +2,8 @@
 
 Part of CLAUDE.md (section Architecture), moved here on 2026-11-29 to keep CLAUDE.md short: read this note before changing one of its subjects. The text is the one CLAUDE.md held; keep it up to date as CLAUDE.md was.
 
-- **Sheet names say where the data comes from (AL, 2026-11-13).** `_from_user` = typed by the person (Config, Projects, Iterations, PIs, Workflows,
-  Transitions), `_from_Jira` = read from the Jira API (Issues, StatusIntervals, IssueLinks, the `Jira...` proposals), `_from_excel` = calculated,
+- **Sheet names say where the data comes from (AL, 2026-11-13).** `_from_user` = typed by the person (Config, PIs, Workflows, Transitions; Projects and
+  Iterations removed 2026-12-06), `_from_Jira` = read from the Jira API (Issues, StatusIntervals, IssueLinks, the `Jira...` proposals), `_from_excel` = calculated,
   drawn or written by the workbook (Charts, Metrics, ItemFlow, Dashboard, Manual, Steps, the plan sheets...). The code keeps the LOGICAL names (`Config`,
   `Issues`; the Excel tables too: `Issues[Key]`) and converts at the edge: `sheet_names.of(name)` in Python, `modText.SheetName(name)` in VBA (both idempotent,
   an unknown name such as a test's scratch sheet comes back unchanged; `LogicalSheet` goes back). The three lists must be the same on both sides
@@ -21,8 +21,7 @@ Part of CLAUDE.md (section Architecture), moved here on 2026-11-29 to keep CLAUD
   (Table|Column|Formula; empty Formula = a values column), `ChartSpec` and `ChecksSpec`. After each extraction VBA
   `modFlowBuild.BuildFlowSheetsIn` rebuilds all tables, formulas and charts from those sheets, sized to the new data.
   Add a metric or check by editing the plan, not VBA.
-- **Parameters live in the workbook, never in code.** `params/*.md` (config, projects, workflows, transitions,
-  iterations) are read and validated by `src/jira2dashboard/params/`, written into sheets, and read by VBA
+- **Parameters live in the workbook, never in code.** `params/*.md` (config, pis, workflows, transitions) are read and validated by `src/jira2dashboard/params/`, written into sheets, and read by VBA
   (`modParams`). Status names, team names and extract columns must not appear as literals in VBA (a guard test enforces it).
   `Config` columns: Parameter | Value | Example | Mandatory | Description (formulas read A and B; the rest by header). An empty Mandatory=True value
   stops the buttons before any call to Jira (`modParams.RequireMandatory`, error 608).
@@ -32,7 +31,7 @@ Part of CLAUDE.md (section Architecture), moved here on 2026-11-29 to keep CLAUD
   build only (the vba-tests workbook has none): a check box IN the cell (`Range.CellControl.SetCheckbox`, Microsoft 365) for ProxyWindowsAuth,
   IsUserProjectAdmin, OpenLogOnError, whose cell holds TRUE/FALSE (`IsYes` reads "Vrai"; `ParameterText` logs True/False); **a writer of such a cell
   writes a boolean** (`mock_workbook.write_config`, `set_config` of the Excel steps): a text hides the box.
-  Lists (data validation) for FlowLoadMode, PredictabilityMode, LogLevel; a date validation 2000-2099 on AsOf and Start/End of Iterations and PIs (rows
+  Lists (data validation) for FlowLoadMode, PredictabilityMode, LogLevel; a date validation 2000-2099 on AsOf and Start/End of PIs (rows
   2-500); three Form spinners right of AsOf (`spinAsOfYear/Day/Hour` -> `modActions.SpinAsOf*` -> `modParams.SpinAsOf`, `ShiftMoment`): a spinner
   holds at most 30 000, so it has NO linked cell, its macro reads how far it moved from `SPIN_MIDDLE` and puts it back. **A validation formula is read
   in the language of Excel** (COM too): "73050.99999" is refused on the French PC, a list is joined with `Application.International[xlListSeparator]`
@@ -43,10 +42,9 @@ Part of CLAUDE.md (section Architecture), moved here on 2026-11-29 to keep CLAUD
   `dashboard_spec`, the captions also in `modActions`: a test). A
   final status is `Title | Name: value | ...`: `A22` (name `dashStatus`) shows the title and `A23:B42` one row per field (`modText.StatusParts`, `modActions.ShowProgress`; `ProgressSnapshot` rebuilds the line from the
   cells for the tests). The 10 charts, their notes and the team selector `B2` (name `dashTeam`) are on the sheet `Charts`, made
-  at build after the Dashboard (`CHARTS_SHEET` of `modFlowBuild`/`modActions` = `dashboard_spec.CHARTS_SHEET`, a test pins it). The 5
-  charts of the Features per iteration are on the sheet `IterationCharts` (right after `Charts`; `ChartSpec` has a column `Sheet`, the
-  rows of `IterationCharts` come BEFORE the daily curve: its block of `ChartData` is the longest, so it stays last; the helper
-  `chart_blocks` of the Excel steps follows that order). **An iteration where nothing was done** (AL, 2026-11-17: every Feature deferred,
+  at build after the Dashboard (`CHARTS_SHEET` of `modFlowBuild`/`modActions` = `dashboard_spec.CHARTS_SHEET`, a test pins it). Every chart but the daily curve has the PI on its
+  X axis (AL, 2026-12-06; the sheet `IterationCharts` and its 5 charts are gone); the daily curve stays last: its block of `ChartData` is the
+  longest (the helper `chart_blocks` of the Excel steps follows that order). **A PI where nothing was done** (AL, 2026-11-17: every Feature deferred,
   say) has Velocity 0 (no bar) and Flow Time / Flow Efficiency "not computable" (a gap, never 0): `ChartSpec.labels` (plan column `Labels`,
   text "yes", `modFlowBuild` FLB49) writes the value above the bars of the first series (the ART) on the Velocity chart only, and the note
   under the chart says why (`ChartSpec.zeros`: "N of M points are 0 - no item was done (no bar)"; `reason=NO_ITEM_DONE` under Flow Time,

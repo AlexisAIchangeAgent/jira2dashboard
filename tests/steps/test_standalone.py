@@ -21,7 +21,7 @@ from jira2dashboard.flow.blueprint import team_names
 from jira2dashboard.flow.checks import PER_ISSUE, CheckSettings, Moves, fill_rates, run_checks
 from jira2dashboard.flow.itemflow import item_flow
 from jira2dashboard.flow.load import daily_load
-from jira2dashboard.flow.metrics import BUCKETS, feature_predictability, team_iteration_metrics
+from jira2dashboard.flow.metrics import BUCKETS, feature_predictability, team_period_metrics
 from jira2dashboard.flow.model import NOT_COMPUTABLE, Change, Rules
 from jira2dashboard.mockjira import config as jira_config
 from jira2dashboard.mockjira.anomalies import with_anomalies
@@ -224,7 +224,7 @@ def _results(world):
     assert set(metrics) == {(p.name, t) for p in ref["periods"] for t in ref["teams"]}
     for period in ref["periods"]:
         for team in ref["teams"]:
-            m, row = team_iteration_metrics(items, team, period, "A", as_of), metrics[(period.name, team)]
+            m, row = team_period_metrics(items, team, period, "A", as_of), metrics[(period.name, team)]
             pairs = {"Velocity": m.velocity, "FlowTimeCount": m.flow_time_count, "FlowTimeMedian": m.flow_time_median,
                      "FlowTimeP85": m.flow_time_p85, "FlowLoadAverage": m.flow_load_average,
                      "FlowLoadEnd": m.flow_load_end, "FlowEfficiency": m.flow_efficiency,

@@ -19,10 +19,13 @@ Part of CLAUDE.md (section Architecture), moved here on 2026-11-29 to keep CLAUD
   deleted), `BtnComputeMetrics` (`ComputeMetricsCore`: the compute parameters, `ValidateBuildInputs`, `modExtract.RefreshRules`, `BuildTablesIn`; no call to
   Jira) and `BtnDrawCharts` (`BuildChartsIn`, error 712 `J2D-FLOW-007` without the tables); `ExtractAndCompute` (tests, `--run`) is the three in one go.
   Each button checks its own mandatory parameters (`EXTRACT_PARAMETERS` in modExtract, `COMPUTE_PARAMETERS` in modActions): a client may extract before
-  filling Iterations and PIs. **`RefreshRules`** makes the status rules again from what the extraction kept (`JiraStatusCatalog`, now written at every
+  filling PIs. **Nothing about the PIs stops a button (AL, 2026-12-06):** `ExtractAndCompute` no longer checks the compute inputs before Jira;
+  a PI whose dates cannot be read is left out and named by the health field. **The JQL is the Filter alone** (Config row 5, Mandatory: empty = 608
+  before any call; `modJira.ExtractionJql` = `jira_api.extraction_jql`); Jira asks a BOUNDED query (any restriction, not necessarily a project), and the
+  fake Jira refuses only an unbounded one (`mockjira/jql.py`). **`RefreshRules`** makes the status rules again from what the extraction kept (`JiraStatusCatalog`, now written at every
   extraction even empty; `JiraWorkflows`; Issues.Status/StatusCategory) under the exceptions of Workflows, then rewrites StatusIntervals `Workflow`,
-  `Category` and the open `DurationDays` in place: a change of Workflows, of a Role of Projects or of AsOf needs no extraction; the field ids, Filter,
-  the project list and BlocksLinkType do. It is NOT in `BuildFlowSheetsIn` (`T_FlowBuild` writes StatusRules by hand); `RulesInit` stays at the extraction and
+  `Category` and the open `DurationDays` in place: a change of Workflows, of FeatureTypes (kind and team of a ticket) or of AsOf needs no extraction; the field ids, Filter
+  and BlocksLinkType do. It is NOT in `BuildFlowSheetsIn` (`T_FlowBuild` writes StatusRules by hand); `RulesInit` stays at the extraction and
   every flow scenario computes right after extracting, so a difference between the two shows against the reference. Measured before the buttons: 15 rounds
   of tables then charts in one Excel, no crash (the open defect hit a second build at `flow sheets: charts`). `modLog` writes the local log in the folder `logs` next to the workbook (it runs from a folder not known in advance; `%LOCALAPPDATA%\jira2dashboard\logs` is the fallback):
   see **Logs** below; never pass it a token, URL, JQL or Jira answer (`test_vba_log_guard.py` checks).
@@ -39,51 +42,44 @@ Part of CLAUDE.md (section Architecture), moved here on 2026-11-29 to keep CLAUD
   `modJira.FindDateKey` / `mapping.find_date_key` read the first 20 histories and take the key that holds a plausible date (2000 to tomorrow; `modText.DateKind`,
   `IsPlausibleDate`) in every one: `created`, else a name with `creat`/`date`/`time`, else the first; one `INFO changelog date key: <key> (<kind>)` line in the log; the fake
   Jira can rename the key and change the format (`MockJira(changelog_date=("createdAt", "iso"))`). A date nested in an object is not read (falls back to `created`
-  with the `J2D-DATA-003` warning); `modParams.ParseMoment` reads an hour as the sheet formula does (`H:MM`, not dropped); an Iterations date before 2000 is refused
-  (error 701: a typo such as 1026 would write 365 000 days per team); two changes in one second are ordered by their id as a NUMBER (`model.change_order`), as the
-  VBA keeps Jira's order; the iterations span is the earliest start to the latest end (`results.iteration_span`). Known and left: the logs use local time (VBA and
+  with the `J2D-DATA-003` warning); `modParams.ParseMoment` reads an hour as the sheet formula does (`H:MM`, not dropped); a PI date before 2000 is left out
+  (a typo such as 1026 would write 365 000 days per team); two changes in one second are ordered by their id as a NUMBER (`model.change_order`), as the
+  VBA keeps Jira's order; the span of DailyLoad is the earliest PI start to the latest PI end (`results.period_span`). Known and left: the logs use local time (VBA and
   python.log, unlabelled) while `Run` and `Errors` use UTC; an unreadable `created` crashes the Python path and gives a huge first duration in VBA (Jira always sends it);
   the fake Jira always sends `+0200` (no DST mix). **Guards of the audit of 2026-11-23** (same rules in VBA and Python): the time of a Jira date is read by its
-  separators (`...T09:12+0200` read `02` as seconds); dates of Iterations, PIs and AsOf are from 2000 to 2099 (`20261005` typed as a number was the year 57 000),
-  Iterations and PIs in whole days, the PIs checked at the build (error 710, `J2D-CFG-013`: a French text `05/10/2026` was read by `DATEVALUE` and not by the VBA),
+  separators (`...T09:12+0200` read `02` as seconds); dates of PIs and AsOf are from 2000 to 2099 (`20261005` typed as a number was the year 57 000; `ReadPis` reads `.Value2`, so
+  that number in a date cell is left out, never an error), PIs in whole days (a PI that breaks a rule is left out with why, `params.model.pi_problem` =
+  `modFlowBuild.PiProblem`; before 2026-12-06 it stopped the build: error 710, `J2D-CFG-013`, a French text `05/10/2026` read by `DATEVALUE` and not by the VBA),
   an offset in a parameter text refused (a final `Z` accepted), FlowLoadMode / PredictabilityMode checked (error 711, `J2D-CFG-007`). Known and left: a start
   entered in the same second as the last backlog entry gives no StartUtc (milliseconds dropped, the start must be strictly after): counted by a health field,
-  the rule is AL's to decide; Propose rounds a sprint that starts at local midnight one day early (D7 of the audit).
-  **The headers of Iterations and PIs (AL, 2026-11-26: v0.19.0 at the client, every iteration label empty, 9 of 20 controls to review).** `ReadTable` keys a row
-  by its header text, binary compare: a header that was not exactly `Iteration-label` gave Empty for every label, and nothing stopped. The build now checks the
-  headers (`modFlowBuild.RequireColumns`, error 713, `J2D-CFG-014`; the Python path: `params_book` "no column ... in its first row"). `IterationRows` reads its
-  three columns by header (`HeaderColumns`), not by `ReadTable` (which skips a row whose first cell is empty: a row with dates and no label vanished), writes
-  the label trimmed and refuses a label empty or listed twice, case ignored as Excel compares (error 714, `J2D-CFG-015`; Python `_check_iterations`).
-  `ReadTable` and `HeaderColumn` trim the headers as `params_book.text` does; `HeaderColumn` (Propose, the CSV load) still ignores case: a header
-  `iteration-label` is filled there and refused at the build. The 713 message joins with ", ": a " | " would cut it into fields of the Dashboard status.
-  **The account first, and the keys Jira does not know (AL, 2026-11-26: v0.19.1 at the client, Read the Jira configuration gave Projects 0, Workflows 0: the
-  example keys of the delivered `Projects_from_user` were left in place).** Jira Cloud answers a WRONG Email or ApiToken (or a token with scopes on the site
+  the rule is AL's to decide.
+  **The header of PIs (AL, 2026-11-26: v0.19.0 at the client, a header not exactly `Iteration-label` gave every label empty).** `ReadPis` finds the
+  columns `PI | Start | End` by their header wherever it is (`PisHeaderRight`; trimmed, as `params_book.text`); a wrong header reads no PI and the health
+  field names the headers found (`modHealth.NoPiRead` = `health.no_pi_read`); nothing stops (713 and 714 retired 2026-12-06).
+  **The account first (AL, 2026-11-26: v0.19.1 at the client, Read the Jira configuration gave Projects 0, Workflows 0).** Jira Cloud answers a WRONG Email or ApiToken (or a token with scopes on the site
   address) as an unknown visitor: 200 with empty lists (JRACLOUD-82932), only `GET /rest/api/3/myself` says 401; an extraction would read 0 tickets and clear
   the previous results without a word. `modJira.RequireLogin` (Python `JiraClient.require_login`, `jira_api.require_account`) asks myself first, after
   `RequireEditable` and `RequireMandatory` (so `first_use.feature` still sees no request then): `RunJiraConfiguration` and `modExtract.ExtractParameters`
   (BtnExtract, ExtractAndCompute; `BtnExtract` has the 610 branch for a Cancel during that wait); a 401 or an answer without `accountId` is error 602
   "HTTP 401 ..." = `J2D-JIRA-401`, whose hint (`StatusHint` = `jira_api.HINTS[401]`, the same text) names `Config_from_user` and the token without scopes.
   The fake Jira imitates it with `MockJira(..., anonymous=True)` / `mock-jira --anonymous` (`server.anonymous_answer`); its default stays 401 everywhere.
-  `project/search` drops an unknown key silently: `modJiraConfig.MissingKeys` (case ignored, the order of the sheet; Python `workflows.missing_keys`) feeds the
-  field `Not found in Jira: n of m project keys of the sheet Projects_from_user: K1, K2. Type the key ...` (the status only: the log gets
-  `WARN J2D-CFG-016` with the counts, the code in the Const `MISSING_KEYS_CODE` because the log guard reads "cfg" in "J2D-CFG-016"; python.log names
-  the keys), also at the extraction (`ReadWorkflowRules`: a project NAME typed for its key passes JQL, not project/search). The keys go in capitals.
-- **Propose values from Jira (button, VBA, AL 2026-11-13).** `modPropose` (`BtnProposeValues`, cell `A9`) runs `ReadJiraConfiguration` and then copies what fits
+  **The projects (AL, 2026-12-06: no sheet Projects).** The projects to read (workflows/preview, Read the Jira configuration, Propose) are those of the
+  tickets: at the extraction the projects of the tickets read; else the distinct projects of `Issues_from_Jira` when it has rows, else a search of the
+  Filter with `fields=project` only (`modJiraConfig.FilterProjectKeys`, `T_FilterProjectKeys`). `J2D-CFG-016` (keys of the sheet Projects not found) is retired.
+- **Propose values from Jira (button, VBA, AL 2026-11-13).** `modPropose` (`BtnProposeValues`, cell `A5`) runs `ReadJiraConfiguration` and then copies what fits
   of the proposal sheets (`_from_Jira`) into the parameter sheets (`_from_user`), **only into empty cells**: **since 2026-11-18 (AL) it no longer copies statuses or moves into
   `Workflows` / `Transitions`** (the metrics read them from Jira, `flow/status_rules.py`; those sheets hold exceptions), the `...Field` ids of `Config` that Jira names once (by the custom type, else by the name; two candidates = nothing;
   also `WorkTypeField` by the names "Work type category" / "TypeCategorie"). **Since 2026-11-18 (AL) the sheets `Workflows` and `Transitions` have no `Order` / `Type`
-  column and the sheet `FieldMapping` is gone (nothing read them); a Team project with an empty `Team` is its own team (the project key: `ItemFlow.Team`,
-  `modFlowBuild.TeamNames`, `flow_adapter`, `mapping.flow_issue`).** The Config lists of issue types and `BlocksLinkType` follow another rule (`SetListValue`): the Value is
+  column and the sheet `FieldMapping` is gone (nothing read them).** Since 2026-12-06 the team of a ticket that is not a Feature is its project key
+  (`ItemFlow.Team`, `modFlowBuild.TeamNames`, `flow_adapter`, `mapping.flow_issue`; note metrics.md). The Config lists of issue types and `BlocksLinkType` follow another rule (`SetListValue`): the Value is
   written when EMPTY or when it still equals its **Example** (the delivered default = never chosen), a typed value never changes, Jira agreeing = nothing: `SubTaskTypes`
-  (JiraIssueTypes.Subtask), `FeatureTypes` (types of the Program project at its highest `HierarchyLevel`), `ParentRequiredTypes` / `PointsRequiredTypes` (a rule, not a fact:
-  only the names that no Team project has are taken out), `BlocksLinkType` (the ONE link type of `JiraLinkTypes` whose outward text is "blocks", read by `modJiraConfig.ReadLinkTypes`,
+  (JiraIssueTypes.Subtask), `FeatureTypes` (the types, sub-tasks left out, at the highest `HierarchyLevel` of the projects of the tickets), `ParentRequiredTypes` /
+  `PointsRequiredTypes` (a rule, not a fact), `BlocksLinkType` (the ONE link type of `JiraLinkTypes` whose outward text is "blocks", read by `modJiraConfig.ReadLinkTypes`,
   GET `issueLinkType`, a refused call gives none). A change of those defaults in `params/config.md` must keep Value = Example.
   Every cell written is yellow (`RGB(255, 242, 204)`), the first of a row has the note "To confirm: proposed from Jira". `Config.IsUserProjectAdmin` (True by
   default, False = no call to `workflows/preview`, which needs the project administrator right: `JiraStatuses` is still read, no moves).
-  It also reads the sprints of the scrum boards (`modJiraConfig.ReadSprints`, agile/1.0, sheet `JiraSprints`; a 400/401/403/404 skips the board) and proposes the
-  iterations they make (`ProposeIterations`: sprints that start and end within a day = one iteration, End = last day + 1, cut at the start of the next iteration so
-  that no day is in two iterations, label = the shared name else `Iteration <Start>`, only the ones `Iterations` lacks). A new proposal rule goes in `modPropose`
-  with its case in `T_ProposeFromSheets` / `T_ProposeTypes`. Not yet: the teams; PI dates have no API.
+  A new proposal rule goes in `modPropose` with its case in `T_ProposeFromSheets` / `T_ProposeTypes`. Not yet: PI dates (no API); the sprints are no
+  longer read (2026-12-06: no sheet Iterations, `JiraSprints` and `ProposeIterations` removed).
 - **Jira configuration (VBA).** `modJiraConfig` (button Read the Jira configuration, `BtnReadJiraConfiguration`) reads
   projects, issue types, statuses, workflows (`workflows/preview`) and fields into proposal sheets `Jira*`; it never writes
   the parameter sheets (calls and mapping: the header of `modJiraConfig.bas`). Besides the five first sheets it writes
@@ -93,7 +89,7 @@ Part of CLAUDE.md (section Architecture), moved here on 2026-11-29 to keep CLAUD
   `anomalies.py` adds known data-quality cases; `config.py` answers the configuration calls from the parameters (round
   trip). The real Jira is never called. Manual try: `scripts\manual-test.ps1` = `start-mock.ps1` (mock with
   `--anomalies`, pid + start time in `%TEMP%\jira2dashboard`) + `mock_workbook.py` (the copy
-  `out\manual_test\jira2dashboard4manualtest.xlsm`, Config, Iterations, PIs filled; the source stays empty) opened in
+  `out\manual_test\jira2dashboard4manualtest.xlsm`, Config and PIs filled; the source stays empty) opened in
   its own Excel (`/x`); `-Python` runs `extract` on the copy instead.
   `stop-mock.ps1` kills only that pid with that start time (`taskkill /T`), never a port owner it did not start.
   Limit: with `proxy_challenge`, the fake proxy accepts the first NTLM leg, which WinHTTP sends with an empty body,

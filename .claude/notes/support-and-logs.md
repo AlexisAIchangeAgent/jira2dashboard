@@ -27,7 +27,8 @@ Part of CLAUDE.md (section Architecture), moved here on 2026-11-29 to keep CLAUD
   UTF-8 console meanwhile), or the transcript would hold no result of pytest.
 - **After an extraction (modHealth, AL 2026-11-13).** The statuses of the three buttons append `HealthFields` (Extract: only the column types, the
   tables come with Compute; Compute and Draw: every field), each field only when there is something to see:
-  `Done outside the iterations: N of M` (no metric counts a ticket done outside every iteration: the usual cause of empty charts), `Without a team`,
+  `Done outside the PIs: N of M` (no metric counts a ticket done outside every PI of good dates: the usual cause of empty charts), `PIs left out`
+  (each PI of the sheet whose dates cannot be read, with why), `No PI with dates`, `No PI read` (a wrong header: the headers found),
   `Statuses not in Workflows` (their names), `Cells in error: Table.Column x n` (a formula that fails on real data; the charts' own #N/A are not read).
   Since 2026-11-22 (AL: "flow metrics are still not computable") also, in this order: `No start status: Feature, Team` and `No Wait status` first, then
   `Started in the second of the backlog entry`, `AsOf before the data`, `VelocityCheck gap`; they run in a log step `health`. Since 2026-11-27 (AL, after a reading of the
@@ -41,7 +42,7 @@ Part of CLAUDE.md (section Architecture), moved here on 2026-11-29 to keep CLAUD
   `WARN J2D-FLOW-010` / `J2D-FLOW-011`), `IsUserProjectAdmin` False skips Jira's workflows at the extraction too, a refusal is `WARN J2D-JIRA-030`; `WhyNotInFlowTime`
   says "No start status in the rules", "Never entered the start status" (FirstStartUtc empty) or "Back to the backlog after the start"; Flow Load is not computable (DailyLoad empty, never a false 0) when the workflow of the team
   has no start status. Numbers and status names only, never a value of a ticket; it never raises. The synchronous `ExtractAndCompute` (tests) does not write it. The fake data holds tickets
-  done before the first iteration of the scenarios (9 of 26 on 2026-11-13): a "clean run" assertion checks the other fields (`Column types` included) only.
+  done before the first PI of the scenarios (9 of 26 on 2026-11-13): a "clean run" assertion checks the other fields (`Column types` included) only.
 - **Column types of the raw sheets (AL, 2026-11-15).** After v0.7.0 wrote an empty date column and nobody saw it, the first FILLED cell of each column written from Jira
   (Issues, StatusIntervals, IssueLinks, Changelog; not the `Jira...` proposals) is checked against the type its label promises (a `...Utc` column holds a datetime). The spec is data:
   `flow/raw_types.py` (`RAW_TYPES`: Table, Column, Type, Required, Source, Allowed; a test pins that every raw column has a row and every `...Utc` is a datetime), written at build

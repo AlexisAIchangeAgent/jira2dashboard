@@ -27,7 +27,7 @@ import re
 from jira2dashboard import sheet_names as S
 from jira2dashboard.flow import status_rules as SR
 from jira2dashboard.flow.itemflow import ItemFlow
-from jira2dashboard.flow.model import ART, BACKLOG, UNCLASSIFIED, WAIT, FlowIssue, Iteration, Rules
+from jira2dashboard.flow.model import ART, BACKLOG, UNCLASSIFIED, WAIT, FlowIssue, Period, Rules
 from jira2dashboard.params.model import PI_COLUMNS
 from jira2dashboard.flow.velocity_check import VelocityCheck
 
@@ -107,12 +107,12 @@ def no_pi_read(header) -> str:
     return f"{NO_PI_READ}{S.of('PIs')}{NO_PI_READ_WHY}{', '.join(h for h in header if h)})"
 
 
-def no_dated_pi(periods: list[Iteration], header=()) -> str:
+def no_dated_pi(periods: list[Period], header=()) -> str:
     """No PI with good dates while the header is right (no_pi_read says it otherwise): every figure per PI is a gap, nothing stops."""
     return "" if periods or no_pi_read(header) else f"{NO_DATED_PI}{S.of('PIs')}{NO_DATED_PI_WHY}"
 
 
-def outside_pis(items: list[ItemFlow], periods: list[Iteration]) -> str:
+def outside_pis(items: list[ItemFlow], periods: list[Period]) -> str:
     """The done tickets that no PI holds; nothing without any dated PI (no_dated_pi says it)."""
     if not periods:
         return ""
@@ -193,7 +193,7 @@ def reconciliation_findings(verdicts: list[str]) -> str:
     return f" | Reconciliation: {n} of {len(verdicts)}{REVIEW}{S.of('Reconciliation')})" if n else ""
 
 
-def health_fields(issues: list[FlowIssue], items: list[ItemFlow], rules: Rules, periods: list[Iteration], as_of: dt.datetime,
+def health_fields(issues: list[FlowIssue], items: list[ItemFlow], rules: Rules, periods: list[Period], as_of: dt.datetime,
                   checks: list[VelocityCheck], verdicts: list[str], feature_types: str, left_out_pis=(), fields=(), pis_header=()) -> list[str]:
     """The fields in the order of modHealth.HealthFields; `items[n]` is the ItemFlow of `issues[n]`, `periods` the dated PIs (model.periods),
     `verdicts` the results of the Reconciliation, `feature_types` the text of Config.FeatureTypes, `left_out_pis` the (PI, why) of the sheet PIs

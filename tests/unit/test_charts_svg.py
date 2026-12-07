@@ -7,7 +7,7 @@ import pytest
 
 from jira2dashboard.flow.metrics import PIPredictability
 from jira2dashboard.flow import dashboard_spec as D
-from jira2dashboard.flow.metrics import BUCKETS, TeamIterationMetrics
+from jira2dashboard.flow.metrics import BUCKETS, TeamPeriodMetrics
 from jira2dashboard.flow.model import NOT_COMPUTABLE
 from jira2dashboard.flow.pi_status_time import PIStatusTime
 from jira2dashboard.standalone import charts_svg as C
@@ -64,9 +64,9 @@ def test_text_is_escaped():
     assert "A <b> & c" in texts(svg) and "R&D" in texts(svg)
 
 
-def metrics(iteration, team, velocity, done=None, median=NOT_COMPUTABLE):
+def metrics(period, team, velocity, done=None, median=NOT_COMPUTABLE):
     shares = done or {b: (1.0 if b == "Feature" else 0.0) for b in BUCKETS}
-    return TeamIterationMetrics(iteration, team, velocity, velocity, 0, median, median, 1.0, 1, 0.5,
+    return TeamPeriodMetrics(period, team, velocity, velocity, 0, median, median, 1.0, 1, 0.5,
                              shares if velocity else NOT_COMPUTABLE, NOT_COMPUTABLE, NOT_COMPUTABLE)
 
 
@@ -133,8 +133,8 @@ def test_the_cycle_time_by_status_chart_stacks_the_shares_of_each_pi_and_leaves_
 
 def test_the_note_names_the_most_frequent_cause_of_the_check_table_and_else_every_possible_one():
     series = {"ART": [1.0, None, None, 2.0]}
-    causes = ["", "no item done in the iteration", "no item done in the iteration", "", "every done item left out, mostly: reopened"]
+    causes = ["", "no item done in the PI", "no item done in the PI", "", "every done item left out, mostly: reopened"]
     assert C.gaps_note(series, "why", causes=causes, table="FlowTimeCheck") == (
-        "2 of 4 points are not computable (gaps) - most often (2 of 3 rows of FlowTimeCheck_from_excel): no item done in the iteration")
+        "2 of 4 points are not computable (gaps) - most often (2 of 3 rows of FlowTimeCheck_from_excel): no item done in the PI")
     assert C.gaps_note(series, "why", causes=["", ""], table="FlowTimeCheck") == "2 of 4 points are not computable (gaps) - why"
     assert C.gaps_note({"ART": [1.0]}, "why", causes=causes, table="FlowTimeCheck") == ""

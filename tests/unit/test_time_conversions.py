@@ -2,7 +2,7 @@
 import datetime as dt
 
 from jira2dashboard.flow.intervals import build_intervals
-from jira2dashboard.flow.model import Change, FlowIssue, Iteration, Rules, change_order
+from jira2dashboard.flow.model import Change, FlowIssue, Period, Rules, change_order
 from jira2dashboard.standalone import mapping as M
 from jira2dashboard.standalone import results as R
 
@@ -21,8 +21,8 @@ def test_two_changes_in_the_same_second_keep_the_order_of_jira_ids_as_numbers_no
 
 
 def test_the_days_of_the_pis_run_from_the_earliest_start_to_the_latest_end_in_any_order():
-    out_of_order = [Iteration("PI-2", dt.datetime(2026, 10, 19), dt.datetime(2026, 11, 9)),
-                    Iteration("PI-1", dt.datetime(2026, 10, 5), dt.datetime(2026, 10, 19))]
+    out_of_order = [Period("PI-2", dt.datetime(2026, 10, 19), dt.datetime(2026, 11, 9)),
+                    Period("PI-1", dt.datetime(2026, 10, 5), dt.datetime(2026, 10, 19))]
     first, end = R.period_span(out_of_order)
     assert (first, end) == (dt.datetime(2026, 10, 5), dt.datetime(2026, 11, 9))
     assert len(R.days_of(first, end)) == 35                       # the sheet DailyLoad of the VBA holds the same 35 days

@@ -1,19 +1,19 @@
-"""VelocityCheck (flow/velocity_check.py): the Velocity of an iteration counted again from the status changes of the changelog (AL, 2026-11-18).
+"""VelocityCheck (flow/velocity_check.py): the Velocity of an period counted again from the status changes of the changelog (AL, 2026-11-18).
 
-Why: on the client PC the Velocity of the ART said 60 for an iteration where Jira's `status CHANGED TO "Terminé" DURING` said 8. The table tells
+Why: on the client PC the Velocity of the ART said 60 for an period where Jira's `status CHANGED TO "Terminé" DURING` said 8. The table tells
 the causes apart: items created already done (no change in the changelog), items closed then reopened.
-Every figure is typed by hand from the small Features below (iterations I1 = 05-01 .. 05-11, I2 = 05-11 .. 05-21, End excluded).
+Every figure is typed by hand from the small Features below (periods I1 = 05-01 .. 05-11, I2 = 05-11 .. 05-21, End excluded).
 """
 import datetime as dt
 
 from jira2dashboard.flow.itemflow import item_flow
-from jira2dashboard.flow.model import Change, FlowIssue, Iteration, Rules
+from jira2dashboard.flow.model import Change, FlowIssue, Period, Rules
 from jira2dashboard.mockjira.flow_adapter import jira_rules
 from jira2dashboard.flow.velocity_check import VelocityCheck, velocity_check
 from jira2dashboard.mockjira.scenarios import get
 
-I1 = Iteration("I1", dt.datetime(2025, 5, 1), dt.datetime(2025, 5, 11))
-I2 = Iteration("I2", dt.datetime(2025, 5, 11), dt.datetime(2025, 5, 21))
+I1 = Period("I1", dt.datetime(2025, 5, 1), dt.datetime(2025, 5, 11))
+I2 = Period("I2", dt.datetime(2025, 5, 11), dt.datetime(2025, 5, 21))
 FEATURE_TYPES = frozenset({"Feature"})
 AS_OF = dt.datetime(2025, 12, 1)
 
@@ -45,10 +45,10 @@ ISSUES = [
 ]
 
 
-def figures(iteration, team="ART"):
+def figures(period, team="ART"):
     rules = jira_rules(get("art-metrics").dataset)
     items = [item_flow(i, AS_OF, rules) for i in ISSUES]
-    return velocity_check(ISSUES, items, iteration, team, rules, FEATURE_TYPES)
+    return velocity_check(ISSUES, items, period, team, rules, FEATURE_TYPES)
 
 
 def test_the_first_iteration_tells_the_creations_and_the_reopenings_apart():
@@ -74,7 +74,7 @@ def test_a_team_counts_only_its_own_items():
 
 
 def test_an_iteration_without_any_change_is_all_zero_never_not_computable():
-    far = Iteration("I9", dt.datetime(2026, 1, 1), dt.datetime(2026, 1, 11))
+    far = Period("I9", dt.datetime(2026, 1, 1), dt.datetime(2026, 1, 11))
     assert figures(far) == VelocityCheck("I9", "ART", 0, 0, 0, 0, 0, 0, 0)
 
 

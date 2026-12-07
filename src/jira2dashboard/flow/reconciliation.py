@@ -12,8 +12,8 @@ from dataclasses import dataclass
 from jira2dashboard.flow.itemflow import ItemFlow
 from jira2dashboard.flow.metric_checks import (flow_distribution_check, flow_efficiency_check, flow_load_check, flow_time_check,
                                                in_process_at_end)
-from jira2dashboard.flow.metrics import TeamIterationMetrics
-from jira2dashboard.flow.model import ART, UNCLASSIFIED, WAIT, FlowIssue, Iteration, Rules, status_key
+from jira2dashboard.flow.metrics import TeamPeriodMetrics
+from jira2dashboard.flow.model import ART, UNCLASSIFIED, WAIT, FlowIssue, Period, Rules, status_key
 from jira2dashboard.flow.trace import ACCOUNT_COUNTED, ACCOUNTS, CUTOFF_HOURS, MetricItems, account, metric_items, trace
 
 POPULATION = "Tickets read from Jira = tickets of ItemFlow"
@@ -64,7 +64,7 @@ class Control:
         return "OK" if self.passed else "INFO" if self.assertion in INFO_ASSERTIONS else "REVIEW"
 
 
-def reconcile(issues: list[FlowIssue], items: list[ItemFlow], metrics: list[TeamIterationMetrics], periods: list[Iteration],
+def reconcile(issues: list[FlowIssue], items: list[ItemFlow], metrics: list[TeamPeriodMetrics], periods: list[Period],
               rules: Rules, flags: dict[str, frozenset[str]], lists: MetricItems | None = None, mode: str = "A", as_of=None) -> list[Control]:
     """`items[n]` is the ItemFlow of `issues[n]`; `metrics` the rows of the table Metrics; `periods` the dated PIs (model.periods); `flags` the data
     checks per key (checks.run_checks); `lists` the ledger when it is not the one that metric_items builds (a test of the controls feeds a wrong
@@ -79,16 +79,16 @@ def reconcile(issues: list[FlowIssue], items: list[ItemFlow], metrics: list[Team
         POPULATION: (len(issues), len(items)),
         ACCOUNTS_ADD_UP: (len(items), sum(accounts[a] for a in ACCOUNTS)),
         VELOCITY_TOTAL: (sum(m.velocity for m in metrics), len(lists.done)),
-        VELOCITY_ROWS: (0, max((abs(m.velocity - rows[(m.iteration, m.team)]) for m in metrics), default=0)),
+        VELOCITY_ROWS: (0, max((abs(m.velocity - rows[(m.period, m.team)]) for m in metrics), default=0)),
         FLOW_TIME_COUNT: (sum(m.flow_time_count for m in metrics), len(counted)),
         FLOW_TIME_DAYS: (sum(i.flow_time_days or 0 for i in items if account(i, trace(i, periods).done_pi != "") == ACCOUNT_COUNTED
                              and not i.excluded_from_flow_time), sum(r[8] or 0 for r in counted if r[8] != "")),
-        FLOW_TIME_GAP: (0, sum(abs(flow_time_check(issues, items, by_name[m.iteration], m.team, rules, m).gap) for m in metrics)),
-        FLOW_EFFICIENCY_GAP: (0, sum(abs(flow_efficiency_check(items, by_name[m.iteration], m.team, rules, m).gap) for m in metrics)),
-        FLOW_LOAD_GAP: (0, sum(abs(flow_load_check(items, by_name[m.iteration], m.team, rules, mode, last_end, m).gap) for m in metrics)),
-        FLOW_DISTRIBUTION_GAP: (0, sum(abs(flow_distribution_check(items, by_name[m.iteration], m.team, m, "").gap) for m in metrics)),
+        FLOW_TIME_GAP: (0, sum(abs(flow_time_check(issues, items, by_name[m.period], m.team, rules, m).gap) for m in metrics)),
+        FLOW_EFFICIENCY_GAP: (0, sum(abs(flow_efficiency_check(items, by_name[m.period], m.team, rules, m).gap) for m in metrics)),
+        FLOW_LOAD_GAP: (0, sum(abs(flow_load_check(items, by_name[m.period], m.team, rules, mode, last_end, m).gap) for m in metrics)),
+        FLOW_DISTRIBUTION_GAP: (0, sum(abs(flow_distribution_check(items, by_name[m.period], m.team, m, "").gap) for m in metrics)),
         FLOW_LOAD_LIST: (sum(m.flow_load_end for m in metrics if isinstance(m.flow_load_end, int)),
-                         len(lists.at_end or in_process_at_end(items, [(by_name[m.iteration], m.team) for m in metrics], rules, mode, last_end))),
+                         len(lists.at_end or in_process_at_end(items, [(by_name[m.period], m.team) for m in metrics], rules, mode, last_end))),
         UNIQUE: (0, len(lists.done) - len({r[4] for r in lists.done})),
         CUTOFF: (0, len(lists.cutoff)),
         CLASSIFIED: (0, sum(1 for item in items for visit in item.intervals if visit.category == UNCLASSIFIED)),
@@ -118,7 +118,7 @@ def done_statuses(issues: list[FlowIssue], rules: Rules) -> list[tuple]:
     return [(status, count[status]) for status in sorted(ended)]
 
 
-def census(items: list[ItemFlow], periods: list[Iteration]) -> list[tuple]:
+def census(items: list[ItemFlow], periods: list[Period]) -> list[tuple]:
     """One row per ticket type, in the order of the names: type, tickets, in the team ART, done, done in a PI."""
     out = []
     for type_ in sorted({i.type for i in items}):

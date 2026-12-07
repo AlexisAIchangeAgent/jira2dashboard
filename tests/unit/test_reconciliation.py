@@ -7,13 +7,13 @@ import datetime as dt
 import pytest
 
 from jira2dashboard.flow.itemflow import item_flow
-from jira2dashboard.flow.metrics import team_iteration_metrics
-from jira2dashboard.flow.model import Change, FlowIssue, Iteration, Rules, StatusRule
+from jira2dashboard.flow.metrics import team_period_metrics
+from jira2dashboard.flow.model import Change, FlowIssue, Period, Rules, StatusRule
 from jira2dashboard.flow.reconciliation import START_STATUS, WAIT_STATUS, Control, census, reconcile, unclassified
 from jira2dashboard.flow.trace import MetricItems, metric_items
 
-I1 = Iteration("I1", dt.datetime(2025, 5, 1), dt.datetime(2025, 5, 11))
-I2 = Iteration("I2", dt.datetime(2025, 5, 11), dt.datetime(2025, 5, 21))
+I1 = Period("I1", dt.datetime(2025, 5, 1), dt.datetime(2025, 5, 11))
+I2 = Period("I2", dt.datetime(2025, 5, 11), dt.datetime(2025, 5, 21))
 ITERATIONS = [I1, I2]
 RULES = Rules.from_params()
 AS_OF = dt.datetime(2025, 12, 1)
@@ -46,7 +46,7 @@ ISSUES = [
 
 def controls(issues=ISSUES, flags=None, rules=RULES):
     items = [item_flow(i, AS_OF, rules) for i in issues]
-    metrics = [team_iteration_metrics(items, team, it, "A", AS_OF) for it in ITERATIONS for team in ("ART", "TTT")]
+    metrics = [team_period_metrics(items, team, it, "A", AS_OF) for it in ITERATIONS for team in ("ART", "TTT")]
     return {c.name: c for c in reconcile(issues, items, metrics, ITERATIONS, rules, flags or {})}
 
 
@@ -115,7 +115,7 @@ def test_the_census_counts_each_type_by_team_and_account_in_the_order_of_the_nam
 
 def test_a_ticket_twice_in_the_ledger_is_found_by_the_uniqueness_control_and_the_totals():
     items = [item_flow(i, AS_OF, RULES) for i in ISSUES]
-    metrics = [team_iteration_metrics(items, "ART", it, "A", AS_OF) for it in ITERATIONS]
+    metrics = [team_period_metrics(items, "ART", it, "A", AS_OF) for it in ITERATIONS]
     ledger = metric_items(items, ITERATIONS)
     wrong = MetricItems(ledger.done + [ledger.done[0]], ledger.left_out, ledger.cutoff)                  # A-1 listed twice
     got = {c.name: c for c in reconcile(ISSUES, items, metrics, ITERATIONS, RULES, {}, lists=wrong)}

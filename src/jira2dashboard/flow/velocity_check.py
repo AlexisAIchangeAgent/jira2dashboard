@@ -1,13 +1,13 @@
-"""VelocityCheck: the Velocity of an iteration counted again from the status changes of the changelog (AL, 2026-11-18).
+"""VelocityCheck: the Velocity of an period counted again from the status changes of the changelog (AL, 2026-11-18).
 
-On the client PC the Velocity of the ART said 60 where Jira's `status CHANGED TO "Terminé" DURING` the iteration said 8. For each iteration and
+On the client PC the Velocity of the ART said 60 where Jira's `status CHANGED TO "Terminé" DURING` the period said 8. For each period and
 team this table gives the figures that tell the causes apart, all read in the intervals of StatusIntervals (the changelog as visits of statuses):
 
-* Velocity: the items of the team done in the iteration (DoneUtc in [Start, End), as the chart); VelocityFeatures: of which the types of
+* Velocity: the items of the team done in the period (DoneUtc in [Start, End), as the chart); VelocityFeatures: of which the types of
   Config.FeatureTypes (the rows of the ART: every item of the ART is a Feature);
-* CreatedDone: items that are done in the iteration because they were CREATED in an end status (their first interval, still open): there is
+* CreatedDone: items that are done in the period because they were CREATED in an end status (their first interval, still open): there is
   no status change in the changelog for them;
-* ChangedToEnd: the status changes INTO an end status (IsEnd = 1) in the iteration, per change (what Jira's JQL counts, one more for an item that
+* ChangedToEnd: the status changes INTO an end status (IsEnd = 1) in the period, per change (what Jira's JQL counts, one more for an item that
   closes twice); ChangedToEndFeatures: of which the Feature types; ReopenedLater: those changes that the item left again (they are not its DoneUtc);
 * Gap = Velocity - CreatedDone - (ChangedToEnd - ReopenedLater): 0 whenever the table explains the Velocity (a control);
 * Reason (AL, 2026-11-24): why the Velocity differs from Jira's count of the changes into an end status (`status CHANGED TO ... DURING`, which
@@ -18,12 +18,12 @@ Excel: the table VelocityCheck (formulas.VELOCITYCHECK_COLUMNS).
 from dataclasses import dataclass
 
 from jira2dashboard.flow.itemflow import ItemFlow
-from jira2dashboard.flow.model import FlowIssue, Iteration, Rules
+from jira2dashboard.flow.model import FlowIssue, Period, Rules
 
 
 @dataclass(frozen=True)
 class VelocityCheck:
-    iteration: str
+    period: str
     team: str
     velocity: int
     velocity_features: int
@@ -50,19 +50,19 @@ def velocity_reason(velocity: int, created_done: int, reopened_later: int) -> st
     return "; ".join(p for p in parts if p)
 
 
-def velocity_check(issues: list[FlowIssue], items: list[ItemFlow], iteration: Iteration, team: str, rules: Rules,
+def velocity_check(issues: list[FlowIssue], items: list[ItemFlow], period: Period, team: str, rules: Rules,
                    feature_types: frozenset[str]) -> VelocityCheck:
-    """One row: `items[n]` is the ItemFlow of `issues[n]`. Counts, so an iteration with nothing gives 0 (never not computable)."""
+    """One row: `items[n]` is the ItemFlow of `issues[n]`. Counts, so an period with nothing gives 0 (never not computable)."""
     velocity = velocity_features = created = changed = changed_features = reopened = 0
     for issue, item in zip(issues, items):
         if item.team != team:
             continue
         feature = issue.type in feature_types
-        if iteration.contains(item.done):
+        if period.contains(item.done):
             velocity += 1
             velocity_features += feature
         for visit in item.intervals:
-            if not rules.rule(issue.workflow, visit.status).is_end or not iteration.contains(visit.entered):
+            if not rules.rule(issue.workflow, visit.status).is_end or not period.contains(visit.entered):
                 continue
             if visit.seq == 1:
                 created += visit.is_open                         # created in an end status and still there: done at its creation
@@ -70,5 +70,5 @@ def velocity_check(issues: list[FlowIssue], items: list[ItemFlow], iteration: It
                 changed += 1
                 changed_features += feature
                 reopened += not visit.is_open
-    return VelocityCheck(iteration.name, team, velocity, velocity_features, created, changed, changed_features, reopened,
+    return VelocityCheck(period.name, team, velocity, velocity_features, created, changed, changed_features, reopened,
                          velocity - created - (changed - reopened))

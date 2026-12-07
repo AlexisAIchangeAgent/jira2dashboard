@@ -1,16 +1,16 @@
-"""The accounting of the flow metrics (flow/metric_checks.py), iteration by iteration and team by team (AL, 2026-11-22). Every figure is typed by hand
-from the small tickets below (iteration I1 = 05-01 .. 05-11, End excluded; the Feature workflow of params/workflows.md: Nouveau, En analyse = start, ...,
+"""The accounting of the flow metrics (flow/metric_checks.py), PI by PI and team by team (AL, 2026-11-22). Every figure is typed by hand
+from the small tickets below (period I1 = 05-01 .. 05-11, End excluded; the Feature workflow of params/workflows.md: Nouveau, En analyse = start, ...,
 Terminé = end).
 """
 import datetime as dt
 
 from jira2dashboard.flow import metric_checks as MC
 from jira2dashboard.flow.itemflow import item_flow
-from jira2dashboard.flow.metrics import team_iteration_metrics
-from jira2dashboard.flow.model import Change, FlowIssue, Iteration, Rules, StatusRule
+from jira2dashboard.flow.metrics import team_period_metrics
+from jira2dashboard.flow.model import Change, FlowIssue, Period, Rules, StatusRule
 
-I1 = Iteration("I1", dt.datetime(2025, 5, 1), dt.datetime(2025, 5, 11))
-EMPTY = Iteration("I9", dt.datetime(2025, 9, 1), dt.datetime(2025, 9, 11))
+I1 = Period("I1", dt.datetime(2025, 5, 1), dt.datetime(2025, 5, 11))
+EMPTY = Period("I9", dt.datetime(2025, 9, 1), dt.datetime(2025, 9, 11))
 RULES = Rules.from_params()
 NO_START = Rules({k: StatusRule(r.category, False, r.is_end, r.is_free) for k, r in RULES._rows.items()})
 AS_OF = dt.datetime(2025, 12, 1)
@@ -36,10 +36,10 @@ ISSUES = [
 ]
 
 
-def check(rules=RULES, iteration=I1, team="ART", metric=None):
+def check(rules=RULES, period=I1, team="ART", metric=None):
     items = [item_flow(i, AS_OF, rules) for i in ISSUES]
-    metric = metric or team_iteration_metrics(items, team, iteration, "A", AS_OF)
-    return MC.flow_time_check(ISSUES, items, iteration, team, rules, metric)
+    metric = metric or team_period_metrics(items, team, period, "A", AS_OF)
+    return MC.flow_time_check(ISSUES, items, period, team, rules, metric)
 
 
 def test_the_done_items_are_the_counted_ones_and_the_left_out_ones_each_under_one_reason():
@@ -60,13 +60,13 @@ def test_a_done_item_that_went_back_to_the_backlog_after_its_start_is_told_apart
     back = ticket("B-1", [("2025-05-02T00:00", "En analyse"), ("2025-05-03T00:00", "Nouveau"), ("2025-05-06T00:00", "Terminé")])
     issues = [back, ISSUES[3]]
     items = [item_flow(i, AS_OF, RULES) for i in issues]
-    got = MC.flow_time_check(issues, items, I1, "ART", RULES, team_iteration_metrics(items, "ART", I1, "A", AS_OF))
+    got = MC.flow_time_check(issues, items, I1, "ART", RULES, team_period_metrics(items, "ART", I1, "A", AS_OF))
     assert (got.excl_never_started, got.excl_back_to_backlog, got.counted, got.gap) == (1, 1, 0, 0)
     assert got.reason == "all 2 done items left out: 1 never entered the start status, 1 back to the backlog after the start"
 
 
 def test_an_iteration_with_nothing_done_says_so():
-    assert check(iteration=EMPTY) == MC.FlowTimeCheck("I9", "ART", 0, 0, 0, 0, 0, 0, 0, "no item done in the PI")
+    assert check(period=EMPTY) == MC.FlowTimeCheck("I9", "ART", 0, 0, 0, 0, 0, 0, 0, "no item done in the PI")
 
 
 def test_another_team_is_counted_apart():
@@ -76,7 +76,7 @@ def test_another_team_is_counted_apart():
 def test_a_wrong_count_of_the_metric_shows_in_the_gap():
     """The Gap compares two paths: the done items counted from the intervals minus the left out ones, and the count of Metrics."""
     items = [item_flow(i, AS_OF, RULES) for i in ISSUES]
-    right = team_iteration_metrics(items, "ART", I1, "A", AS_OF)
+    right = team_period_metrics(items, "ART", I1, "A", AS_OF)
     wrong = right.__class__(**{**right.__dict__, "flow_time_count": 3})
     assert check(metric=wrong).gap == -1
 
@@ -100,10 +100,10 @@ EFF = [ticket("E-1", [("2025-05-02T00:00", "Analyse"), ("2025-05-03T00:00", "Att
        ticket("E-2", [("2025-05-02T00:00", "Analyse"), ("2025-05-03T00:00", "Fini")])]          # E-1: 3 active days, 1 wait; E-2: 1 active day
 
 
-def efficiency(issues=EFF, rules=WAIT_RULES, iteration=I1, metric=None):
+def efficiency(issues=EFF, rules=WAIT_RULES, period=I1, metric=None):
     items = [item_flow(i, AS_OF, rules) for i in issues]
-    metric = metric or team_iteration_metrics(items, "ART", iteration, "A", AS_OF, rules.waits)
-    return MC.flow_efficiency_check(items, iteration, "ART", rules, metric)
+    metric = metric or team_period_metrics(items, "ART", period, "A", AS_OF, rules.waits)
+    return MC.flow_efficiency_check(items, period, "ART", rules, metric)
 
 
 def test_the_active_and_wait_days_of_the_counted_items_give_the_efficiency_of_metrics():
@@ -123,9 +123,9 @@ def test_time_in_a_status_no_rule_knows_is_counted_and_said():
 
 
 def test_nothing_counted_and_a_wrong_efficiency_of_metrics():
-    assert efficiency(iteration=EMPTY).reason == MC.NOTHING_COUNTED
+    assert efficiency(period=EMPTY).reason == MC.NOTHING_COUNTED
     items = [item_flow(i, AS_OF, WAIT_RULES) for i in EFF]
-    right = team_iteration_metrics(items, "ART", I1, "A", AS_OF, True)
+    right = team_period_metrics(items, "ART", I1, "A", AS_OF, True)
     assert efficiency(metric=right.__class__(**{**right.__dict__, "flow_efficiency": 0.5})).gap == 0.3
 
 
@@ -133,10 +133,10 @@ def test_nothing_counted_and_a_wrong_efficiency_of_metrics():
 # Mode A, a snapshot at midnight of D + 1, the entry included: D = 05-01 to 05-04 hold E-1 (Fini at 05-06 00:00), D = 05-01 holds E-2 (Fini at
 # 05-03 00:00): 5 item-days over the 10 days of I1.
 
-def load(rules=WAIT_RULES, iteration=I1, as_of=AS_OF, metric=None):
+def load(rules=WAIT_RULES, period=I1, as_of=AS_OF, metric=None):
     items = [item_flow(i, as_of, rules) for i in EFF]
-    metric = metric or team_iteration_metrics(items, "ART", iteration, "A", as_of, rules.waits, rules.has_start("Feature"))
-    return MC.flow_load_check(items, iteration, "ART", rules, "A", as_of, metric)
+    metric = metric or team_period_metrics(items, "ART", period, "A", as_of, rules.waits, rules.has_start("Feature"))
+    return MC.flow_load_check(items, period, "ART", rules, "A", as_of, metric)
 
 
 def test_the_days_the_snapshots_and_the_load_recounted_give_the_figures_of_metrics():
@@ -152,7 +152,7 @@ def test_no_start_status_and_no_day_before_asof_are_the_two_reasons():
 
 def test_a_wrong_load_at_the_end_of_metrics_shows_in_the_gap():
     items = [item_flow(i, AS_OF, WAIT_RULES) for i in EFF]
-    right = team_iteration_metrics(items, "ART", I1, "A", AS_OF)
+    right = team_period_metrics(items, "ART", I1, "A", AS_OF)
     assert load(metric=right.__class__(**{**right.__dict__, "flow_load_end": 2})).gap == -2.0
 
 
@@ -172,7 +172,7 @@ def typed(key, work_type):
 
 def distribution(issues, field="customfield_1"):
     items = [item_flow(i, AS_OF, RULES) for i in issues]
-    metric = team_iteration_metrics(items, "ART", I1, "A", AS_OF)
+    metric = team_period_metrics(items, "ART", I1, "A", AS_OF)
     return MC.flow_distribution_check(items, I1, "ART", metric, field)
 
 
@@ -186,11 +186,11 @@ def test_every_done_item_unmapped_says_why_and_nothing_done_is_not_computable():
     assert distribution([typed("D-1", None)], field="\u00a0\t\n").note.endswith(MC.NO_WORK_TYPE_FIELD)     # blanks the formula leaves out
     assert distribution([typed("D-1", "Story")]).note == "every done item is Unmapped: no known work type (Feature, Enabler, Defect, Autre)"
     items = []
-    assert MC.flow_distribution_check(items, I1, "ART", team_iteration_metrics(items, "ART", I1, "A", AS_OF), "x").reason == MC.NO_ITEM
+    assert MC.flow_distribution_check(items, I1, "ART", team_period_metrics(items, "ART", I1, "A", AS_OF), "x").reason == MC.NO_ITEM
 
 
 
-# --- the tickets in process at the end of each iteration (the 4th list of MetricItems) ---------------------------------------------------------
+# --- the tickets in process at the end of each period (the 4th list of MetricItems) ---------------------------------------------------------
 
 def test_the_tickets_in_process_at_the_end_are_those_flowloadcheck_counts_and_none_where_it_is_not_computable():
     """Mode A, AsOf 05-15. I1 ends at 05-11 00:00 (10 measured days): E-1 (done 05-06) and E-2 (done 05-03) are no longer in process, O-1 (in
@@ -203,13 +203,13 @@ def test_the_tickets_in_process_at_the_end_are_those_flowloadcheck_counts_and_no
     issues = EFF + [open_one, beta]
     as_of = dt.datetime(2025, 5, 15)
     items = [item_flow(i, as_of, rules) for i in issues]
-    i2 = Iteration("I2", dt.datetime(2025, 5, 11), dt.datetime(2025, 5, 21))
+    i2 = Period("I2", dt.datetime(2025, 5, 11), dt.datetime(2025, 5, 21))
     got = MC.in_process_at_end(items, [(I1, "ART"), (i2, "ART"), (I1, "Beta")], rules, "A", as_of)
     assert got == [("I1", I1.start, "ART", "O-1", "Feature", "Feature"), ("I1", I1.start, "Beta", "B-1", "Feature", "Feature"),
                    ("I2", i2.start, "ART", "O-1", "Feature", "Feature")]                                 # each team its own tickets
-    for iteration in (I1, i2):
-        metric = team_iteration_metrics(items, "ART", iteration, "A", as_of, True, True)
-        assert MC.flow_load_check(items, iteration, "ART", WAIT_RULES, "A", as_of, metric).at_end == 1
+    for period in (I1, i2):
+        metric = team_period_metrics(items, "ART", period, "A", as_of, True, True)
+        assert MC.flow_load_check(items, period, "ART", WAIT_RULES, "A", as_of, metric).at_end == 1
     no_start = Rules({**WAIT_RULES._rows, ("Feature", "Analyse"): rule("Active")})
     assert MC.in_process_at_end(items, [(I1, "ART")], no_start, "A", as_of) == []
 
@@ -218,7 +218,7 @@ def test_the_tickets_in_process_at_the_end_are_those_flowloadcheck_counts_and_no
 # --- the cause of a point: the Reason without its counts (the note under the charts counts the points by cause) --------------------------------
 
 def test_the_cause_of_a_flow_time_point_is_its_largest_reason_without_the_counts():
-    assert check().cause == "" and check(iteration=EMPTY).cause == MC.NO_ITEM
+    assert check().cause == "" and check(period=EMPTY).cause == MC.NO_ITEM
     assert check(NO_START).cause == "every done item left out, mostly: no start status in the rules (no status in progress, or a start status of Config_from_user that Jira does not know)"     # 3 of 4
     assert MC.FlowTimeCheck("I", "T", 5, 2, 0, 3, 0, 0, 0, "x").cause == "every done item left out, mostly: never entered the start status"
     assert MC.FlowTimeCheck("I", "T", 5, 1, 0, 1, 3, 0, 0, "x").cause.endswith("back to the backlog after the start")

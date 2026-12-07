@@ -19,7 +19,7 @@ from jira2dashboard.cli.args import parser
 from jira2dashboard.excel import com
 from jira2dashboard.params import controls
 from jira2dashboard.flow import dashboard_spec as D
-from jira2dashboard.flow.model import Iteration
+from jira2dashboard.flow.model import Period
 from jira2dashboard.mockjira.anomalies import EARLIER_PI, PI, PI_WINDOW
 from jira2dashboard.mockjira import scenarios
 from jira2dashboard.mockjira.dataset import FieldIds, Scenario
@@ -37,7 +37,7 @@ FIELD_IDS = {"StoryPointsField": "story_points", "BusinessValueField": "business
              "TargetEndField": "target_end"}          # Config parameter of a data check -> attribute of FieldIds
 # the two PIs the generator draws (AL, 2026-11-12: two bars on Feature Predictability), one after the other (AL, 2026-12-06: every metric is
 # per PI): the earlier one, then the PI of the anomalies, whose window holds their sprints (DC18)
-PIS = [Iteration(*EARLIER_PI), Iteration(PI, *PI_WINDOW)]
+PIS = [Period(*EARLIER_PI), Period(PI, *PI_WINDOW)]
 ROWS = "A2:C200"                                      # the rows of PIs that the copy rewrites
 
 
@@ -87,7 +87,7 @@ def write_params_book(path: Path, url: str, values: dict[str, str] | None = None
     return write_xlsx(path, params_book(url, values, scenario))
 
 
-def write_pis(ws, pis: list[Iteration]) -> None:
+def write_pis(ws, pis: list[Period]) -> None:
     """Rows PI | Start | End of the sheet PIs; the rows of an earlier run are cleared first."""
     ws.Range(ROWS).ClearContents()
     for row, pi in enumerate(pis, start=2):

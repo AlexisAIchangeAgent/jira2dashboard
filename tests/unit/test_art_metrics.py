@@ -103,7 +103,7 @@ def test_each_deferred_feature_is_deferred_during_its_iteration_and_keeps_its_it
     issue = features[number]
     assert issue.status == "deferred"
     assert iteration_of(at_status(issue, "deferred")) == label
-    assert issue.iteration == label                                              # the Iteration field stays
+    assert issue.iteration == label                                              # the Period field stays
     assert not any(c.to_status == "released" for c in issue.changes)
 
 

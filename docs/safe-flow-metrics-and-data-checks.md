@@ -20,6 +20,10 @@ Labels: **SAFe** = definition from the SAFe framework site; **Documented** = Atl
 - Stories are linked to features through the **parent** field (as far as known; the extraction keeps
   parent, issue links and sub-tasks as they are, so the analysis can show the real situation).
 - Metrics focus: Features (Program), Stories and Tasks (teams). Sub-tasks are extracted for integrity checks.
+- **Since 2026-12-06 (AL): the JQL is the Config `Filter` alone and there is no sheet of projects.** A ticket whose type is in
+  `FeatureTypes` is a Feature (team `ART`, workflow `Feature`), whatever its project; any other ticket counts in the team of its
+  project key (workflow `Team`). **Every metric is per PI** (the sheet `PIs`; no sheet of iterations): a PI whose dates cannot be
+  read is left out and named by the health field, never a stop.
 - All teams share **one workflow** (`Team`). Features have **one workflow** of their own (`Feature`). Statuses
   and moves (Jira UI, French) are defined **in the workbook, never in code**, on two sheets.
 
@@ -128,7 +132,7 @@ One row per column of the extract: which metric or check uses it and what is wro
 
 | Extract | Logical | Type | CanBeEmpty | UsedBy | Role | IfMissing | Status |
 |---|---|---|---|---|---|---|---|
-| Projet | Project | text | no | team mapping (Config), every metric per team; DC14 (needs `Team`, not in the extract) | Required | no team split; DC14 not computable | Yes |
+| Projet | Project | text | no | the team of a ticket that is not a Feature (its project key), every metric per team | Required | no team split | Yes |
 | Cle | Key | text | no | join key of all tables, traceability | Required | nothing computable | Yes |
 | Type | IssueType | text | no | DC01, DC02, Flow Velocity per type | Required | no per-type metric | Yes |
 | TypeCategorie | WorkType | text (`Feature`, `Enabler`, `Autre`, `Defect`) | no | Flow Distribution | Required | Flow Distribution not computable | Yes |
@@ -192,7 +196,7 @@ so a reviewer can check them. All dates are UTC. Durations are calendar days (we
 Write these as **Excel formulas** (structured references on tables), not VBA-computed constants, so the user
 can click a cell and see how it is computed. VBA only writes the raw tables (`StatusIntervals`, issues).
 
-### 2.2 Metric formulas (per team, per type, per period: iteration or PI from Config)
+### 2.2 Metric formulas (per team, per type, per PI of the sheet `PIs`: PeriodStart and PeriodEnd are its Start and End)
 
 | Metric | Formula | Inputs to show next to it |
 |---|---|---|
@@ -238,7 +242,7 @@ The JQL is a starting point: field names differ per site; take the real ids from
 | DC11 | Story without story points in an active or future sprint | Blocker for capacity | Plans capacity, velocity in points | Story, sprint state active/future, points empty | `issuetype = Story AND sprint in (openSprints(), futureSprints()) AND cf[POINTS] is EMPTY` |
 | DC12 | Story points on sub-tasks | Major | Double counting | sub-task with points | `issuetype in subTaskIssueTypes() AND cf[POINTS] is not EMPTY` |
 | DC13 | No Team value | Blocker for Plans | Capacity per team, filters | `Team` empty on Story/Task/Feature | `project in (TEAMS) AND cf[TEAM] is EMPTY` (check the real JQL name of the Team field) |
-| DC14 | Team value does not match the team project | Major | Wrong capacity | Team field vs Config project -> team | (Excel only) |
+| DC14 | Retired on 2026-12-06 (no sheet of projects to compare the Team field with) | - | - | - | - |
 | DC15 | In progress without sprint | Major | Sprint-based scheduling | status category In progress, sprint empty | `project in (TEAMS) AND statusCategory = "In Progress" AND sprint is EMPTY` |
 | DC16 | Carried over 2+ sprints | Minor (signal) | Predictability, overload | count of sprint values in changelog per issue >= 3 | `sprint in closedSprints() AND statusCategory != Done` (approximate) |
 | DC17 | Feature without PI value | Blocker for PI views | PI planning, predictability | Feature with PI custom field empty | `issuetype = Feature AND cf[PI] is EMPTY` |
@@ -262,7 +266,7 @@ saved filters (`DQ DC01 ...`) can be compared.
 
 Copilot must produce a list of what is missing to steer the train:
 
-1. **Missing objects**: PI Objective items (none today), PI / iteration calendar (Config table if not in Jira),
+1. **Missing objects**: PI Objective items (none today), PI calendar (the sheet `PIs`: Jira has no API for PI dates),
    active/wait status categories (statuses 2 to 7), feature types list.
 2. **Missing fields** (per team and type, with fill rate): Team, Sprint, Story points, Parent, PI,
    Target start, Target end, Business value (on objectives), Fix version, Resolution date.

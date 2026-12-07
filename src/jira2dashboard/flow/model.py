@@ -191,7 +191,7 @@ class Interval:
 
 
 @dataclass(frozen=True)
-class Iteration:
+class Period:
     """A period of the metrics: a PI of the sheet PIs with good dates (AL, 2026-12-06: no more iterations). Half-open: start <= date < end."""
     name: str
     start: dt.datetime
@@ -201,10 +201,10 @@ class Iteration:
         return moment is not None and self.start <= moment < self.end
 
 
-def periods(pis: dict) -> list["Iteration"]:
+def periods(pis: dict) -> list["Period"]:
     """The periods of every metric (AL, 2026-12-06): the PIs whose dates are good (CheckSettings.pis), in the order of ordered_pis; [] when there
     is none (the tables then have one row per team, every figure a gap: modFlowBuild.MetricPeriods)."""
-    return [Iteration(name, start, end) for name, (start, end) in ordered_pis(pis) if start is not None and end is not None]
+    return [Period(name, start, end) for name, (start, end) in ordered_pis(pis) if start is not None and end is not None]
 
 
 def days_between(start: dt.datetime, end: dt.datetime) -> float:

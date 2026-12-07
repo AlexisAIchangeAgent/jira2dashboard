@@ -30,7 +30,7 @@ class FieldIds:
     sprint: str | None = "customfield_10020"
     target_start: str | None = "customfield_10401"
     target_end: str | None = "customfield_10402"
-    iteration: str | None = None       # the Iteration field of a scenario that has one (art-metrics); None = no such field
+    iteration: str | None = None       # the Period field of a scenario that has one (art-metrics); None = no such field
 
     def catalog(self) -> list[dict]:
         """GET /rest/api/3/field: system and custom fields (id, name, custom, schema). A field of this fake Jira set to None is left out."""
@@ -161,7 +161,7 @@ class Issue:
     key_changes: tuple[dt.datetime, ...] = ()      # moves between projects (the key changed)
     resolution_override: tuple[dt.datetime | None] | None = None    # anomaly: (resolved at,) or (None,) = no resolution date
     field_changes: tuple[FieldChange, ...] = ()    # history of the other fields; the current value is the last one (art-metrics)
-    iteration: str | None = None                   # value of the Iteration field (FieldIds.iteration)
+    iteration: str | None = None                   # value of the Period field (FieldIds.iteration)
 
     @property
     def status(self) -> str:
@@ -220,8 +220,8 @@ class Scenario:
     (the PIs; the parameter sheets are in dataset.sheets)."""
     name: str
     dataset: Dataset
-    pis: tuple                         # flow.model.Iteration, in order
-    iterations: tuple                  # flow.model.Iteration, in order: the calendar the data of the scenario is laid on (no sheet)
+    pis: tuple                         # flow.model.Period, in order
+    iterations: tuple                  # flow.model.Period, in order: the calendar the data of the scenario is laid on (no sheet)
     port: int = 8099                   # the port of its own fake Jira instance (the generic one keeps 8099)
 
 
