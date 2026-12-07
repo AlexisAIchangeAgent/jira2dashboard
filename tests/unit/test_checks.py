@@ -9,7 +9,7 @@ from jira2dashboard.flow import check_formulas as C
 from jira2dashboard.flow import formulas as F
 from jira2dashboard.flow.checks import CHECKS, FILL_FIELDS, IDS, PER_ISSUE, CheckSettings, Moves, fill_rates, pi_window, run_checks
 from jira2dashboard.flow.model import Change, FlowIssue, Rules
-from jira2dashboard.mockjira.anomalies import known_anomalies, with_anomalies
+from jira2dashboard.mockjira.anomalies import PI, PI_WINDOW, known_anomalies, with_anomalies
 from jira2dashboard.mockjira.flow_adapter import to_flow_issues
 from jira2dashboard.mockjira.generator import generate
 from jira2dashboard.params.model import load_all
@@ -22,7 +22,7 @@ FIELD_PARAMETERS = ("StoryPointsField", "BusinessValueField", "PIField", "TeamFi
 CONFIGURED = CheckSettings(
     parent_types=frozenset({"Story", "Task"}), feature_types=frozenset({"Feature"}), subtask_types=frozenset({"Sub-task"}),
     points_types=frozenset({"Story"}), fields={name: f"customfield_{n}" for n, name in enumerate(FIELD_PARAMETERS)},
-    fill_threshold=90, pis={"PI#01-2026": (D(2026, 6, 1), D(2026, 12, 31))})
+    fill_threshold=90, pis={"PI#01-2026": (D(2026, 6, 1), D(2026, 12, 31)), PI: PI_WINDOW})     # PI: that of the known anomalies
 UNCONFIGURED = dataclasses.replace(CONFIGURED, fields={}, pis={})
 
 
@@ -137,7 +137,7 @@ def test_dc18_compares_the_sprints_of_the_children_with_the_dates_of_the_pi(rule
     one_digit = dataclasses.replace(CONFIGURED, pis={"PI#4.1-2024": (D(2026, 6, 1), D(2026, 12, 31))})
     assert "DC18" in failed(rules, moves, [feature(pi="PI#4.1-2024"), outside], one_digit)["F-1"]
     assert pi_window(CONFIGURED.pis, "PI#01-2026") == pi_window(CONFIGURED.pis, "Pi#01-2026") == (D(2026, 6, 1), D(2026, 12, 31))
-    assert pi_window(CONFIGURED.pis, None) is None and pi_window(CONFIGURED.pis, "PI#02-2026") is None
+    assert pi_window(CONFIGURED.pis, None) is None and pi_window(CONFIGURED.pis, "PI#03-2026") is None
 
 
 def test_dc19_and_dc20_use_the_target_dates(rules, moves):
@@ -268,18 +268,24 @@ def test_the_settings_come_from_the_config_and_pis_sheets():
     assert set(settings.fields) == set(FIELD_PARAMETERS) and not any(settings.fields.values())   # client values stay empty
 
 
-def test_a_pi_without_dates_is_not_a_window_but_the_sheet_pis_still_has_rows():
-    """AL, 2026-11-25: a PI with no Start and no End is left out of the windows (DC18 never judges its Features, the metrics treat it as a PI the
-    sheet lacks) and kept by name for the health field; DC18 stays ready, as the workbook's COUNTA of the sheet PIs counts that row."""
-    sheets = [s if s.name != "PIs" else dataclasses.replace(s, rows=(("PI#01-2026", "2026-06-01", "2026-12-31"), ("PI#02-2026", None, None),
-                                                                      ("PI#03-2026", "", " ")))
-              for s in load_all()]
-    settings = CheckSettings.from_params(sheets)
+def test_a_pi_whose_dates_cannot_be_read_is_not_a_window_but_the_sheet_pis_still_has_rows():
+    """AL, 2026-11-25 then 2026-12-06: a PI whose dates cannot be read (none, one only, End before Start...) is left out of the windows (DC18 never
+    judges its Features, the metrics treat it as a PI the sheet lacks) and kept with why for the health field; without a PI of good dates DC18 is
+    not computable, as the workbook counts the dates of the keys of Metrics. A first row that is not PI | Start | End reads no PI and is kept for the
+    health field."""
+    def settings_of(rows, header=("PI", "Start", "End")):
+        sheets = [s if s.name != "PIs" else dataclasses.replace(s, header=header, rows=rows) for s in load_all()]
+        return CheckSettings.from_params(sheets)
+    settings = settings_of((("PI#01-2026", "2026-06-01", "2026-12-31"), ("PI#02-2026", None, None), ("PI#03-2026", "", " "),
+                            ("PI#04-2026", "2026-06-01", None)))
     assert settings.pis == {"PI#01-2026": (D(2026, 6, 1), D(2026, 12, 31))}
-    assert settings.undated_pis == ("PI#02-2026", "PI#03-2026")
-    only_undated = dataclasses.replace(settings, pis={}, fields=CONFIGURED.fields)
-    assert only_undated.ready(next(c for c in CHECKS if c.id == "DC18"))
-    assert not dataclasses.replace(only_undated, undated_pis=()).ready(next(c for c in CHECKS if c.id == "DC18"))
+    assert settings.left_out_pis == (("PI#02-2026", "no dates"), ("PI#03-2026", "no dates"), ("PI#04-2026", "one date only"))
+    assert settings.pis_header == ()
+    dc18 = next(c for c in CHECKS if c.id == "DC18")
+    assert dataclasses.replace(settings, fields=CONFIGURED.fields).ready(dc18)
+    assert not dataclasses.replace(settings, pis={}, fields=CONFIGURED.fields).ready(dc18)          # left out only: no window to judge
+    wrong = settings_of((), ("Name", "Start", "End"))                      # params_book.sheet_from_grid keeps the header found and no row
+    assert (wrong.pis, wrong.left_out_pis, wrong.pis_header) == ({}, (), ("Name", "Start", "End"))
 
 
 def test_the_known_anomalies_fail_exactly_the_checks_they_were_written_for(rules, moves):

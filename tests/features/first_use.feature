@@ -36,15 +36,6 @@ Fonctionnalité: Première utilisation du classeur
     Et le faux Jira n'a reçu aucune requête
 
   @excel
-  Scénario: Un en-tête faux de la feuille Iterations arrête le calcul et le Dashboard dit quel en-tête taper
-    Soit un faux Jira avec 30 tickets générés avec les projets des paramètres
-    Et le classeur à livrer dont la feuille Config pointe sur ce faux Jira avec FlowLoadMode "A"
-    Quand l'en-tête de la colonne des libellés de la feuille Iterations est "Iteration label"
-    Et je clique sur le bouton « 2. Compute the metrics »
-    Alors l'état du tableau de bord donne le code J2D-CFG-014 et, sur une seule ligne, le message qui nomme l'en-tête à taper
-    Et le faux Jira n'a reçu aucune requête
-
-  @excel
   Scénario: Un mauvais compte arrête les boutons avant de lire Jira, garde les résultats et dit de vérifier Config_from_user
     Soit un faux Jira de 30 tickets qui sert un mauvais compte comme Jira Cloud, en visiteur inconnu aux listes vides
     Et le classeur à livrer dont la feuille Config pointe sur ce faux Jira avec FlowLoadMode "A"

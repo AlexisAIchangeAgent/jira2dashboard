@@ -35,14 +35,14 @@ End Function
 
 Public Sub ExtractAndCompute(Optional ByVal fromButton As Boolean = False)
     ' The optional argument keeps this Sub out of the Alt+F8 list: only the buttons (with their error handler) are for users.
-    ' Everything comes from the workbook: Config (connection, proxy, Filter, as-of date), Iterations, PIs, Workflows.
+    ' Everything comes from the workbook: Config (connection, proxy, Filter, as-of date), PIs, Workflows.
     Dim num As Long, desc As String
     If mBusy Then Err.Raise vbObjectError + 611, "ExtractAndCompute", "An extraction is already running: wait for it or cancel it."
     On Error GoTo Failed
     mBusy = True                                   ' a click during a DoEvents must not start a second job
     LogRunStart "macro ExtractAndCompute", LogLevelSetting()
     LogParameters ThisWorkbook                     ' the inputs of the run (no value of the client: modLog.ParameterShown)
-    Application.StatusBar = "Reading Jira..."     ' no check of Iterations or PIs before Jira (AL, 2026-12-06): the extraction is never blocked by them
+    Application.StatusBar = "Reading Jira..."     ' no check of the PIs before Jira (AL, 2026-12-06): the extraction is never blocked by them
     ExtractFlowData                                ' empties the old results only once Jira has answered
     Application.StatusBar = "Computing the metrics..."
     ComputeMetricsCore
@@ -143,8 +143,8 @@ Private Sub ComputeMetricsCore()
 End Sub
 
 Private Sub CheckComputeInputs()
-    ' The mandatory values of the metrics, AsOf readable, Iterations, PIs, the modes: errors before any change. Never before an extraction (AL,
-    ' 2026-12-06): reading Jira does not need them.
+    ' The mandatory values of the metrics, AsOf readable, the modes: errors before any change. Never before an extraction (AL, 2026-12-06):
+    ' reading Jira does not need them. Nothing about the PIs stops it: a PI whose dates cannot be read is left out, and the status says why.
     Dim asOf As Variant
     RequireMandatory ThisWorkbook.Worksheets(SheetName("Config")), COMPUTE_PARAMETERS
     asOf = AsOfFromConfig(ThisWorkbook.Worksheets(SheetName("Config")))

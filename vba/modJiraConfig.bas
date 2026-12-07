@@ -21,7 +21,6 @@ Private Const PROJECTS_PER_PAGE As Long = 50
 Private Const TYPES_PER_PREVIEW As Long = 25         ' API limit of workflows/preview
 Private Const MAX_PAGES As Long = 100
 Private Const FIELDS_PER_PAGE As Long = 100          ' createmeta page size
-Private Const BOARDS_PER_PAGE As Long = 50           ' API limit of board and of board/sprint
 Private Const STATUSES_PER_PAGE As Long = 200        ' API limit of statuses/search
 
 Public Function ReadJiraConfiguration(ByVal cfg As Object, ByVal keys As Collection, ByVal wb As Object, _
@@ -100,7 +99,7 @@ Public Function FilterProjectKeys(ByVal cfg As Object, ByVal wb As Object) As Co
     ' The projects whose configuration is read (AL, 2026-12-06: no sheet Projects): those of the tickets of the sheet Issues when an extraction wrote
     ' it, else those of the tickets the Filter of the sheet Config returns (a search that asks for the field project only; an empty Filter: 608). Each
     ' once, in the order of the tickets. The keys come from Jira itself, so none can be mistyped.
-    Cov "JCF51"
+    Cov "JCF49"
     Dim out As New Collection, seen As Object, issues As New Collection, names As Object, token As String, isLast As Boolean, issue As Variant
     Dim key As String, pages As Long, ws As Object, data As Variant, last As Long, c As Long, r As Long, jql As String
     Set seen = CreateObject("Scripting.Dictionary")
@@ -117,7 +116,7 @@ Public Function FilterProjectKeys(ByVal cfg As Object, ByVal wb As Object) As Co
             Next r
         End If
     End If
-    If out.Count > 0 Then Cov "JCF52": Exit Function
+    If out.Count > 0 Then Cov "JCF50": Exit Function
     RequireMandatory wb.Worksheets(SheetName("Config")), "Filter"
     jql = ExtractionJql(wb.Worksheets(SheetName("Config")))
     Set names = CreateObject("Scripting.Dictionary")
@@ -492,82 +491,21 @@ Private Function YesNo(ByVal value As Variant) As String
     If IsTrue(value) Then YesNo = "Yes" Else YesNo = "No"
 End Function
 
-Public Function BoardsUrl(ByVal baseUrl As String, ByVal projectKey As String, ByVal startAt As Long) As String
-    BoardsUrl = baseUrl & "/rest/agile/1.0/board?projectKeyOrId=" & UrlEncode(projectKey) & "&type=scrum&startAt=" & startAt & _
-                "&maxResults=" & BOARDS_PER_PAGE
-End Function
-
-Public Function SprintsUrl(ByVal baseUrl As String, ByVal boardId As String, ByVal startAt As Long) As String
-    SprintsUrl = baseUrl & "/rest/agile/1.0/board/" & UrlEncode(boardId) & "/sprint?state=active,closed,future&startAt=" & startAt & _
-                 "&maxResults=" & BOARDS_PER_PAGE
-End Function
-
-Private Function TryJiraPage(ByVal cfg As Object, ByVal url As String, ByRef page As Object, ByVal what As String) As Boolean
-    ' One page of the agile API. False when the account may not read it (no Jira Software right: 401, 403, 404) or when the board
-    ' has no sprints (400, a Kanban board): the other boards are still read.
-    Dim resp As Object
-    Set resp = HttpRequest(cfg, "GET", url)
-    If IsNotAllowed(resp("Status")) Or resp("Status") = 400 Then Cov "JCF38": Exit Function
-    CheckStatus resp, what
-    RequireJson resp, what
-    Set page = JsonParse(resp("Text"))
-    TryJiraPage = True
-End Function
-
 Public Function UserFieldIds(ByVal cfg As Object) As Object
     ' The ids of the fields that hold a person (schema.type or schema.items = user: assignee, reporter, a custom people picker): the
     ' sheet Changelog keeps no value for them (a name is personal data). The call never stops the run: an answer that is not 200, or
     ' not readable, gives none, and the fixed list of modFlow (assignee, reporter, creator) still applies.
-    Cov "JCF39"
+    Cov "JCF37"
     Dim out As Object, resp As Object, f As Variant
     Set out = CreateObject("Scripting.Dictionary")
     Set UserFieldIds = out
     Set resp = HttpRequest(cfg, "GET", cfg("BaseUrl") & "/rest/api/3/field")
-    If resp("Status") <> 200 Then Cov "JCF40": Exit Function
+    If resp("Status") <> 200 Then Cov "JCF38": Exit Function
     On Error Resume Next
     For Each f In AsList(JsonParse(resp("Text")))
         If CStr(JPath(f, "schema.type") & "") = "user" Or CStr(JPath(f, "schema.items") & "") = "user" Then out(CStr(JGet(f, "id") & "")) = True
     Next f
     On Error GoTo 0
-End Function
-
-Public Function ReadSprints(ByVal cfg As Object, ByVal keys As Collection, ByRef noBoard As Long) As Collection
-    ' Id | Project | Board | Sprint | State | Start | End: the sprints of the scrum boards of the projects, each once (a sprint shared by
-    ' two boards comes once). Start and End are what Jira says (ISO with an offset, empty for a future sprint without dates).
-    ' noBoard: the projects with no board or sprint that the account can read (read only, never an error of the run).
-    Cov "JCF37"
-    Dim out As New Collection, seen As Object, key As Variant, page As Object, sp As Object, board As Variant, sprint As Variant
-    Dim startAt As Long, sprintAt As Long, id As String, found As Boolean, values As Collection, more As Collection
-    Set seen = CreateObject("Scripting.Dictionary")
-    For Each key In keys
-        startAt = 0: found = False
-        Do
-            If Not TryJiraPage(cfg, BoardsUrl(cfg("BaseUrl"), CStr(key), startAt), page, "boards") Then Exit Do
-            Set values = AsList(JGet(page, "values"))
-            For Each board In values
-                sprintAt = 0
-                Do
-                    If Not TryJiraPage(cfg, SprintsUrl(cfg("BaseUrl"), CStr(JGet(board, "id") & ""), sprintAt), sp, "sprints") Then Exit Do
-                    Set more = AsList(JGet(sp, "values"))
-                    For Each sprint In more
-                        id = CStr(JGet(sprint, "id") & "")
-                        found = True                                      ' this project has a sprint it can read, new or already seen
-                        If Not seen.Exists(id) Then
-                            seen(id) = True
-                            out.Add Array(id, CStr(key), CStr(JGet(board, "name") & ""), CStr(JGet(sprint, "name") & ""), _
-                                          CStr(JGet(sprint, "state") & ""), CStr(JGet(sprint, "startDate") & ""), CStr(JGet(sprint, "endDate") & ""))
-                        End If
-                    Next sprint
-                    If IsTrue(JGet(sp, "isLast")) Or more.Count = 0 Then Exit Do
-                    sprintAt = sprintAt + more.Count
-                Loop
-            Next board
-            If IsTrue(JGet(page, "isLast")) Or values.Count = 0 Then Exit Do
-            startAt = startAt + values.Count
-        Loop
-        If Not found Then noBoard = noBoard + 1
-    Next key
-    Set ReadSprints = out
 End Function
 
 Public Function ReadWorkflowRules(ByVal cfg As Object, ByVal keys As Collection, ByVal starts As Object, ByVal frees As Object, _
@@ -580,7 +518,7 @@ Public Function ReadWorkflowRules(ByVal cfg As Object, ByVal keys As Collection,
     ' JSON) gives nothing. It returns the number of projects whose workflows Jira refused (no project administrator right), -1 when the reading failed
     ' (failCode: the support code of that error, never its text, which may hold the URL): the caller logs it (J2D-JIRA-030), because a workflow without a
     ' start status makes Flow Time, Flow Efficiency and Flow Load not computable.
-    Cov "JCF47"
+    Cov "JCF45"
     Dim projects As Collection, project As Variant, workflowOf As Object, seen As Object, flowRows As New Collection, moveRows As New Collection, row As Variant
     Dim typeRows As New Collection, projectsOf As Object, refused As Long
     On Error GoTo Failed
@@ -589,7 +527,7 @@ Public Function ReadWorkflowRules(ByVal cfg As Object, ByVal keys As Collection,
     Set projectsOf = CreateObject("Scripting.Dictionary")
     For Each project In projects
         Set workflowOf = CreateObject("Scripting.Dictionary")
-        If Not ReadWorkflows(cfg, project, workflowOf, seen, flowRows, moveRows) Then Cov "JCF50": refused = refused + 1
+        If Not ReadWorkflows(cfg, project, workflowOf, seen, flowRows, moveRows) Then Cov "JCF48": refused = refused + 1
         AddProjectOf CStr(JGet(project, "key") & ""), workflowOf, projectsOf
         AddIssueTypeRows project, workflowOf, typeRows
     Next project
@@ -597,11 +535,11 @@ Public Function ReadWorkflowRules(ByVal cfg As Object, ByVal keys As Collection,
         If Val(CStr(row(3) & "")) = 1 Then starts(CStr(row(1))) = True
         If Val(CStr(row(5) & "")) = 1 Then frees(CStr(row(1))) = True
     Next row
-    If Not wb Is Nothing And flowRows.Count > 0 Then Cov "JCF49": WriteWorkflowSheets wb, typeRows, WithProjects(flowRows, projectsOf), WithProjects(moveRows, projectsOf)
+    If Not wb Is Nothing And flowRows.Count > 0 Then Cov "JCF47": WriteWorkflowSheets wb, typeRows, WithProjects(flowRows, projectsOf), WithProjects(moveRows, projectsOf)
     ReadWorkflowRules = refused
     Exit Function
 Failed:
-    Cov "JCF48"
+    Cov "JCF46"
     failCode = ErrorCode(Err.Number, Err.Description)                    ' before Err.Clear: the cause for the support (an HTTP status, the network...)
     Err.Clear
     ReadWorkflowRules = -1
@@ -611,19 +549,19 @@ Public Function ReadStatusCatalog(ByVal cfg As Object) As Collection
     ' Id | Status | JiraCategory: every status of the instance, not only those of the workflows read (GET statuses/search, paged), so that a status of a
     ' workflow that is no longer used still has a category. It only improves what the workbook knows, so it never stops the run: an answer that is not 200
     ' (no right, a server error) or not readable ends the reading with what was got.
-    Cov "JCF43"
+    Cov "JCF41"
     Dim out As New Collection, resp As Object, page As Object, values As Collection, s As Variant, startAt As Long, pages As Long, cat As String
     Set ReadStatusCatalog = out
     Do
         pages = pages + 1
         If pages > MAX_PAGES Then Exit Do
         Set resp = HttpRequest(cfg, "GET", cfg("BaseUrl") & "/rest/api/3/statuses/search?startAt=" & startAt & "&maxResults=" & STATUSES_PER_PAGE)
-        If resp("Status") <> 200 Then Cov "JCF44": Exit Do
+        If resp("Status") <> 200 Then Cov "JCF42": Exit Do
         Set page = Nothing
         On Error Resume Next
         Set page = JsonParse(resp("Text"))
         On Error GoTo 0
-        If page Is Nothing Then Cov "JCF45": Exit Do
+        If page Is Nothing Then Cov "JCF43": Exit Do
         Set values = AsList(JGet(page, "values"))
         For Each s In values
             cat = ""
@@ -642,7 +580,7 @@ Public Sub WriteStatusCatalog(ByVal wb As Object, ByVal rows As Collection, Opti
     ' The proposal sheet JiraStatusCatalog (the active sheet stays shown). Nothing is written when the call gave no status: the sheet of a
     ' previous reading stays; but the extraction writes it always (evenEmpty): 2. Compute the metrics must read the catalog the extraction used.
     Dim shown As Object
-    If rows.Count = 0 And Not evenEmpty Then Cov "JCF46": Exit Sub
+    If rows.Count = 0 And Not evenEmpty Then Cov "JCF44": Exit Sub
     On Error Resume Next
     Set shown = wb.ActiveSheet
     On Error GoTo 0
@@ -655,11 +593,11 @@ End Sub
 Public Function ReadLinkTypes(ByVal cfg As Object) As Collection
     ' Name | Inward | Outward: the issue link types of the site (GET issueLinkType). It only improves a default, so it never stops the
     ' button: an answer that is not 200 (no right, a server error) or not readable gives none.
-    Cov "JCF41"
+    Cov "JCF39"
     Dim out As New Collection, resp As Object, t As Variant
     Set ReadLinkTypes = out
     Set resp = HttpRequest(cfg, "GET", cfg("BaseUrl") & "/rest/api/3/issueLinkType")
-    If resp("Status") <> 200 Then Cov "JCF42": Exit Function
+    If resp("Status") <> 200 Then Cov "JCF40": Exit Function
     On Error Resume Next
     For Each t In AsList(JGet(JsonParse(resp("Text")), "issueLinkTypes"))
         If Len(CStr(JGet(t, "name") & "")) > 0 Then out.Add Array(CStr(JGet(t, "name") & ""), CStr(JGet(t, "inward") & ""), CStr(JGet(t, "outward") & ""))
@@ -674,16 +612,6 @@ Public Sub WriteLinkTypes(ByVal wb As Object, ByVal rows As Collection)
     Set shown = wb.ActiveSheet
     On Error GoTo 0
     WriteProposal wb, "JiraLinkTypes", Array("Name", "Inward", "Outward"), rows
-    If Not shown Is Nothing Then shown.Activate
-End Sub
-
-Public Sub WriteSprints(ByVal wb As Object, ByVal rows As Collection)
-    ' The proposal sheet JiraSprints (the active sheet stays shown).
-    Dim shown As Object
-    On Error Resume Next
-    Set shown = wb.ActiveSheet
-    On Error GoTo 0
-    WriteProposal wb, "JiraSprints", Array("Id", "Project", "Board", "Sprint", "State", "Start", "End"), rows
     If Not shown Is Nothing Then shown.Activate
 End Sub
 

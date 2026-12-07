@@ -2,9 +2,11 @@
 
 The expected numbers come from tests/art_oracle.py, worked out by hand; nothing is computed with flow/ here.
 """
+import datetime as dt
+
 import pytest
-from art_oracle import (ART_ROWS, CHAIN, DONE_A, DONE_B, FLOW_EFFICIENCY, FLOW_TIME_DAYS, ITERATION_STARTS, LONG_STATUS, PI_OF_FEATURE,
-                        NOT_IN_SHEET, PIS, PLANNED, TEAM_ROWS, VELOCITY)
+from art_oracle import (CHAIN, DONE_A, DONE_B, FLOW_EFFICIENCY, FLOW_TIME_DAYS, LONG_STATUS, NOT_IN_SHEET, PI_OF_FEATURE, PIS, PLANNED,
+                        SUBTASK_TEAM, SUBTASK_VELOCITY, VELOCITY)
 from pytest_bdd import given, parsers, scenarios, then, when
 
 from jira2dashboard import mock_workbook as M
@@ -105,41 +107,35 @@ def _ratios(world):
     assert all(close(value, expected) for value, expected in zip(got, (1.0, 5 / 6, 3 / 6, 4 / 6))), got
 
 
-@then("la feuille IterationFeatures de l'ART est celle calculée à la main")
-def _art_rows(world):
-    rows = [r for r in sheet(world, "IterationFeatures") if r["Team"] == "ART"]
-    assert [r["Iteration-label"] for r in rows] == list(ART_ROWS)
-    got = {r["Iteration-label"]: (r["Engaged"], r["Added"], r["Deferred"], r["Released"], r["ReleasedAdded"], r["CarryOver"]) for r in rows}
-    assert got == ART_ROWS
-    assert {r["Iteration-label"]: r["PI"] for r in rows} == {label: "PI-" + label[3] for label in ART_ROWS}
+@then("la feuille Metrics a pour chaque équipe une ligne par PI, avec ses dates")
+def _metric_rows(world):
+    rows = sheet(world, "Metrics")
+    assert [(r["PI"], r["Team"]) for r in rows] == [(pi, team) for pi in PIS for team in ("ART", SUBTASK_TEAM)]
+    serial = {pi: tuple((dt.date.fromisoformat(d) - dt.date(1899, 12, 30)).days for d in dates) for pi, dates in PIS.items()}
+    assert {r["PI"]: (float(r["PIStart"]), float(r["PIEnd"])) for r in rows} == serial          # date serials, as Excel keeps them
 
 
-@then("chaque équipe a ses lignes de PI-3 et PI-4 calculées à la main")
-def _team_rows(world):
-    rows = {(r["Team"], r["Iteration-label"]): (r["Engaged"], r["Added"], r["Deferred"], r["Released"]) for r in sheet(world, "IterationFeatures")}
-    for team, expected in TEAM_ROWS.items():
-        assert {label: rows[(team, label)] for label in expected} == expected, team
-
-
-@then("la vélocité par itération est celle du scénario")
+@then("la vélocité par PI est celle du scénario")
 def _velocity(world):
-    rows = {r["Iteration-label"]: r["Velocity"] for r in sheet(world, "Metrics") if r["Team"] == "ART"}
+    rows = {r["PI"]: r["Velocity"] for r in sheet(world, "Metrics") if r["Team"] == "ART"}
     assert rows == VELOCITY
 
 
-@then("chaque itération qui livre a un Flow Time de 8 jours et le Flow Efficiency de son PI")
+@then("l'équipe TTT a la vélocité de ses sous-tâches par PI")
+def _subtask_velocity(world):
+    rows = {r["PI"]: r["Velocity"] for r in sheet(world, "Metrics") if r["Team"] == SUBTASK_TEAM}
+    assert rows == SUBTASK_VELOCITY
+
+
+@then("chaque PI a un Flow Time de 8 jours et le Flow Efficiency de son PI")
 def _flow_time_and_efficiency(world):
-    delivering = 0
-    for r in (r for r in sheet(world, "Metrics") if r["Team"] == "ART"):
-        label = r["Iteration-label"]
-        if VELOCITY[label]:
-            delivering += 1
-            assert close(r["FlowTimeMedian"], FLOW_TIME_DAYS) and close(r["FlowTimeP85"], FLOW_TIME_DAYS), (label, r["FlowTimeMedian"])
-            assert close(r["FlowEfficiency"], FLOW_EFFICIENCY["PI-" + label[3]]), (label, r["FlowEfficiency"])
-            assert close(r["DistDoneFeature"], 1.0), label
-        else:
-            assert r["FlowTimeMedian"] == "not computable" and r["FlowEfficiency"] == "not computable", label
-    assert delivering == sum(1 for v in VELOCITY.values() if v)
+    rows = [r for r in sheet(world, "Metrics") if r["Team"] == "ART"]
+    assert [r["PI"] for r in rows] == list(VELOCITY)                       # every PI releases (VELOCITY: none is 0)
+    for r in rows:
+        pi = r["PI"]
+        assert close(r["FlowTimeMedian"], FLOW_TIME_DAYS) and close(r["FlowTimeP85"], FLOW_TIME_DAYS), (pi, r["FlowTimeMedian"])
+        assert close(r["FlowEfficiency"], FLOW_EFFICIENCY[pi]), (pi, r["FlowEfficiency"])
+        assert close(r["DistDoneFeature"], 1.0), pi
 
 
 @then("chaque statut dure en moyenne 1 jour, 2 jours pour le statut long du PI de la Feature")
@@ -158,12 +154,11 @@ def _status_durations(world):
             continue                                                       # the wait in the backlog before the chain: not a cycle time
         expected = 2.0 if status == LONG_STATUS[pi] else 1.0
         assert all(abs(d - expected) < 1e-6 for d in days), (pi, status, days)
-    assert ITERATION_STARTS
 
 
 # --- no start status, no Wait status (AL, 2026-11-22) ------------------------------------------------------------------------------------------
 
-@then("Flow Time, Flow Efficiency et Flow Load de l'ART ne sont calculables dans aucune itération")
+@then("Flow Time, Flow Efficiency et Flow Load de l'ART ne sont calculables dans aucun PI")
 def _not_computable(world):
     rows = [r for r in sheet(world, "Metrics") if r["Team"] == "ART"]
     assert len(rows) == len(VELOCITY)
@@ -175,7 +170,7 @@ def _not_computable(world):
 @then("chaque Feature livrée est hors du Flow Time faute de statut de départ dans les règles")
 def _left_out(world):
     from art_oracle import NO_START_REASON, NO_START_RELEASED
-    done = [r for r in sheet(world, "ItemFlow") if r["Account"] == "Done in an iteration" and r["Team"] == "ART"]      # the sub-tasks TTT-26..28: team TTT
+    done = [r for r in sheet(world, "ItemFlow") if r["Account"] == "Done in a PI" and r["Team"] == "ART"]      # the sub-tasks TTT-26..28: team TTT
     assert len(done) == NO_START_RELEASED and {r["WhyNotInFlowTime"] for r in done} == {NO_START_REASON}
 
 
@@ -207,7 +202,7 @@ def _flow_time_check_no_start(world):
 
 
 def flow_time_check_of(world, expected):
-    got = {r["Iteration-label"]: tuple(r[c] if r[c] is not None else "" for c in ("Done", "ExclReopened", "ExclNoStartRule", "ExclNeverStarted",
+    got = {r["PI"]: tuple(r[c] if r[c] is not None else "" for c in ("Done", "ExclReopened", "ExclNoStartRule", "ExclNeverStarted",
                                                                                     "ExclBackToBacklog", "Counted", "Gap", "Reason"))
            for r in sheet(world, "FlowTimeCheck") if r["Team"] == "ART"}
     assert got == expected, {k: (got.get(k), v) for k, v in expected.items() if got.get(k) != v}
@@ -232,7 +227,7 @@ def _flow_efficiency_check_no_wait_but_a_start(world):
 
 
 def flow_efficiency_check_of(world, expected):
-    got = {r["Iteration-label"]: tuple("" if r[c] is None else r[c] for c in ("Counted", "WithUnclassified", "ActiveDays", "WaitDays", "WaitStatuses",
+    got = {r["PI"]: tuple("" if r[c] is None else r[c] for c in ("Counted", "WithUnclassified", "ActiveDays", "WaitDays", "WaitStatuses",
                                                                            "Efficiency", "Gap", "Reason"))
            for r in sheet(world, "FlowEfficiencyCheck") if r["Team"] == "ART"}
     assert set(got) == set(expected)
@@ -254,7 +249,7 @@ def _flow_load_check_no_start(world):
 
 
 def flow_load_check_of(world, expected):
-    got = {r["Iteration-label"]: (tuple("" if r[c] is None else r[c] for c in ("Days", "DaysMeasured", "StartStatuses", "Gap", "Reason")),
+    got = {r["PI"]: (tuple("" if r[c] is None else r[c] for c in ("Days", "DaysMeasured", "StartStatuses", "Gap", "Reason")),
                                   "" if r["Average"] is None else r["Average"], "" if r["AtEnd"] is None else r["AtEnd"]) for r in sheet(world, "FlowLoadCheck") if r["Team"] == "ART"}
     assert {label: figures for label, (figures, _average, _end) in got.items()} == expected
     computable = {label: (average != "", at_end != "") for label, (_figures, average, at_end) in got.items()}
@@ -265,6 +260,6 @@ def flow_load_check_of(world, expected):
 def _flow_distribution_check(world):
     from art_oracle import FLOW_DISTRIBUTION_CHECK as expected
     from jira2dashboard.flow.metrics import BUCKETS
-    got = {r["Iteration-label"]: (r["Done"], tuple(r[b] for b in BUCKETS), r["Gap"], "" if r["Reason"] is None else r["Reason"],
+    got = {r["PI"]: (r["Done"], tuple(r[b] for b in BUCKETS), r["Gap"], "" if r["Reason"] is None else r["Reason"],
                                   "" if r["Note"] is None else r["Note"]) for r in sheet(world, "FlowDistCheck") if r["Team"] == "ART"}
     assert got == expected, {k: (got.get(k), v) for k, v in expected.items() if got.get(k) != v}

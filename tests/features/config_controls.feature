@@ -1,7 +1,7 @@
 # language: fr
 Fonctionnalité: La feuille Config évite les fautes de frappe, et AsOf vide prend l'heure de Jira
   AL, 2026-11-29. Les paramètres oui/non ont une case à cocher dans leur cellule, les listes fermées une liste déroulante, AsOf une
-  validation de date et trois flèches (année, jour, heure) ; les dates des feuilles Iterations et PIs sont validées aussi. AsOf vide :
+  validation de date et trois flèches (année, jour, heure) ; les dates de la feuille PIs sont validées aussi. AsOf vide :
   l'extraction prend l'horloge de Jira (l'en-tête Date de sa réponse à myself) et le classeur la garde pour 2. Compute the metrics.
 
   @excel
@@ -9,7 +9,7 @@ Fonctionnalité: La feuille Config évite les fautes de frappe, et AsOf vide pre
     Soit le classeur à livrer
     Alors ProxyWindowsAuth, IsUserProjectAdmin et OpenLogOnError sont des cases cochées
     Et FlowLoadMode et PredictabilityMode ont la liste "A, B", LogLevel la liste "Steps, Errors"
-    Et AsOf et les colonnes Start et End des feuilles Iterations et PIs n'acceptent qu'une date de 2000 à 2099
+    Et AsOf et les colonnes Start et End de la feuille PIs n'acceptent qu'une date de 2000 à 2099
     Et AsOf a trois flèches : année, jour, heure
 
   @excel
@@ -25,7 +25,7 @@ Fonctionnalité: La feuille Config évite les fautes de frappe, et AsOf vide pre
   Scénario: AsOf vide : l'extraction prend l'heure de Jira, le classeur la garde et les chiffres sont ceux de la référence
     Soit un faux Jira avec 60 tickets générés dont l'horloge marque la date de référence
     Et le classeur à livrer dont la feuille Config pointe sur ce faux Jira avec FlowLoadMode "A"
-    Et les itérations de 14 jours depuis le "2026-06-01" jusqu'à la date de référence dans la feuille Iterations
+    Et les PIs du faux Jira sont dans la feuille PIs
     Quand je vide le paramètre "AsOf" de la feuille Config
     Et j'exécute la macro Extraire et calculer du classeur
     Alors aucune cellule des feuilles de flux ne montre une erreur Excel

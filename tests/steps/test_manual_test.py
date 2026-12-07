@@ -29,22 +29,22 @@ def rows(ws):
 
 
 def read(path):
-    """{Parameter: (Value, Mandatory)} of Config, and the rows of Iterations and PIs, of the workbook at `path`."""
+    """{Parameter: (Value, Mandatory)} of Config, and the rows of PIs, of the workbook at `path`."""
     with com.excel_session() as app:
         wb = com.open_without_macros(app, path)
         header, *table = wb.Worksheets(S.of("Config")).UsedRange.Value
         col = {name: n for n, name in enumerate(header)}
         config = {r[col["Parameter"]]: (r[col["Value"]], r[col["Mandatory"]]) for r in table if r[col["Parameter"]]}
-        result = {"config": config, "Iterations": rows(wb.Worksheets(S.of("Iterations"))), "PIs": rows(wb.Worksheets(S.of("PIs")))}
+        result = {"config": config, "PIs": rows(wb.Worksheets(S.of("PIs")))}
         wb.Close(False)
         del wb, app
     return result
 
 
-def same_rows(excel, iterations) -> bool:
-    return len(excel) == len(iterations) and all(
+def same_rows(excel, pis) -> bool:
+    return len(excel) == len(pis) and all(
         name == p.name and abs(start - com.to_excel_serial(p.start)) < TOLERANCE
-        and abs(end - com.to_excel_serial(p.end)) < TOLERANCE for (name, start, end), p in zip(excel, iterations))
+        and abs(end - com.to_excel_serial(p.end)) < TOLERANCE for (name, start, end), p in zip(excel, pis))
 
 
 @given("le classeur à livrer")
@@ -74,9 +74,8 @@ def _mandatory(world):
     assert [name for name in mandatory if config[name][0] in (None, "")] == []
 
 
-@then("les feuilles Iterations et PIs de la copie ont les itérations et le PI du faux Jira")
-def _iterations(world):
-    assert same_rows(world["copy"]["Iterations"], M.iterations())
+@then("la feuille PIs de la copie a les PIs du faux Jira")
+def _pis(world):
     assert same_rows(world["copy"]["PIs"], M.PIS)
 
 

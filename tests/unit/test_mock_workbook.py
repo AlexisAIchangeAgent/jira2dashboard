@@ -1,12 +1,12 @@
-"""The copy of a workbook for a manual test against the fake Jira: what goes into Config, Iterations and PIs."""
+"""The copy of a workbook for a manual test against the fake Jira: what goes into Config and PIs."""
 import datetime as dt
 
 from jira2dashboard import clean
 from jira2dashboard import mock_workbook as M
 from jira2dashboard import sheet_names as S
-from jira2dashboard.mockjira.anomalies import PI, PI_WINDOW
+from jira2dashboard.mockjira.anomalies import EARLIER_PI, PI, PI_WINDOW
 from jira2dashboard.mockjira.dataset import FieldIds
-from jira2dashboard.mockjira.generator import AS_OF, SINCE, generate
+from jira2dashboard.mockjira.generator import AS_OF, PIS as GENERATED_PIS, SINCE, generate
 from jira2dashboard.mockjira.server import MOCK_EMAIL, MOCK_TOKEN
 from jira2dashboard.params.model import load_all
 from jira2dashboard.paths import OUT_DIR
@@ -37,17 +37,12 @@ def test_every_name_the_copy_writes_is_a_parameter_of_the_config_sheet():
     assert set(M.config_values("u")) <= {row[0] for row in config.rows}
 
 
-def test_the_iterations_last_14_days_follow_each_other_from_the_first_issue_and_the_last_holds_the_reference_date():
-    iterations = M.iterations()
-    assert iterations[0].name == "I1" and iterations[0].start == SINCE
-    assert all(p.end - p.start == dt.timedelta(days=14) for p in iterations)
-    assert all(a.end == b.start for a, b in zip(iterations, iterations[1:]))
-    assert iterations[-1].contains(AS_OF) and not iterations[-2].contains(AS_OF)
-    assert [p.name for p in iterations] == [f"I{n}" for n in range(1, len(iterations) + 1)]
-
-
-def test_the_pis_sheet_gets_the_pi_of_the_known_anomalies_then_the_other_pi_of_the_generator():
-    assert [(p.name, p.start, p.end) for p in M.PIS] == [(PI, *PI_WINDOW), ("PI#02-2026", *PI_WINDOW)]
+def test_the_pis_sheet_gets_the_two_pis_of_the_generator_one_after_the_other_the_second_that_of_the_known_anomalies():
+    """AL, 2026-12-06: every metric is per PI, so the two PIs follow each other from the first issue; the second holds the reference date and
+    the sprints of the known anomalies (DC18)."""
+    assert [(p.name, p.start, p.end) for p in M.PIS] == [EARLIER_PI, (PI, *PI_WINDOW)]
+    assert [p.name for p in M.PIS] == list(GENERATED_PIS) and M.PIS[0].start == SINCE
+    assert M.PIS[0].end == M.PIS[1].start and M.PIS[1].contains(AS_OF)
 
 
 def test_the_copy_is_jira2dashboard4manualtest_in_out_manual_test_which_clean_never_empties(tmp_path):
@@ -139,26 +134,26 @@ def test_fill_workbook_writes_the_parameter_sheets_of_a_scenario_and_its_filter(
     class Book:
         def Worksheets(self, name):
             return name
-    for fn in ("write_config", "write_iterations", "write_rows"):
+    for fn in ("write_config", "write_pis", "write_rows"):
         monkeypatch.setattr(M, fn, lambda ws, data, fn=fn: calls.append((fn, ws, data)))
     M.fill_workbook(Book(), "http://x", scenario)
     written = {ws: data for fn, ws, data in calls}
     assert [fn for fn, _ws, _d in calls].count("write_rows") == 2
     assert written[S.of("Config")]["Filter"] == "project in (TTT)"                  # the one project of the scenario: no sheet Projects
     assert {r[0] for r in written[S.of("Workflows")]} == {"Feature"} and not written[S.of("Transitions")]          # exceptions only (the Wait statuses)
-    assert len(written[S.of("Iterations")]) == 24 and [p.name for p in written[S.of("PIs")]] == ["PI-1", "PI-2", "PI-3", "PI-4"]
+    assert [p.name for p in written[S.of("PIs")]] == ["PI-1", "PI-2", "PI-3", "PI-4"] and len(written) == 4                     # Config, PIs, Workflows, Transitions
 
 
-def test_fill_workbook_without_a_scenario_writes_config_iterations_and_pis_only(monkeypatch):
+def test_fill_workbook_without_a_scenario_writes_config_and_pis_only(monkeypatch):
     calls = []
 
     class Book:
         def Worksheets(self, name):
             return name
-    for fn in ("write_config", "write_iterations", "write_rows"):
+    for fn in ("write_config", "write_pis", "write_rows"):
         monkeypatch.setattr(M, fn, lambda ws, data, fn=fn: calls.append(fn))
     M.fill_workbook(Book(), "http://x")
-    assert calls == ["write_config", "write_iterations", "write_iterations"]
+    assert calls == ["write_config", "write_pis"]
 
 
 def test_main_writes_the_copy_of_a_scenario_in_its_own_folder(tmp_path, monkeypatch, capsys):

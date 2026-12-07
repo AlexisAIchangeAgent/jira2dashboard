@@ -4,7 +4,7 @@ A code reads `J2D-<AREA>-<NNN>`. It is never reused and never renumbered: a code
 
 | AREA | Covers |
 |------|--------|
-| CFG  | the parameters: Config, Projects, Iterations, a value the run cannot use |
+| CFG  | the parameters: Config, PIs, Workflows, a value the run cannot use |
 | JIRA | what Jira answered. 4xx and 5xx codes carry the HTTP status itself (`J2D-JIRA-401`); 0xx are ours |
 | NET  | no answer at all (connection, proxy, certificate, time out). 12xxx codes carry the WinHTTP error |
 | DATA | an answer that cannot be read (JSON) |
@@ -45,8 +45,8 @@ TABLE: tuple[ErrorCode, ...] = (
     ErrorCode("J2D-CFG-005", 602, "BaseUrl does not start with https://", "The API token would travel in clear text, the run refuses", "Fix BaseUrl in Config_from_user (https://<site>.atlassian.net)", "None: the check is local"),
     ErrorCode("J2D-CFG-006", 620, "The Jira configuration has no project to read", "Read the Jira configuration (or Propose values from Jira) takes the projects of the tickets of Issues_from_Jira, else of the tickets the Filter of Config_from_user returns: there is none", "Check the Filter (a JQL such as project in (ABC, DEF)), or run 1. Extract from Jira first", "The Filter with its values hidden"),
     ErrorCode("J2D-CFG-007", 711, "FlowLoadMode or PredictabilityMode is not A or B", "Config holds another value (Mode A, AB...): the formulas would show every Flow Load or Feature Predictability as not computable", "Type A or B in Config_from_user", "The value in the message (a setting of the tool, not a value of Jira)"),
-    ErrorCode("J2D-CFG-010", 701, "An iteration has no valid date", "Start or End of the sheet Iterations_from_user is not a date from 2000 to 2099 (20261005 typed as a number is the year 57 000), or has a time of day: the daily load counts whole days", "Type real dates in Iterations_from_user (Start, End)", "The iteration label named in the message"),
-    ErrorCode("J2D-CFG-011", 704, "An iteration ends before it starts", "End is earlier than Start in Iterations_from_user", "Swap or correct the dates", "The iteration label named in the message"),
+    ErrorCode("J2D-CFG-010", 701, "Retired on 2026-12-06 (every metric is per PI, nothing about the PIs stops a button): an iteration had no valid date", "A workbook built before that date", "Use a workbook built since: a PI whose dates cannot be read is left out of the metrics, the status says why", "The version on the RUN line of the log"),
+    ErrorCode("J2D-CFG-011", 704, "Retired on 2026-12-06 (every metric is per PI, nothing about the PIs stops a button): an iteration ended before it started", "A workbook built before that date", "Use a workbook built since: a PI whose dates cannot be read is left out of the metrics, the status says why", "The version on the RUN line of the log"),
     ErrorCode("J2D-CFG-016", None, "Retired on 2026-12-06 (no sheet Projects): project keys of the sheet of the projects not found in Jira",
               "A workbook built before that date: the projects now come from the tickets the Filter returns, so no key can be mistyped",
               "Use a workbook built since", "The version on the RUN line of the log"),
@@ -62,17 +62,10 @@ TABLE: tuple[ErrorCode, ...] = (
               "Type the id (customfield_ and digits) that the sheet JiraFields_from_Jira gives for the field, then 1. Extract from Jira again",
               "The WARN line of the log (parameter names and values of Config_from_user, never a value of a ticket)"),
     ErrorCode("J2D-CFG-020", None, "The parameter sheets are not as expected", "A sheet or a column is missing, or a value has the wrong shape (the message lists each problem)", "Read each line of the message and fix the sheet named", "The message (it names sheets and columns, never values)"),
-    ErrorCode("J2D-CFG-013", 710, "A PI has no valid date", "Start or End of the sheet PIs_from_user is not a whole day from 2000 to 2099 (a date, or 2026-10-05 as text: a French text such as 05/10/2026 is not read the same by every part of the tool), or Start is not before End; a PI with no Start and no End is not this error: it is left out of the metrics (status: PIs without dates)", "Type the dates of the PI as dates, or empty both", "The PI named in the message"),
-    ErrorCode("J2D-CFG-014", 713, "A column of Iterations_from_user or PIs_from_user is missing",
-              "The first row of the sheet does not hold its header exactly (Iteration-label | Start | End, PI | Start | End): a header typed "
-              "or pasted as Iteration label, Iteration-Label or Period left every label empty and the Reconciliation full of REVIEW (v0.19.0)",
-              "Type the header named in the message exactly, capitals and dashes included, then click 2. Compute the metrics",
-              "The text of the first row of the sheet (headers only)"),
-    ErrorCode("J2D-CFG-015", 714, "An iteration has no label, or the same label twice",
-              "A row of Iterations_from_user has dates and no Iteration-label, or two rows share a label (case ignored, as Excel compares): the tables "
-              "by iteration would mix their rows", "Give each iteration its own label, then click 2. Compute the metrics",
-              "The iteration label or the Start date named in the message"),
-    ErrorCode("J2D-CFG-012", 703, "No iteration", "The sheet Iterations_from_user is empty", "Fill Iteration-label, Start and End", "A screenshot of Iterations_from_user"),
+    ErrorCode("J2D-CFG-013", 710, "Retired on 2026-12-06 (every metric is per PI, nothing about the PIs stops a button): a PI had no valid date", "A workbook built before that date", "Use a workbook built since: a PI whose dates cannot be read is left out of the metrics, the status says why", "The version on the RUN line of the log"),
+    ErrorCode("J2D-CFG-014", 713, "Retired on 2026-12-06 (every metric is per PI, nothing about the PIs stops a button): a column of the sheet of the iterations or of PIs_from_user was missing", "A workbook built before that date", "Use a workbook built since: a PI whose dates cannot be read is left out of the metrics, the status says why", "The version on the RUN line of the log"),
+    ErrorCode("J2D-CFG-015", 714, "Retired on 2026-12-06 (every metric is per PI, nothing about the PIs stops a button): an iteration had no label, or the same label twice", "A workbook built before that date", "Use a workbook built since: a PI whose dates cannot be read is left out of the metrics, the status says why", "The version on the RUN line of the log"),
+    ErrorCode("J2D-CFG-012", 703, "Retired on 2026-12-06 (every metric is per PI, nothing about the PIs stops a button): the sheet of the iterations was empty", "A workbook built before that date", "Use a workbook built since: a PI whose dates cannot be read is left out of the metrics, the status says why", "The version on the RUN line of the log"),
     # --- JIRA: what Jira answered ----------------------------------------------------------------------------------------
     ErrorCode("J2D-JIRA-010", 601, "The search did not end", "More search pages than the safety limit", "Narrow the extraction with the Filter of Config_from_user", "The log lines END search page n"),
     ErrorCode("J2D-JIRA-011", 606, "Jira keeps sending the same page token", "A Jira paging fault", "Try again later; if it repeats, narrow the Filter", "The log (the page numbers) and the time of the run"),

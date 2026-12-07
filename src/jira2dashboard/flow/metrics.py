@@ -1,12 +1,13 @@
-"""The six flow metrics per iteration and team (docs/safe-flow-metrics-and-data-checks.md section 2.2), and Feature
-Predictability per PI (the variant of Flow Predictability that AL chose)."""
+"""The six flow metrics per PI and team (docs/safe-flow-metrics-and-data-checks.md section 2.2; AL, 2026-12-06: the period of every metric
+is the PI, model.periods), and Feature Predictability per PI (the variant of Flow Predictability that AL chose). The class Iteration is the
+period: a PI of the sheet PIs with good dates."""
 import datetime as dt
 from dataclasses import dataclass
 
 from jira2dashboard.flow.checks import CheckSettings
 from jira2dashboard.flow.itemflow import ItemFlow
-from jira2dashboard.flow.iteration_features import IterationFeatures, iteration_features
 from jira2dashboard.flow.load import ONE_DAY, in_process_at, snapshot_days
+from jira2dashboard.flow.pi_history import PIInterval, interval_at, pi_intervals
 from jira2dashboard.flow.model import (ART, NOT_COMPUTABLE, UNMAPPED, WORK_TYPES, FlowIssue, Iteration, ordered_pis, pi_sort_key,
                                        work_type_bucket)
 
@@ -91,44 +92,50 @@ def flow_metrics(items: list[ItemFlow], iterations: list[Iteration], mode: str,
 
 @dataclass(frozen=True)
 class PIPredictability:
-    """Feature Predictability of one PI, for the ART: the Features done before the end of the PI over those planned in it."""
+    """Feature Predictability of one PI, for the ART: the Features released in the PI over those engaged at its start."""
     pi: str
-    planned: int                           # Features engaged in this PI at its baseline, whatever their status since
-    done: int | None                       # released in an iteration of the PI (mode A: among the planned); None: no end date
-    ratio: float | str                     # done / planned; NOT_COMPUTABLE when nothing is planned or the end is unknown
+    planned: int                           # Features that carried the PI at its Start and were not done yet, whatever their status since
+    done: int | None                       # released in [Start, End) (mode A: among the planned); None: the PI has no dates
+    ratio: float | str                     # done / planned; NOT_COMPUTABLE when nothing is planned or the PI has no dates
 
 
-def pi_predictability(rows: list[IterationFeatures], issues: list[FlowIssue], settings: CheckSettings,
-                      mode: str = "A") -> list[PIPredictability]:
-    """The variant of Flow Predictability chosen by AL (2026-11-12): Flow Predictability itself needs the business value of the
-    PI objectives, which Jira does not hold (docs section 2.2). One row per PI of the sheet PIs, in its order, from the rows of the
-    ART in IterationFeatures (iteration_features.py), whatever the PI field says today: planned = the Features engaged at the
-    baseline (the start of the first iteration of the PI), so a Feature deferred later is still planned and a cancelled one stays
-    planned, not done. Done = released in an iteration of the PI: mode A counts the planned ones only (the commitment), mode B also
-    those added after the baseline (the ratio can pass 100 %). A PI with no iteration has no baseline: nothing planned, a gap.
-    The PIs of the sheet come by Start (AL, 2026-11-25: ordered_pis). Then one row per PI that Features carry but the sheet lacks or
-    holds without dates (AL, 2026-11-12), in the natural order of the names (pi_sort_key): without an end date it is not computable,
-    but the RTE sees it (the PI field as it is now). Any name is a PI (AL, 2026-11-25)."""
-    features = [i for i in issues if i.type in settings.feature_types]
+def _holds(stretches: list[PIInterval], moment: dt.datetime) -> bool:
+    return interval_at(stretches, moment) is not None
+
+
+def feature_predictability(issues: list[FlowIssue], items: list[ItemFlow], settings: CheckSettings, mode: str = "A") -> list[PIPredictability]:
+    """The variant of Flow Predictability chosen by AL (2026-11-12): Flow Predictability itself needs the business value of the PI objectives,
+    which Jira does not hold (docs section 2.2). `items[n]` is the ItemFlow of `issues[n]`. One row per PI whose dates are good (settings.pis,
+    ordered_pis), read in the history of the PI field (pi_history: a deferred Feature lost the PI, an added one got it late), whatever it says today
+    (AL, 2026-12-06):
+      planned  the Features that carried the PI at its Start and were not done before it: engaged at the start, so a Feature deferred later is
+               still planned and a cancelled one stays planned, not done;
+      done     mode A: among the planned, those released (DoneUtc) in [Start, End); mode B: the Features released in [Start, End) that carried
+               the PI at its Start or at its End, so also those added after the start (the ratio can pass 100 %).
+    The PI field is compared without case, as COUNTIFS. Then one row per PI that Features carry but the sheet lacks or leaves out (no good dates:
+    AL, 2026-11-12), in the natural order of the names (pi_sort_key): planned = the Features that carry it now, not computable. Any name is a PI
+    (AL, 2026-11-25)."""
+    features = [(issue, item) for issue, item in zip(issues, items) if issue.type in settings.feature_types]
+    histories = [(item, pi_intervals(issue)) for issue, item in features]
     out = []
-    for pi, _window in ordered_pis(settings.pis):
-        mine = sorted((r for r in rows if r.team == ART and r.pi == pi), key=lambda r: r.start)
-        planned = mine[0].engaged if mine else 0
-        done = sum(r.released if mode == "B" else r.released_planned for r in mine)
+    for pi, (start, end) in ordered_pis(settings.pis):
+        planned = released_planned = released = 0
+        for item, history in histories:
+            mine = [s for s in history if s.pi.upper() == pi.upper()]
+            at_start, at_end = _holds(mine, start), _holds(mine, end)
+            not_done_before = item.done is None or item.done >= start
+            done_in = item.done is not None and start <= item.done < end
+            planned += at_start and not_done_before
+            released_planned += at_start and done_in
+            released += done_in and (at_start or at_end)
+        done = released if mode == "B" else released_planned
         out.append(PIPredictability(pi, planned, done, done / planned if planned else NOT_COMPUTABLE))
     seen = {pi.upper() for pi in settings.pis}               # MATCH and COUNTIFS of the workbook ignore the case
     missing = []
-    for issue in features:                                   # the first spelling of a name, in the order of the issues (modFlowBuild.FeaturePis)
+    for issue, _item in features:                            # the first spelling of a name, in the order of the issues (modFlowBuild.FeaturePis)
         if issue.pi and issue.pi.upper() not in seen:
             seen.add(issue.pi.upper())
             missing.append(issue.pi)
-    out += [PIPredictability(pi, sum(1 for i in features if (i.pi or "").strip().upper() == pi.upper()), None, NOT_COMPUTABLE)
+    out += [PIPredictability(pi, sum(1 for i, _ in features if (i.pi or "").strip().upper() == pi.upper()), None, NOT_COMPUTABLE)
             for pi in sorted(missing, key=lambda name: (pi_sort_key(name), name))]
     return out
-
-
-def feature_predictability(issues: list[FlowIssue], items: list[ItemFlow], settings: CheckSettings,
-                           iterations: list[Iteration] | tuple = (), mode: str = "A") -> list[PIPredictability]:
-    """Feature Predictability per PI (pi_predictability) from the Features and the iterations."""
-    rows = iteration_features(issues, items, list(iterations), settings.pis, settings.feature_types)
-    return pi_predictability(rows, issues, settings, mode)

@@ -5,18 +5,28 @@ Option Explicit
 ' this code: they are rows of the sheets FlowFormulas (Table | Column | Formula) and ChartSpec, written by the Python
 ' generator from the tested formula text. An empty Formula marks a column of values (raw data or keys written here).
 ' The sizes follow the data: Issues, StatusIntervals, ItemFlow = one row per extracted row, DailyLoad = one row per day
-' and team, Metrics = one row per iteration and team. Every call rebuilds everything, so no row of an older run stays.
+' and team, Metrics = one row per PI and team (AL, 2026-12-06: every metric is per PI). Every call rebuilds everything, so no row of an
+' older run stays.
 
 Private Const XL_SRC_RANGE As Long = 1
 Private Const XL_YES As Long = 1
 Private Const XL_CALC_MANUAL As Long = -4135
 Private Const XL_CALC_AUTOMATIC As Long = -4105
 Private Const CHARTS_SHEET As String = "Charts"      ' the sheet of the charts, made at build (flow/dashboard_spec.CHARTS_SHEET)
-Private Const ITERATION_CHARTS_SHEET As String = "IterationCharts"   ' the charts of the Features per iteration (dashboard_spec.ITERATION_CHARTS_SHEET)
 Private Const STATUSES_TOKEN As String = "{statuses}"   ' SeriesNames of the chart Cycle time by status: its series are StatusNames (dashboard_spec.STATUSES_TOKEN)
 Private Const NO_DEPTH As Long = 1000000                  ' flow/pi_status_time.NO_DEPTH: a status that no transition reaches comes last
 Private Const NO_STATUS As String = "(no status)"        ' the one status of the table PIStatusTime when the Feature workflow has no Active or Wait status (dashboard_spec.NO_STATUS)
 Private Const BAND_MARKER As Long = -4115            ' xlMarkerStyleDash, a long bar (flow/dashboard_spec.BAND_MARKER)
+Private Const FIRST_SERIAL As Double = 36526         ' 2000-01-01: a PI date before it is a typo (params/model.pi_problem)
+Private Const LAST_SERIAL As Double = 73051          ' 2100-01-01: 20261005 typed as a number is the year 57 000
+' Why a row of the sheet PIs is left out of the metrics (params/model.PI_*: the same words, tests/unit/test_params_model.py reads them here)
+Private Const PI_NO_DATES As String = "no dates"
+Private Const PI_NOT_A_DATE As String = "not a date such as 2026-10-05"
+Private Const PI_ONE_DATE As String = "one date only"
+Private Const PI_OUT_OF_RANGE As String = "outside 2000 to 2099"
+Private Const PI_TIME As String = "a time of day"
+Private Const PI_REVERSED As String = "End not after Start"
+Private Const PI_TWICE As String = "listed twice"
 
 Public Function SheetExists(ByVal wb As Object, ByVal name As String) As Boolean
     Cov "FLB01"
@@ -64,22 +74,21 @@ Private Sub DeleteDerived(ByVal wb As Object)
 End Sub
 
 Private Sub DeleteCharts(ByVal wb As Object)
-    ' The charts, the notes under them and the sheet ChartData; the chart sheets and their selector stay.
-    Dim nm As Variant, i As Long
-    For Each nm In Array(CHARTS_SHEET, ITERATION_CHARTS_SHEET)
-        If SheetExists(wb, CStr(nm)) Then
-            For i = wb.Worksheets(SheetName(CStr(nm))).ChartObjects.Count To 1 Step -1
-                wb.Worksheets(SheetName(CStr(nm))).ChartObjects(i).Delete
-            Next i
-            wb.Worksheets(SheetName(CStr(nm))).Range("A4:R400").ClearContents
-        End If
-    Next nm
+    ' The charts, the notes under them and the sheet ChartData; the chart sheet and its selector stay.
+    Dim ws As Object, i As Long
+    If SheetExists(wb, CHARTS_SHEET) Then
+        Set ws = wb.Worksheets(SheetName(CHARTS_SHEET))
+        For i = ws.ChartObjects.Count To 1 Step -1
+            ws.ChartObjects(i).Delete
+        Next i
+        ws.Range("A4:R400").ClearContents
+    End If
     DeleteSheets wb, Array("ChartData")
 End Sub
 
 Private Sub DeleteTables(ByVal wb As Object)
     ' The calculated sheets (tables and formulas); the raw sheets stay.
-    DeleteSheets wb, Array("ItemFlow", "DailyLoad", "Metrics", "IterationFeatures", "PIMetrics", "PIStatusTime", "VelocityCheck", "FlowTimeCheck", "FlowEfficiencyCheck", "FlowLoadCheck", "FlowDistCheck", "MetricItems", "Reconciliation", _
+    DeleteSheets wb, Array("ItemFlow", "DailyLoad", "Metrics", "PIMetrics", "PIStatusTime", "VelocityCheck", "FlowTimeCheck", "FlowEfficiencyCheck", "FlowLoadCheck", "FlowDistCheck", "MetricItems", "Reconciliation", _
                            "DataChecks", "FillRates", "Controls")
 End Sub
 
@@ -154,7 +163,7 @@ Public Function StatusNames(ByVal wb As Object) As Collection
     ' the Feature types (JiraIssueTypes, JiraWorkflows, JiraTransitions; a status without depth comes last), then by the earliest Seq at which a Feature visited it,
     ' then by name (binary). One placeholder when there is none, so that the chart and the table still have a row (a gap). Reference: flow/pi_status_time.feature_statuses.
     ' It reads the raw sheets Issues and StatusIntervals (the formulas of the build are not calculated yet).
-    Cov "FLB50"
+    Cov "FLB43"
     Dim out As New Collection, depth As Object, first As Object, features As Object, wsI As Object, wsS As Object, lastI As Long, lastS As Long
     Dim keys As Variant, kinds As Variant, sKey As Variant, sStatus As Variant, sCat As Variant, sSeq As Variant, isFeature As Object
     Dim names() As String, n As Long, i As Long, j As Long, r As Long, t As Variant, status As String, cat As String, seq As Long, tmp As String
@@ -174,9 +183,9 @@ Public Function StatusNames(ByVal wb As Object) As Collection
             If (cat = "Active" Or cat = "Wait") And isFeature.Exists(CStr(sKey(r, 1))) Then
                 status = CStr(sStatus(r, 1) & ""): seq = CLng(Val(CStr(sSeq(r, 1))))
                 If Not first.Exists(status) Then
-                    Cov "FLB58": first(status) = seq
+                    Cov "FLB50": first(status) = seq
                 ElseIf seq < first(status) Then
-                    Cov "FLB61": first(status) = seq                          ' the earliest position at which a Feature visited it
+                    Cov "FLB53": first(status) = seq                          ' the earliest position at which a Feature visited it
                 End If
             End If
         Next r
@@ -200,7 +209,7 @@ Public Function StatusNames(ByVal wb As Object) As Collection
             out.Add names(i)
         Next i
     End If
-    If out.Count = 0 Then Cov "FLB51": out.Add NO_STATUS
+    If out.Count = 0 Then Cov "FLB44": out.Add NO_STATUS
     Set StatusNames = out
 End Function
 
@@ -226,7 +235,7 @@ Private Function FeatureDepths(ByVal wb As Object, ByVal features As Object) As 
     Set names = CreateObject("Scripting.Dictionary")
     For Each row In ReadTable(wb.Worksheets(SheetName("JiraIssueTypes")))
         If features.Exists(CStr(row("IssueType") & "")) And Len(CStr(row("Workflow") & "")) > 0 Then
-            Cov "FLB59": names(CStr(row("Workflow"))) = True
+            Cov "FLB51": names(CStr(row("Workflow"))) = True
         End If
     Next row
     Set flowRows = ReadTable(wb.Worksheets(SheetName("JiraWorkflows")))
@@ -242,88 +251,111 @@ Private Function FeatureDepths(ByVal wb As Object, ByVal features As Object) As 
         Set d = FlowDepths(initial, moves)
         For Each s In d.Keys
             If Not out.Exists(CStr(s)) Then
-                Cov "FLB60": out(CStr(s)) = d(s)
+                Cov "FLB52": out(CStr(s)) = d(s)
             ElseIf d(s) < out(CStr(s)) Then
-                Cov "FLB62": out(CStr(s)) = d(s)                              ' the smallest depth of the workflows of the Feature types
+                Cov "FLB54": out(CStr(s)) = d(s)                              ' the smallest depth of the workflows of the Feature types
             End If
         Next s
     Next wf
 End Function
 
-Public Function SelectorColumn(ByVal teamCount As Long, ByVal featureTeamCount As Long, ByVal statusCount As Long) As Long
+Public Function SelectorColumn(ByVal teamCount As Long, ByVal statusCount As Long) As Long
     ' The column of ChartData that holds the list of teams of the selector: right of the widest chart block (the axis, then one column
-    ' per team, per team of the Features, per work type (5) or per status).
+    ' per team, per work type (5) or per status).
     Dim wide As Long
     wide = teamCount
-    If featureTeamCount > wide Then Cov "FLB55": wide = featureTeamCount
-    If statusCount > wide Then Cov "FLB53": wide = statusCount
+    If statusCount > wide Then Cov "FLB46": wide = statusCount
     SelectorColumn = wide + 4
     If SelectorColumn < 10 Then SelectorColumn = 10
 End Function
 
 Private Sub WritePiStatusKeys(ByVal ws As Object, ByVal pis As Collection, ByVal statuses As Collection)
-    ' PI | Status, one row per PI of PiNames and status of StatusNames; the dates and the figures are the formulas of the table
-    ' PIStatusTime (flow/formulas.PISTATUSTIME_COLUMNS).
-    Cov "FLB54"
+    ' PI | Start | End | Status, one row per PI of PiKeys (its dates as values: empty for a PI without good dates) and status of StatusNames;
+    ' the figures are the formulas of the table PIStatusTime (flow/formulas.PISTATUSTIME_COLUMNS).
+    Cov "FLB47"
     Dim p As Long, s As Long, r As Long, data() As Variant
-    ReDim data(1 To pis.Count * statuses.Count, 1 To 2)
+    ReDim data(1 To pis.Count * statuses.Count, 1 To 4)
     For p = 1 To pis.Count
         For s = 1 To statuses.Count
             r = r + 1
-            data(r, 1) = AsText(CStr(pis(p))): data(r, 2) = AsText(CStr(statuses(s)))
+            data(r, 1) = AsText(CStr(pis(p)(0))): data(r, 2) = pis(p)(1): data(r, 3) = pis(p)(2): data(r, 4) = AsText(CStr(statuses(s)))
         Next s
     Next p
-    ws.Range(ws.Cells(2, 1), ws.Cells(r + 1, 2)).Value = data
+    ws.Range(ws.Cells(2, 1), ws.Cells(r + 1, 4)).Value = data
 End Sub
 
-Private Function IterationRows(ByVal wsIterations As Object) As Collection
-    ' Iteration-label | Start | End -> Collection of Array(label, start serial, end serial). The columns are found by their header (RequireColumns
-    ' checked the three) and a row is read when one of its three cells is filled, as the Python path reads it (params_book.sheet_from_grid): a row
-    ' with dates and no label no longer disappears without a word (ReadTable skips a row whose first cell is empty), and the notes of the column
-    ' Example are not read. The label is the key of every table by iteration (Metrics, the check tables, IterationFeatures, the axis of the
-    ' charts): trimmed as the Python path trims it, never empty, never twice, case ignored as SUMIFS, XLOOKUP and COUNTIFS compare (AL, 2026-11-26).
-    Cov "FLB09"
-    Dim out As New Collection, cols As Object, col As Variant, last As Long, r As Long, s As Variant, e As Variant
-    Dim lv As Variant, sv As Variant, ev As Variant, label As String, seen As Object
-    Set IterationRows = out
+Public Function PiProblem(ByVal startValue As Variant, ByVal endValue As Variant) As String
+    ' "" when the Start and End of a row of the sheet PIs are whole days from 2000 to 2099 (a date, or ISO text 2026-10-05) with Start before End;
+    ' else why the PI is left out of the metrics, the first that applies (AL, 2026-12-06: nothing about the PIs stops a button, the status says
+    ' why: modHealth.PisLeftOut). A date or a number outside 2000 to 2099 (20261005 typed for a date) is no date, as the Python path reads it
+    ' (params_book.serial_to_iso). Python: params/model.pi_problem.
+    Dim s As Variant, e As Variant, hasS As Boolean, hasE As Boolean
+    hasS = Not IsBlankCell(startValue): hasE = Not IsBlankCell(endValue)
+    If Not hasS And Not hasE Then Cov "FLB09": PiProblem = PI_NO_DATES: Exit Function
+    s = PiSerial(startValue): e = PiSerial(endValue)
+    If (hasS And IsEmpty(s)) Or (hasE And IsEmpty(e)) Then Cov "FLB15": PiProblem = PI_NOT_A_DATE: Exit Function     ' a French 05/10/2026 pasted as text
+    If IsEmpty(s) Or IsEmpty(e) Then Cov "FLB27": PiProblem = PI_ONE_DATE: Exit Function
+    If s < FIRST_SERIAL Or s >= LAST_SERIAL Or e < FIRST_SERIAL Or e >= LAST_SERIAL Then Cov "FLB28": PiProblem = PI_OUT_OF_RANGE: Exit Function
+    If s <> Int(s) Or e <> Int(e) Then Cov "FLB55": PiProblem = PI_TIME: Exit Function       ' the daily load counts whole days
+    If e <= s Then Cov "FLB56": PiProblem = PI_REVERSED
+End Function
+
+Private Function PiSerial(ByVal v As Variant) As Variant
+    ' The date serial of a PI date: a date or a number from 2000 to 2099, or ISO text (2026-10-05, a time allowed: PiProblem refuses it);
+    ' Empty for anything else (an error value, a boolean, another text).
+    Dim m As Variant
+    If IsError(v) Then Exit Function
+    Select Case VarType(v)
+        Case vbString
+            m = ParseMoment(CStr(v))
+            If Not IsEmpty(m) Then PiSerial = CDbl(m)
+        Case vbDate, vbDouble, vbSingle, vbInteger, vbLong, vbCurrency, vbDecimal, vbByte
+            If CDbl(v) >= FIRST_SERIAL And CDbl(v) < LAST_SERIAL Then PiSerial = CDbl(v)
+    End Select
+End Function
+
+Public Function PisHeaderRight(ByVal wsPIs As Object, ByRef found As String) As Boolean
+    ' True when the first row of the sheet PIs holds PI, Start and End (trimmed, case kept, in any column; other columns allowed), as the Python
+    ' path finds them (params_book.sheet_from_grid); found = the filled headers of that row joined by ", " (modHealth.NoPiRead names them).
+    Dim have As Object, c As Long, v As Variant
+    Set have = HeaderColumns(wsPIs)
+    PisHeaderRight = have.Exists("PI") And have.Exists("Start") And have.Exists("End")
+    found = ""
+    For c = 1 To wsPIs.Cells(1, wsPIs.Columns.Count).End(-4159).Column      ' -4159 = xlToLeft
+        v = wsPIs.Cells(1, c).Value
+        If Not IsError(v) Then
+            If Len(TrimWhite(CStr(v & ""))) > 0 Then found = found & IIf(Len(found) > 0, ", ", "") & TrimWhite(CStr(v & ""))
+        End If
+    Next c
+End Function
+
+Public Function ReadPis(ByVal wsPIs As Object, ByVal leftOut As Collection) As Collection
+    ' The rows of the sheet PIs as the Python path reads them (params/model.read_pis): Array(name, start serial, end serial) of each PI whose dates
+    ' are good (PiProblem), in the order of the sheet; leftOut gets Array(name, why) of the others. A row without a name is not read; a name already
+    ' read (case ignored, as MATCH and COUNTIFS compare) is left out. Nothing at all when the first row lacks PI, Start or End. Never raises.
+    Dim out As New Collection, cols As Object, col As Variant, last As Long, r As Long, nv As Variant, name As String, why As String
+    Dim sv As Variant, ev As Variant, seen As Object, found As String
+    Set ReadPis = out
+    If Not PisHeaderRight(wsPIs, found) Then Cov "FLB57": Exit Function
     Set seen = CreateObject("Scripting.Dictionary")
-    Set cols = HeaderColumns(wsIterations)
-    For Each col In Array(cols("Iteration-label"), cols("Start"), cols("End"))
-        r = wsIterations.Cells(wsIterations.Rows.Count, CLng(col)).End(-4162).Row     ' -4162 = xlUp
+    Set cols = HeaderColumns(wsPIs)
+    For Each col In Array(cols("PI"), cols("Start"), cols("End"))
+        r = wsPIs.Cells(wsPIs.Rows.Count, CLng(col)).End(-4162).Row     ' -4162 = xlUp
         If r > last Then last = r
     Next col
     For r = 2 To last
-        lv = wsIterations.Cells(r, cols("Iteration-label")).Value
-        sv = wsIterations.Cells(r, cols("Start")).Value: ev = wsIterations.Cells(r, cols("End")).Value
-        If Not (IsBlankCell(lv) And IsBlankCell(sv) And IsBlankCell(ev)) Then
-            If IsError(lv) Then label = "" Else label = TrimWhite(CStr(lv & ""))
-            If Len(label) = 0 Then
-                Cov "FLB72"
-                Err.Raise vbObjectError + 714, "BuildFlowSheets", "Sheet " & wsIterations.Name & ": row " & r & " has no Iteration-label: give each iteration its own label."
+        nv = wsPIs.Cells(r, cols("PI")).Value2
+        If IsError(nv) Then name = "" Else name = TrimWhite(CStr(nv & ""))
+        If Len(name) > 0 Then
+            sv = wsPIs.Cells(r, cols("Start")).Value2: ev = wsPIs.Cells(r, cols("End")).Value2    ' Value2: 20261005 typed in a date cell is
+                                                                                                  ' a number, never an error (Value fails there)
+            If seen.Exists(UCase$(name)) Then
+                Cov "FLB60": why = PI_TWICE
+            Else
+                why = PiProblem(sv, ev)
             End If
-            s = SerialOf(sv): e = SerialOf(ev)
-            If Not IsEmpty(s) Then If s < 36526 Or s >= 73051 Then s = Empty   ' 2000 to 2099: 1026 for 2026, or 20261005 typed as a number, is a typo
-            If Not IsEmpty(e) Then If e < 36526 Or e >= 73051 Then e = Empty
-            If IsEmpty(s) Or IsEmpty(e) Then
-                Cov "FLB28"
-                Err.Raise vbObjectError + 701, "BuildFlowSheets", "Sheet " & wsIterations.Name & ": Start and End of iteration " & label & " must be dates from 2000 to 2099."
-            End If
-            If s <> Int(s) Or e <> Int(e) Then                          ' a time of day: the daily load counts whole days (the Python path refuses it too)
-                Cov "FLB63"
-                Err.Raise vbObjectError + 701, "BuildFlowSheets", "Sheet " & wsIterations.Name & ": Start and End of iteration " & label & _
-                          " are whole days (no time of day): the daily load counts days."
-            End If
-            If e <= s Then
-                Cov "FLB27"
-                Err.Raise vbObjectError + 704, "BuildFlowSheets", "Sheet " & wsIterations.Name & ": iteration " & label & " ends before it starts."
-            End If
-            If seen.Exists(UCase$(label)) Then
-                Cov "FLB73"
-                Err.Raise vbObjectError + 714, "BuildFlowSheets", "Sheet " & wsIterations.Name & ": iteration " & label & " is listed twice (case ignored, as Excel " & _
-                          "compares): give each iteration its own label."
-            End If
-            seen(UCase$(label)) = True
-            out.Add Array(label, s, e)
+            seen(UCase$(name)) = True
+            If Len(why) > 0 Then leftOut.Add Array(name, why) Else out.Add Array(name, PiSerial(sv), PiSerial(ev))
         End If
     Next r
 End Function
@@ -345,19 +377,6 @@ Private Function HeaderColumns(ByVal ws As Object) As Object
         End If
     Next c
     Set HeaderColumns = out
-End Function
-
-Public Function SerialOf(ByVal v As Variant) As Variant
-    ' A date serial from a date cell, a number, or ISO text (2026-06-01). Empty if it is none of them.
-    Cov "FLB29"
-    Dim m As Variant
-    If VarType(v) = vbDate Then SerialOf = CDbl(v): Exit Function
-    If VarType(v) = vbString Then
-        m = ParseMoment(CStr(v))
-        If Not IsEmpty(m) Then SerialOf = CDbl(m)
-        Exit Function
-    End If
-    If IsNumeric(v) And Not IsEmpty(v) Then SerialOf = CDbl(v)
 End Function
 
 Private Function CreateTable(ByVal ws As Object, ByVal name As String, ByVal cols As Collection, ByVal dataRows As Long) As Object
@@ -396,7 +415,7 @@ Private Sub BuildMetricItems(ByVal wb As Object, ByVal spec As Object)
     ' The sheet MetricItems: the lists of the tickets behind the figures (flow/trace.metric_items), four blocks side by side with a blank column
     ' between. Row 1 the title of a block, row 2 the names of its columns, row 3 one spilled formula per column: Excel fills the rows below by itself.
     ' A column with no formula is filled by the spill of the first one (the 4th list: formulas.METRICITEMS_AT_END).
-    Cov "FLB56"
+    Cov "FLB48"
     Dim ws As Object, blocks As Variant, b As Long, cols As Collection, titles As Collection, i As Long, c As Long, num As Long, desc As String, nm As String
     Set ws = wb.Worksheets(SheetName("MetricItems"))
     Set titles = spec("MetricItemsTitle")
@@ -438,7 +457,7 @@ End Sub
 Private Sub BuildReconciliation(ByVal wb As Object, ByVal spec As Object)
     ' The sheet Reconciliation (flow/reconciliation.py): the table of controls A1:F13 (Expected and Found are a formula of their own in each row),
     ' the census of the types (spilled formulas from H1) and, below the table, the parameters in force that the figures read.
-    Cov "FLB57"
+    Cov "FLB49"
     Dim ws As Object, lo As Object, keys As Collection, expected As Collection, found As Collection, cols As Collection, census As Collection
     Dim params As Collection, unknown As Collection, ended As Collection, i As Long, top As Long
     Set ws = wb.Worksheets(SheetName("Reconciliation"))
@@ -474,7 +493,7 @@ Private Sub BuildReconciliation(ByVal wb As Object, ByVal spec As Object)
     For i = 1 To params.Count
         ws.Cells(top + i - 1, 1).Value = params(i)(0)
         WriteOneFormula ws.Cells(top + i - 1, 2), CStr(params(i)(1)), "ParametersInForce." & params(i)(0)
-        If InStr(1, CStr(params(i)(0)), "iteration", vbTextCompare) > 0 Or InStr(1, CStr(params(i)(0)), "AsOf", vbTextCompare) > 0 Then
+        If InStr(CStr(params(i)(0)), "PI start") > 0 Or InStr(CStr(params(i)(0)), "PI end") > 0 Or InStr(CStr(params(i)(0)), "AsOf") > 0 Then
             ws.Cells(top + i - 1, 2).NumberFormat = "yyyy-mm-dd hh:mm"           ' the labels of the dates (formulas.PARAMETERS_IN_FORCE, pinned by test_blueprint)
         End If
     Next i
@@ -514,77 +533,27 @@ End Function
 Private Sub RequireDynamicArrays()
     ' The formulas of the plan use LET, XLOOKUP, FILTER and TEXTSPLIT (Excel for Microsoft 365 or Excel 2024; Excel 2021 has no TEXTSPLIT, which the
     ' lists of FeatureTypes use): say so before anything is read or cleared.
-    Cov "FLB35"
+    Cov "FLB34"
     If IsError(Application.Evaluate("LET(x,1,x)")) Or IsError(Application.Evaluate("COLUMNS(TEXTSPLIT(""a,b"","",""))")) Then
         Err.Raise vbObjectError + 708, "BuildFlowSheets", "This workbook needs Excel for Microsoft 365 or Excel 2024 (dynamic array formulas: LET, XLOOKUP, FILTER, TEXTSPLIT)."
     End If
 End Sub
 
-Private Sub LoadPlan(ByVal wb As Object, ByRef spec As Object, ByRef teams As Collection, ByRef iterations As Collection)
-    ' Everything the build needs from the sheets, checked: the errors come before anything is changed.
+Private Sub LoadPlan(ByVal wb As Object, ByRef spec As Object, ByRef teams As Collection, ByRef periods As Collection)
+    ' Everything the build needs from the sheets, checked: the errors come before anything is changed. Nothing about the PIs stops it (AL,
+    ' 2026-12-06): a PI whose dates cannot be read is left out of the metrics and the status says why (modHealth).
     Dim nm As Variant
     RequireDynamicArrays
-    For Each nm In Array("FlowFormulas", "ChartSpec", "ChecksSpec", "Config", "Iterations", "PIs", "Workflows", _
-                         "Transitions", "Dashboard", CHARTS_SHEET, ITERATION_CHARTS_SHEET, "Issues", "StatusIntervals", "IssueLinks", "PIIntervals")
+    For Each nm In Array("FlowFormulas", "ChartSpec", "ChecksSpec", "Config", "PIs", "Workflows", _
+                         "Transitions", "Dashboard", CHARTS_SHEET, "Issues", "StatusIntervals", "IssueLinks", "PIIntervals")
         If Not SheetExists(wb, CStr(nm)) Then
             Err.Raise vbObjectError + 705, "BuildFlowSheets", "Sheet " & SheetName(CStr(nm)) & " is missing: rebuild the workbook with scripts\run.ps1 build."
         End If
     Next nm
     Set spec = ReadFormulas(wb)
     Set teams = TeamNames(wb, SettingOf(spec, "Dashboard", "ProgramTeam"))
-    RequireColumns wb.Worksheets(SheetName("Iterations")), Array("Iteration-label", "Start", "End")
-    RequireColumns wb.Worksheets(SheetName("PIs")), Array("PI", "Start", "End")
-    Set iterations = IterationRows(wb.Worksheets(SheetName("Iterations")))
-    If iterations.Count = 0 Then
-        Cov "FLB15"
-        Err.Raise vbObjectError + 703, "BuildFlowSheets", "Sheet " & SheetName("Iterations") & " has no iteration: fill Iteration-label, Start and End first."
-    End If
-    CheckPis wb.Worksheets(SheetName("PIs"))
+    Set periods = MetricPeriods(wb, SettingOf(spec, "Dashboard", "NoPI"))
     CheckModes wb.Worksheets(SheetName("Config"))
-End Sub
-
-Private Sub RequireColumns(ByVal ws As Object, ByVal columns As Variant)
-    ' The headers that the build reads by name (ReadTable), as the Python path finds them (params_book.sheet_from_grid: trimmed, case kept). At the
-    ' client (v0.19.0, AL 2026-11-26) a header that was not exactly Iteration-label left every label empty without a word: the keys of Metrics, of the
-    ' check tables and of IterationFeatures were blank and 9 of the 20 controls of the Reconciliation were to review.
-    ' The parts of the message are joined by ", ": " | " would cut it into fields of the Dashboard status (modText.StatusParts).
-    Cov "FLB70"
-    Dim have As Object, nm As Variant
-    Set have = HeaderColumns(ws)
-    For Each nm In columns
-        If Not have.Exists(CStr(nm)) Then
-            Cov "FLB71"
-            Err.Raise vbObjectError + 713, "BuildFlowSheets", "Sheet " & ws.Name & ": no column " & nm & " in its first row (found: " & _
-                      Join(have.Keys, ", ") & "). Type the header exactly, capitals and dashes included: " & Join(columns, ", ") & "."
-        End If
-    Next nm
-End Sub
-
-Private Sub CheckPis(ByVal wsPIs As Object)
-    ' The dates of the rows of the sheet PIs that have a PI name (ReadTable reads no other row), as the Python path checks them (params/model.py): whole
-    ' days from 2000 to 2099 (a date, or ISO text 2026-10-05), Start before End. Not here, unlike the Python path: a row without a name, a name twice. A PI date the formulas read and the VBA did not (a French text 05/10/2026), or the reverse (2026-10-05T00:00:00), made Feature
-    ' Predictability not computable without a word (audit of the dates, 2026-11-23). A PI with no date at all is left out of the metrics, never a
-    ' stop (AL, 2026-11-25: v0.18.2 stopped there with J2D-CFG-013 for PIs that Rovo saw in Jira without their dates): PiNames, modHealth.
-    Cov "FLB64"
-    Dim row As Variant, s As Variant, e As Variant, pi As String, bad As Boolean
-    For Each row In ReadTable(wsPIs)
-        pi = TrimWhite(CStr(row("PI") & ""))
-        If PiWithoutDates(row("Start"), row("End")) Then
-            Cov "FLB68"
-        ElseIf Len(pi) > 0 Or Len(TrimWhite(CStr(row("Start") & ""))) > 0 Or Len(TrimWhite(CStr(row("End") & ""))) > 0 Then
-            s = SerialOf(row("Start")): e = SerialOf(row("End"))
-            If IsEmpty(s) Or IsEmpty(e) Then
-                bad = True
-            Else
-                bad = (s < 36526 Or s >= 73051 Or e < 36526 Or e >= 73051 Or s <> Int(s) Or e <> Int(e) Or e <= s)
-            End If
-            If bad Then
-                Cov "FLB65"
-                Err.Raise vbObjectError + 710, "BuildFlowSheets", "Sheet " & SheetName("PIs") & ": Start and End of PI " & pi & " must be whole days from 2000 to 2099 " & _
-                          "(a date, or 2026-10-05 as text), Start before End."
-            End If
-        End If
-    Next row
 End Sub
 
 Private Sub CheckModes(ByVal wsConfig As Object)
@@ -594,17 +563,17 @@ Private Sub CheckModes(ByVal wsConfig As Object)
     For Each nm In Array("FlowLoadMode", "PredictabilityMode")
         v = UCase$(ConfigValue(wsConfig, CStr(nm), "A"))
         If v <> "A" And v <> "B" Then
-            Cov "FLB66"
+            Cov "FLB58"
             Err.Raise vbObjectError + 711, "BuildFlowSheets", SheetName("Config") & ": " & CStr(nm) & " must be A or B, got """ & ConfigValue(wsConfig, CStr(nm)) & """."
         End If
     Next nm
 End Sub
 
 Public Sub ValidateBuildInputs(ByVal wb As Object)
-    ' The inputs of the metrics (Iterations, PIs, the modes, an Excel with dynamic arrays): checked by 2. Compute the metrics before it changes
-    ' anything, and by ExtractAndCompute before it reads Jira.
-    Dim spec As Object, teams As Collection, iterations As Collection
-    LoadPlan wb, spec, teams, iterations
+    ' The inputs of the metrics (the plan sheets, the modes, an Excel with dynamic arrays): checked by 2. Compute the metrics before it changes
+    ' anything. Nothing about the PIs stops it.
+    Dim spec As Object, teams As Collection, periods As Collection
+    LoadPlan wb, spec, teams, periods
 End Sub
 
 Public Sub BuildFlowSheetsIn(ByVal wb As Object)
@@ -631,12 +600,12 @@ Public Sub BuildChartsIn(ByVal wb As Object)
 End Sub
 
 Private Sub RunBuild(ByVal wb As Object, ByVal tables As Boolean, ByVal charts As Boolean, Optional ByVal refresh As Boolean = False)
-    Dim spec As Object, teams As Collection, iterations As Collection, calcMode As Long, screen As Boolean
+    Dim spec As Object, teams As Collection, periods As Collection, calcMode As Long, screen As Boolean
     Dim num As Long, desc As String
-    LoadPlan wb, spec, teams, iterations
+    LoadPlan wb, spec, teams, periods
     If Not tables Then
         If Not TablesBuilt(wb) Then
-            Cov "FLB67"
+            Cov "FLB59"
             Err.Raise vbObjectError + 712, "BuildFlowSheets", "The metrics are not computed: click 2. Compute the metrics first."
         End If
     End If
@@ -645,14 +614,13 @@ Private Sub RunBuild(ByVal wb As Object, ByVal tables As Boolean, ByVal charts A
     On Error GoTo Failed                                              ' from here Failed gives both back
     Application.ScreenUpdating = False
     Application.Calculation = XL_CALC_MANUAL
-    If tables Then BuildAll wb, spec, teams, iterations, refresh Else DeleteCharts wb
+    If tables Then BuildAll wb, spec, teams, periods, refresh Else DeleteCharts wb
     If charts Then
-        BuildCharts wb, spec, teams, FeatureTeamNames(wb, SettingOf(spec, "Dashboard", "ProgramTeam")), iterations, _
-                    PiNames(wb, SettingOf(spec, "Dashboard", "NoPI")), StatusNames(wb)      ' its steps: "flow sheets: charts: ..." (one per chart)
+        BuildCharts wb, spec, teams, periods, PiKeys(wb, SettingOf(spec, "Dashboard", "NoPI")), StatusNames(wb)   ' its steps: "flow sheets: charts: ..." (one per chart)
     End If
     LogBegin "flow sheets: calculation"
     Application.Calculation = calcMode                   ' back to automatic: Excel calculates everything now
-    If calcMode <> XL_CALC_AUTOMATIC Then Cov "FLB36": Application.CalculateFull      ' Excel left in manual mode by the user
+    If calcMode <> XL_CALC_AUTOMATIC Then Cov "FLB35": Application.CalculateFull      ' Excel left in manual mode by the user
     Application.ScreenUpdating = screen
     LogEnd "flow sheets: calculation"
     On Error Resume Next
@@ -675,12 +643,12 @@ Private Function TablesBuilt(ByVal wb As Object) As Boolean
     TablesBuilt = Not lo Is Nothing
 End Function
 
-Private Sub BuildAll(ByVal wb As Object, ByVal spec As Object, ByVal teams As Collection, ByVal iterations As Collection, Optional ByVal refresh As Boolean = False)
+Private Sub BuildAll(ByVal wb As Object, ByVal spec As Object, ByVal teams As Collection, ByVal periods As Collection, Optional ByVal refresh As Boolean = False)
     Cov "FLB16"
     Dim wsI As Object, wsS As Object, wsF As Object, wsD As Object, wsM As Object, wsC As Object, wsL As Object, wsR As Object
     Dim loI As Object, loS As Object, loF As Object, loD As Object, loM As Object, loC As Object, loL As Object, loR As Object
-    Dim wsP As Object, loP As Object, pis As Collection, wsQ As Object, loQ As Object, wsT As Object, loT As Object
-    Dim featureTeams As Collection, keys As Collection, statuses As Collection, wsU As Object, loU As Object, wsV As Object, loV As Object
+    Dim wsP As Object, loP As Object, pis As Collection, wsQ As Object, loQ As Object
+    Dim statuses As Collection, wsU As Object, loU As Object, wsV As Object, loV As Object
     Dim wsFT As Object, loFT As Object, wsFE As Object, loFE As Object, wsFL As Object, loFL As Object, wsFD As Object, loFD As Object
     LogBegin "flow sheets: prepare"
     DeleteDerived wb
@@ -698,26 +666,23 @@ Private Sub BuildAll(ByVal wb As Object, ByVal spec As Object, ByVal teams As Co
     If refresh Then RefreshRules wb                                    ' its own log steps; the raw sheets are plain ranges here
     LogBegin "flow sheets: keys"
     Set wsF = AddSheet(wb, "ItemFlow"): Set wsD = AddSheet(wb, "DailyLoad"): Set wsM = AddSheet(wb, "Metrics")
-    Set wsC = AddSheet(wb, "DataChecks"): Set wsR = AddSheet(wb, "FillRates"): Set wsT = AddSheet(wb, "IterationFeatures")
+    Set wsC = AddSheet(wb, "DataChecks"): Set wsR = AddSheet(wb, "FillRates")
     Set wsP = AddSheet(wb, "PIMetrics"): Set wsU = AddSheet(wb, "PIStatusTime"): Set wsV = AddSheet(wb, "VelocityCheck")
     Set wsFT = AddSheet(wb, "FlowTimeCheck"): Set wsFE = AddSheet(wb, "FlowEfficiencyCheck"): Set wsFL = AddSheet(wb, "FlowLoadCheck")
     Set wsFD = AddSheet(wb, "FlowDistCheck")
     AddSheet wb, "MetricItems"
     AddSheet wb, "Reconciliation"
-    Set pis = PiNames(wb, SettingOf(spec, "Dashboard", "NoPI"))
+    Set pis = PiKeys(wb, SettingOf(spec, "Dashboard", "NoPI"))
     Set statuses = StatusNames(wb)
-    Set featureTeams = FeatureTeamNames(wb, SettingOf(spec, "Dashboard", "ProgramTeam"))
-    Set keys = IterationFeatureKeys(wb, iterations, featureTeams)
-    WriteDailyKeys wsD, iterations, teams
-    WriteMetricKeys wsM, iterations, teams
-    WriteMetricKeys wsV, iterations, teams                                      ' VelocityCheck has the keys of Metrics
-    WriteMetricKeys wsFT, iterations, teams                                     ' FlowTimeCheck too
-    WriteMetricKeys wsFE, iterations, teams                                     ' FlowEfficiencyCheck too
-    WriteMetricKeys wsFL, iterations, teams                                     ' FlowLoadCheck too
-    WriteMetricKeys wsFD, iterations, teams                                     ' FlowDistCheck too
+    WriteDailyKeys wsD, periods, teams
+    WriteMetricKeys wsM, periods, teams
+    WriteMetricKeys wsV, periods, teams                                         ' VelocityCheck has the keys of Metrics
+    WriteMetricKeys wsFT, periods, teams                                        ' FlowTimeCheck too
+    WriteMetricKeys wsFE, periods, teams                                        ' FlowEfficiencyCheck too
+    WriteMetricKeys wsFL, periods, teams                                        ' FlowLoadCheck too
+    WriteMetricKeys wsFD, periods, teams                                        ' FlowDistCheck too
     WritePiKeys wsP, pis
     WritePiStatusKeys wsU, pis, statuses
-    WriteIterationFeatureKeys wsT, keys
     checks = WriteCheckKeys(wsC, wb.Worksheets(SheetName("ChecksSpec")))
     fills = WriteFillKeys(wsR, spec("FillFields"), wb, teams)
     LogEnd "flow sheets: keys"
@@ -726,20 +691,19 @@ Private Sub BuildAll(ByVal wb As Object, ByVal spec As Object, ByVal teams As Co
     Set loI = CreateTable(wsI, "Issues", spec("Issues"), issues)
     Set loS = CreateTable(wsS, "StatusIntervals", spec("StatusIntervals"), UsedRows(wsS))
     Set loF = CreateTable(wsF, "ItemFlow", spec("ItemFlow"), issues)
-    Set loD = CreateTable(wsD, "DailyLoad", spec("DailyLoad"), DaysOf(iterations) * teams.Count)
-    Set loM = CreateTable(wsM, "Metrics", spec("Metrics"), iterations.Count * teams.Count)
+    Set loD = CreateTable(wsD, "DailyLoad", spec("DailyLoad"), DaysOf(periods) * teams.Count)
+    Set loM = CreateTable(wsM, "Metrics", spec("Metrics"), periods.Count * teams.Count)
     Set loC = CreateTable(wsC, "DataChecks", spec("DataChecks"), checks)
     Set loL = CreateTable(wsL, "IssueLinks", spec("IssueLinks"), UsedRows(wsL))
     Set loR = CreateTable(wsR, "FillRates", spec("FillRates"), fills)
     Set loQ = CreateTable(wsQ, "PIIntervals", spec("PIIntervals"), UsedRows(wsQ))
-    Set loT = CreateTable(wsT, "IterationFeatures", spec("IterationFeatures"), keys.Count)
     Set loP = CreateTable(wsP, "PIMetrics", spec("PIMetrics"), pis.Count)
     Set loU = CreateTable(wsU, "PIStatusTime", spec("PIStatusTime"), pis.Count * statuses.Count)
-    Set loV = CreateTable(wsV, "VelocityCheck", spec("VelocityCheck"), iterations.Count * teams.Count)
-    Set loFT = CreateTable(wsFT, "FlowTimeCheck", spec("FlowTimeCheck"), iterations.Count * teams.Count)
-    Set loFE = CreateTable(wsFE, "FlowEfficiencyCheck", spec("FlowEfficiencyCheck"), iterations.Count * teams.Count)
-    Set loFL = CreateTable(wsFL, "FlowLoadCheck", spec("FlowLoadCheck"), iterations.Count * teams.Count)
-    Set loFD = CreateTable(wsFD, "FlowDistCheck", spec("FlowDistCheck"), iterations.Count * teams.Count)
+    Set loV = CreateTable(wsV, "VelocityCheck", spec("VelocityCheck"), periods.Count * teams.Count)
+    Set loFT = CreateTable(wsFT, "FlowTimeCheck", spec("FlowTimeCheck"), periods.Count * teams.Count)
+    Set loFE = CreateTable(wsFE, "FlowEfficiencyCheck", spec("FlowEfficiencyCheck"), periods.Count * teams.Count)
+    Set loFL = CreateTable(wsFL, "FlowLoadCheck", spec("FlowLoadCheck"), periods.Count * teams.Count)
+    Set loFD = CreateTable(wsFD, "FlowDistCheck", spec("FlowDistCheck"), periods.Count * teams.Count)
     LogEnd "flow sheets: tables"
     LogBegin "flow sheets: formulas StatusIntervals"
     FillFormulas loS, spec("StatusIntervals")
@@ -765,9 +729,6 @@ Private Sub BuildAll(ByVal wb As Object, ByVal spec As Object, ByVal teams As Co
     LogBegin "flow sheets: formulas PIIntervals"
     FillFormulas loQ, spec("PIIntervals")
     LogEnd "flow sheets: formulas PIIntervals"
-    LogBegin "flow sheets: formulas IterationFeatures"
-    FillFormulas loT, spec("IterationFeatures")
-    LogEnd "flow sheets: formulas IterationFeatures"
     LogBegin "flow sheets: formulas PIMetrics"
     FillFormulas loP, spec("PIMetrics")
     LogEnd "flow sheets: formulas PIMetrics"
@@ -803,14 +764,12 @@ Private Sub BuildAll(ByVal wb As Object, ByVal spec As Object, ByVal teams As Co
     LogBegin "flow sheets: Reconciliation"
     BuildReconciliation wb, spec
     LogEnd "flow sheets: Reconciliation"
-    wsU.Range(wsU.Columns(3), wsU.Columns(4)).NumberFormat = "yyyy-mm-dd"
+    wsU.Range(wsU.Columns(2), wsU.Columns(3)).NumberFormat = "yyyy-mm-dd"
     wsU.Columns(7).NumberFormat = "0.0"                                          ' AverageDays
     wsU.Columns(8).NumberFormat = "0%"                                           ' Share
     wsD.Columns(1).NumberFormat = "yyyy-mm-dd"
     wsM.Range(wsM.Columns(2), wsM.Columns(3)).NumberFormat = "yyyy-mm-dd"
     wsP.Range(wsP.Columns(2), wsP.Columns(3)).NumberFormat = "yyyy-mm-dd"
-    wsT.Range(wsT.Columns(2), wsT.Columns(3)).NumberFormat = "yyyy-mm-dd"
-    wsT.Columns(6).NumberFormat = "yyyy-mm-dd"                                 ' Baseline
     wsQ.Range(wsQ.Columns(3), wsQ.Columns(4)).NumberFormat = "yyyy-mm-dd hh:mm:ss"
     wsP.Columns(6).NumberFormat = "0%"
 End Sub
@@ -820,7 +779,7 @@ Private Sub BuildControls(ByVal wb As Object, ByVal spec As Object)
     Cov "FLB17"
     Dim ws As Object, i As Long
     Set ws = AddSheet(wb, "Controls")
-    If IsEmpty(KeptAsOf(wb)) Then Cov "FLB74": wb.Names.Add AS_OF_USED, "=""""", False   ' AsOfUtc reads it when AsOf is empty: "" = no extraction yet (#N/A)
+    If IsEmpty(KeptAsOf(wb)) Then Cov "FLB64": wb.Names.Add AS_OF_USED, "=""""", False   ' AsOfUtc reads it when AsOf is empty: "" = no extraction yet (#N/A)
     For i = 1 To spec("Controls").Count
         ws.Cells(i, 1).Value = spec("Controls")(i)(0)
         ws.Cells(i, 2).Formula2 = spec("Controls")(i)(1)
@@ -830,30 +789,43 @@ Private Sub BuildControls(ByVal wb As Object, ByVal spec As Object)
     ws.Columns("A:B").AutoFit
 End Sub
 
-Private Function DaysOf(ByVal iterations As Collection) As Long
-    ' Whole days from the first iteration start to the last iteration end (end excluded).
-    Cov "FLB18"
-    Dim p As Variant, first As Double, last As Double
-    first = Int(iterations(1)(1)): last = Int(iterations(1)(2))
-    For Each p In iterations
-        If Int(p(1)) < first Then first = Int(p(1))
-        If Int(p(2)) > last Then last = Int(p(2))
+Private Function FirstDayOf(ByVal periods As Collection) As Double
+    ' The first day of the periods that have dates; 0 when none has.
+    Dim p As Variant, started As Boolean
+    For Each p In periods
+        If Not IsEmpty(p(1)) Then
+            If Not started Then
+                FirstDayOf = Int(p(1)): started = True
+            ElseIf Int(p(1)) < FirstDayOf Then
+                FirstDayOf = Int(p(1))
+            End If
+        End If
     Next p
-    DaysOf = CLng(last - first)
 End Function
 
-Private Sub WriteDailyKeys(ByVal ws As Object, ByVal iterations As Collection, ByVal teams As Collection)
+Private Function DaysOf(ByVal periods As Collection) As Long
+    ' Whole days from the first PI start to the last PI end (end excluded); 0 without a PI with dates: DailyLoad then has no day.
+    ' Python: standalone/results.period_span.
+    Cov "FLB18"
+    Dim p As Variant, first As Double, last As Double
+    first = FirstDayOf(periods)
+    For Each p In periods
+        If Not IsEmpty(p(2)) Then
+            If Int(p(2)) > last Then last = Int(p(2))
+        End If
+    Next p
+    If last > first Then DaysOf = CLng(last - first)
+End Function
+
+Private Sub WriteDailyKeys(ByVal ws As Object, ByVal periods As Collection, ByVal teams As Collection)
     ' Date | Team, one row per day and team. Values, not formulas: a formula typed in a table column fills the whole column.
     Cov "FLB19"
-    Dim p As Variant, first As Double, n As Long, d As Long, t As Long, r As Long, data() As Variant
-    first = Int(iterations(1)(1))
-    For Each p In iterations
-        If Int(p(1)) < first Then first = Int(p(1))
-    Next p
-    n = DaysOf(iterations) * teams.Count
+    Dim first As Double, n As Long, d As Long, t As Long, r As Long, data() As Variant
+    first = FirstDayOf(periods)
+    n = DaysOf(periods) * teams.Count
     If n = 0 Then Exit Sub
     ReDim data(1 To n, 1 To 2)
-    For d = 0 To DaysOf(iterations) - 1
+    For d = 0 To DaysOf(periods) - 1
         For t = 1 To teams.Count
             r = r + 1
             data(r, 1) = first + d
@@ -864,23 +836,24 @@ Private Sub WriteDailyKeys(ByVal ws As Object, ByVal iterations As Collection, B
 End Sub
 
 Private Sub WritePiKeys(ByVal ws As Object, ByVal pis As Collection)
-    ' PI, one row per PI of PiNames (the sheet PIs, then the PIs of Features it lacks, or the one row noPi): the dates and the
-    ' figures are the formulas of the table PIMetrics (flow/formulas.PIMETRICS_COLUMNS).
-    Cov "FLB40"
+    ' PI | Start | End, one row per PI of PiKeys (the PIs of good dates, then the PIs of Features the sheet lacks or leaves out, or the one row
+    ' noPi), the dates as values (empty without good dates): the figures are the formulas of the table PIMetrics (flow/formulas.PIMETRICS_COLUMNS).
+    Cov "FLB39"
     Dim r As Long, data() As Variant
-    ReDim data(1 To pis.Count, 1 To 1)
+    ReDim data(1 To pis.Count, 1 To 3)
     For r = 1 To pis.Count
-        data(r, 1) = AsText(CStr(pis(r)))
+        data(r, 1) = AsText(CStr(pis(r)(0))): data(r, 2) = pis(r)(1): data(r, 3) = pis(r)(2)
     Next r
-    ws.Range(ws.Cells(2, 1), ws.Cells(pis.Count + 1, 1)).Value = data
+    ws.Range(ws.Cells(2, 1), ws.Cells(pis.Count + 1, 3)).Value = data
 End Sub
 
-Private Sub WriteMetricKeys(ByVal ws As Object, ByVal iterations As Collection, ByVal teams As Collection)
-    ' Iteration-label | IterationStart | IterationEnd | Team, one row per iteration and team.
+Private Sub WriteMetricKeys(ByVal ws As Object, ByVal periods As Collection, ByVal teams As Collection)
+    ' PI | PIStart | PIEnd | Team, one row per period (MetricPeriods) and team; the dates as values, so that a formula and the VBA never read a
+    ' date of the sheet PIs differently (empty for the one row without a PI: every figure is then a gap, formulas.dated).
     Cov "FLB20"
     Dim p As Variant, t As Long, r As Long, data() As Variant
-    ReDim data(1 To iterations.Count * teams.Count, 1 To 4)
-    For Each p In iterations
+    ReDim data(1 To periods.Count * teams.Count, 1 To 4)
+    For Each p In periods
         For t = 1 To teams.Count
             r = r + 1
             data(r, 1) = AsText(CStr(p(0))): data(r, 2) = p(1): data(r, 3) = p(2): data(r, 4) = AsText(CStr(teams(t)))
@@ -889,73 +862,9 @@ Private Sub WriteMetricKeys(ByVal ws As Object, ByVal iterations As Collection, 
     ws.Range(ws.Cells(2, 1), ws.Cells(r + 1, 4)).Value = data
 End Sub
 
-Private Function FeatureTeamNames(ByVal wb As Object, ByVal programTeam As String) As Collection
-    ' The ART as a whole, then the teams the Features name in their Team field (flow/iteration_features.feature_teams): the distinct
-    ' TeamValue of the Features (type in FeatureTypes) of the sheet Issues, alphabetical (binary order, as Python sorted).
-    Cov "FLB44"
-    Dim out As New Collection, wsI As Object, last As Long, types As Variant, teamValues As Variant, features As Object
-    Dim names As New Collection, seen As Object, r As Long, v As String, i As Long
-    out.Add programTeam
-    Set FeatureTeamNames = out
-    Set wsI = wb.Worksheets(SheetName("Issues"))
-    last = UsedRows(wsI)
-    If last < 1 Then Exit Function
-    Set features = FeatureTypeSet(wb)
-    Set seen = CreateObject("Scripting.Dictionary")
-    types = IssueColumn(wsI, "Type", last)
-    teamValues = IssueColumn(wsI, "TeamValue", last)
-    For r = 1 To last
-        v = TrimWhite(CStr(teamValues(r, 1) & ""))
-        If Len(v) > 0 And v <> programTeam And features.Exists(CStr(types(r, 1) & "")) And Not seen.Exists(v) Then
-            Cov "FLB45"
-            seen(v) = True
-            For i = 1 To names.Count
-                If StrComp(v, CStr(names(i)), vbBinaryCompare) < 0 Then Exit For
-            Next i
-            If i > names.Count Then names.Add v Else names.Add v, , i
-        End If
-    Next r
-    For i = 1 To names.Count
-        out.Add names(i)
-    Next i
-End Function
-
-Private Function IterationFeatureKeys(ByVal wb As Object, ByVal iterations As Collection, ByVal featureTeams As Collection) As Collection
-    ' One row per iteration, PI that holds its start (the sheet PIs: Start <= iteration start < End, by Start then name: DatedPis; none = one row
-    ' with an empty PI) and team of the Features: Array(label, start, end, team, PI). The counts are the formulas of the table IterationFeatures.
-    Cov "FLB46"
-    Dim out As New Collection, pisSheet As Collection, p As Variant, q As Variant, holders As Collection, t As Long
-    Set pisSheet = DatedPis(wb)
-    For Each p In iterations
-        Set holders = New Collection
-        For Each q In pisSheet
-            If q(1) <= p(1) And p(1) < q(2) Then holders.Add q(0)
-        Next q
-        If holders.Count = 0 Then Cov "FLB47": holders.Add ""
-        For Each q In holders
-            For t = 1 To featureTeams.Count
-                out.Add Array(CStr(p(0)), p(1), p(2), CStr(featureTeams(t)), CStr(q))
-            Next t
-        Next q
-    Next p
-    Set IterationFeatureKeys = out
-End Function
-
-Private Sub WriteIterationFeatureKeys(ByVal ws As Object, ByVal keys As Collection)
-    ' Iteration-label | IterationStart | IterationEnd | Team | PI, as values (a formula typed in a table column fills the whole column).
-    Cov "FLB48"
-    Dim r As Long, data() As Variant
-    ReDim data(1 To keys.Count, 1 To 5)
-    For r = 1 To keys.Count
-        data(r, 1) = AsText(CStr(keys(r)(0))): data(r, 2) = keys(r)(1): data(r, 3) = keys(r)(2): data(r, 4) = AsText(CStr(keys(r)(3)))
-        If Len(CStr(keys(r)(4))) > 0 Then data(r, 5) = AsText(CStr(keys(r)(4)))
-    Next r
-    ws.Range(ws.Cells(2, 1), ws.Cells(keys.Count + 1, 5)).Value = data
-End Sub
-
 Private Function WriteCheckKeys(ByVal ws As Object, ByVal wsSpec As Object) As Long
     ' Id | Title | Severity, one row per data check of the sheet ChecksSpec. Returns the number of checks.
-    Cov "FLB30"
+    Cov "FLB29"
     Dim rows As Collection, row As Variant, r As Long, data() As Variant, names As Variant, c As Long
     names = Array("Id", "Title", "Severity", "Need1", "Need2", "Need3", "Source")
     Set rows = ReadTable(wsSpec)
@@ -973,7 +882,7 @@ End Function
 
 Private Function IssueTypes(ByVal wsIssues As Object) As Collection
     ' The distinct values of the column Type of the sheet Issues, in order of appearance.
-    Cov "FLB32"
+    Cov "FLB31"
     Dim out As New Collection, seen As Object, last As Long, data As Variant, r As Long
     Set seen = CreateObject("Scripting.Dictionary")
     Set IssueTypes = out
@@ -1011,7 +920,7 @@ Private Function WriteFillKeys(ByVal ws As Object, ByVal fields As Collection, B
                                ByVal teams As Collection) As Long
     ' Field | Team | Type, one row per field x team x issue type. A field that needs a Jira field id is left out while that
     ' id is empty in Config (a system field always counts). Returns the number of rows.
-    Cov "FLB31"
+    Cov "FLB30"
     Dim types As Collection, names As New Collection, pair As Variant, t As Long, k As Long, f As Long, r As Long, data() As Variant
     Set types = IssueTypes(wb.Worksheets(SheetName("Issues")))
     For Each pair In fields
@@ -1037,42 +946,43 @@ End Function
 
 ' --- the dashboard: ChartData (one block of formulas per chart) and the charts -----------------------------------
 
-Private Sub BuildCharts(ByVal wb As Object, ByVal spec As Object, ByVal teams As Collection, ByVal featureTeams As Collection, _
-                        ByVal iterations As Collection, ByVal pis As Collection, ByVal statuses As Collection)
+Private Sub BuildCharts(ByVal wb As Object, ByVal spec As Object, ByVal teams As Collection, ByVal periods As Collection, _
+                        ByVal pis As Collection, ByVal statuses As Collection)
     Cov "FLB21"
     Dim data As Object, dash As Object, row As Variant, index As Long, stride As Long
     Set dash = wb.Worksheets(SheetName(CHARTS_SHEET))               ' a sheet of their own: on the Dashboard they hid its cells
     Set data = AddSheet(wb, "ChartData")
-    stride = IIf(pis.Count > iterations.Count, pis.Count, iterations.Count)     ' a block: one row per iteration or PI
-    LogBegin "flow sheets: charts: selector | " & teams.Count & " teams, " & iterations.Count & " iterations, " & pis.Count & " PIs"
-    WriteSelectorList wb, dash, data, spec, teams, featureTeams, statuses
+    stride = IIf(pis.Count > periods.Count, pis.Count, periods.Count)     ' a block: one row per period of Metrics or PI of PIMetrics
+    LogBegin "flow sheets: charts: selector | " & teams.Count & " teams, " & periods.Count & " periods, " & pis.Count & " PIs"
+    WriteSelectorList wb, dash, data, spec, teams, statuses
     LogEnd "flow sheets: charts: selector"
     For Each row In ReadTable(wb.Worksheets(SheetName("ChartSpec")))
-        If CStr(row("Sheet")) = ITERATION_CHARTS_SHEET Then
-            Cov "FLB43"                                              ' the Features per iteration: their own sheet and the teams of the Features
-            BuildChart wb.Worksheets(SheetName(ITERATION_CHARTS_SHEET)), data, row, 1 + index * (stride + 4), featureTeams, iterations, pis, statuses
-        Else
-            BuildChart dash, data, row, 1 + index * (stride + 4), teams, iterations, pis, statuses
-        End If
+        BuildChart dash, data, row, 1 + index * (stride + 4), teams, periods, pis, statuses
         index = index + 1
     Next row
 End Sub
 
-Private Function PiNames(ByVal wb As Object, ByVal noPi As String) As Collection
-    ' The PIs of the sheet PIs that have dates, by Start (AL, 2026-11-25: DatedPis), then those that Features carry but the sheet lacks or holds
-    ' without dates (FeaturePis), in the natural order of their names; noPi alone when there is none, so that the chart still has a row (a gap).
-    ' They are the keys of the table PIMetrics and the axis of the Feature Predictability chart (the table looks the dates up itself).
-    ' Reference: flow/metrics.feature_predictability.
+Private Function PiKeys(ByVal wb As Object, ByVal noPi As String) As Collection
+    ' Array(PI, start, end): the PIs of good dates, by Start (DatedPis), then those that Features carry and the sheet lacks or leaves out
+    ' (FeaturePis: no dates), in the natural order of their names; noPi alone when there is none, so that the chart still has a row (a gap).
+    ' The keys of the tables PIMetrics and PIStatusTime (the dates as values) and the axis of the PI charts. Reference: flow/metrics.feature_predictability.
     Dim out As New Collection, seen As Object, q As Variant
-    Cov "FLB37"
+    Cov "FLB36"
     Set seen = CreateObject("Scripting.Dictionary")
     For Each q In DatedPis(wb)
-        out.Add CStr(q(0))
+        out.Add q
         seen(UCase$(CStr(q(0)))) = True                  ' MATCH and COUNTIFS of the table ignore the case
     Next q
     FeaturePis out, seen, wb
-    If out.Count = 0 Then Cov "FLB38": out.Add noPi
-    Set PiNames = out
+    If out.Count = 0 Then Cov "FLB37": out.Add Array(noPi, Empty, Empty)
+    Set PiKeys = out
+End Function
+
+Private Function MetricPeriods(ByVal wb As Object, ByVal noPi As String) As Collection
+    ' The periods of every metric (AL, 2026-12-06: every metric is per PI): the PIs of good dates, by Start (DatedPis); with none, one row noPi
+    ' without dates, so that Metrics and the check tables keep a row per team, every figure a gap (formulas.dated). Python: flow/model.periods.
+    Set MetricPeriods = DatedPis(wb)
+    If MetricPeriods.Count = 0 Then Cov "FLB62": MetricPeriods.Add Array(noPi, Empty, Empty)
 End Function
 
 Private Sub FeaturePis(ByVal out As Collection, ByVal seen As Object, ByVal wb As Object)
@@ -1094,7 +1004,7 @@ Private Sub FeaturePis(ByVal out As Collection, ByVal seen As Object, ByVal wb A
         v = CStr(pis(r, 1) & "")
         If Len(v) > 0 Then
             If features.Exists(CStr(types(r, 1) & "")) And Not seen.Exists(UCase$(v)) Then
-                Cov "FLB41"
+                Cov "FLB40"
                 seen(UCase$(v)) = True
                 For j = 1 To extra.Count
                     If PiComesBefore(v, 0, CStr(extra(j)), 0) Then Exit For
@@ -1102,34 +1012,30 @@ Private Sub FeaturePis(ByVal out As Collection, ByVal seen As Object, ByVal wb A
                 If j > extra.Count Then
                     extra.Add v
                 Else
-                    Cov "FLB42"                                      ' before a later PI already found
+                    Cov "FLB41"                                      ' before a later PI already found
                     extra.Add v, , j
                 End If
             End If
         End If
     Next r
     For j = 1 To extra.Count
-        out.Add extra(j)
+        out.Add Array(extra(j), Empty, Empty)                    ' no dates: not computable, but the RTE sees it
     Next j
 End Sub
 
 Private Function DatedPis(ByVal wb As Object) As Collection
-    ' The PIs of the sheet PIs that have dates, Array(name, start, end), by Start, then in the natural order of the names (AL, 2026-11-25: the
-    ' order of the rows does not count): the keys of PIMetrics (PiNames) and the PIs of an iteration (IterationFeatureKeys). Python:
-    ' flow/model.ordered_pis.
-    Dim out As New Collection, q As Variant, s As Variant, e As Variant, nm As String, i As Long
-    For Each q In ReadTable(wb.Worksheets(SheetName("PIs")))
-        s = SerialOf(q("Start")): e = SerialOf(q("End")): nm = Trim$(CStr(q("PI") & ""))
-        If Len(nm) > 0 And Not IsEmpty(s) And Not IsEmpty(e) Then
-            For i = 1 To out.Count
-                If PiComesBefore(nm, CDbl(s), CStr(out(i)(0)), CDbl(out(i)(1))) Then Exit For
-            Next i
-            If i > out.Count Then
-                out.Add Array(nm, s, e)
-            Else
-                Cov "FLB69"                                          ' before a later PI already read
-                out.Add Array(nm, s, e), , i
-            End If
+    ' The PIs of good dates (ReadPis), Array(name, start, end), by Start, then in the natural order of the names (AL, 2026-11-25: the order of
+    ' the rows does not count): the periods of every metric (MetricPeriods) and the first keys of PIMetrics (PiKeys). Python: flow/model.periods.
+    Dim out As New Collection, q As Variant, i As Long
+    For Each q In ReadPis(wb.Worksheets(SheetName("PIs")), New Collection)
+        For i = 1 To out.Count
+            If PiComesBefore(CStr(q(0)), CDbl(q(1)), CStr(out(i)(0)), CDbl(out(i)(1))) Then Exit For
+        Next i
+        If i > out.Count Then
+            out.Add q
+        Else
+            Cov "FLB61"                                          ' before a later PI already read
+            out.Add q, , i
         End If
     Next q
     Set DatedPis = out
@@ -1171,13 +1077,13 @@ Private Function DigitRun(ByVal digits As String) As String
 End Function
 
 Private Sub WriteSelectorList(ByVal wb As Object, ByVal dash As Object, ByVal data As Object, ByVal spec As Object, _
-                              ByVal teams As Collection, ByVal featureTeams As Collection, ByVal statuses As Collection)
+                              ByVal teams As Collection, ByVal statuses As Collection)
     ' The team of the Distribution chart is picked from a list: All teams, then the teams.
     Cov "FLB22"
     Dim i As Long, cell As Object, allTeams As String, found As Boolean, listColumn As Long
     allTeams = SettingOf(spec, "Dashboard", "AllTeams")
     Set cell = dash.Range(SettingOf(spec, "Dashboard", "SelectorCell"))
-    listColumn = SelectorColumn(teams.Count, featureTeams.Count, statuses.Count)      ' right of the widest chart block (one column per team, work type or status)
+    listColumn = SelectorColumn(teams.Count, statuses.Count)      ' right of the widest chart block (one column per team, work type or status)
     data.Cells(1, listColumn).Value = "Teams for the selector"
     data.Cells(2, listColumn).Value = AsText(allTeams)
     found = (CStr(cell.Value) = allTeams)
@@ -1191,16 +1097,16 @@ Private Sub WriteSelectorList(ByVal wb As Object, ByVal dash As Object, ByVal da
 End Sub
 
 Private Sub BuildChart(ByVal dash As Object, ByVal data As Object, ByVal row As Variant, ByVal top As Long, _
-                       ByVal teams As Collection, ByVal iterations As Collection, ByVal pis As Collection, ByVal statuses As Collection)
+                       ByVal teams As Collection, ByVal periods As Collection, ByVal pis As Collection, ByVal statuses As Collection)
     Cov "FLB24"
     Dim names() As String, count As Long, i As Long, j As Long, first As Long, last As Long, point As String
     Dim area As Object, shape As Object, ch As Object, s As Object, rng As Object
-    Dim rowsCount As Long, firstDay As Double, p As Variant, band() As String, isDay As Boolean, axis() As Variant
+    Dim rowsCount As Long, firstDay As Double, days As Long, band() As String, isDay As Boolean, axis() As Variant
     Dim isPi As Boolean, stage As String, num As Long, desc As String
     On Error GoTo Failed                                     ' only to say where: the error goes on, and the step stays open in the log
     stage = "plan"
     If CStr(row("SeriesNames")) = STATUSES_TOKEN Then
-        Cov "FLB52"                                          ' one series per Active / Wait status of the Feature workflow (StatusNames)
+        Cov "FLB45"                                          ' one series per Active / Wait status of the Feature workflow (StatusNames)
         ReDim names(0 To statuses.Count - 1)
         For i = 1 To statuses.Count: names(i - 1) = statuses(i): Next i
     ElseIf Len(CStr(row("SeriesNames"))) > 0 Then
@@ -1210,10 +1116,14 @@ Private Sub BuildChart(ByVal dash As Object, ByVal data As Object, ByVal row As 
         For i = 1 To teams.Count: names(i - 1) = teams(i): Next i
     End If
     count = UBound(names) + 1
-    isDay = (CStr(row("Axis")) = "day")                      ' one row per day (daily curve), per PI or per iteration
+    isDay = (CStr(row("Axis")) = "day")                      ' one row per day (daily curve), per PI of PIMetrics or per period of Metrics
     isPi = (CStr(row("Axis")) = "pi")
-    rowsCount = iterations.Count
-    If isDay Then rowsCount = DaysOf(iterations)
+    rowsCount = periods.Count
+    If isDay Then
+        days = DaysOf(periods)
+        rowsCount = days
+        If days = 0 Then Cov "FLB63": rowsCount = 1               ' no PI with dates: one row without a day, a gap
+    End If
     If isPi Then rowsCount = pis.Count
     first = top + 2: last = first + rowsCount - 1
     LogBegin "flow sheets: charts: " & CStr(row("Name")) & " | " & rowsCount & " rows, " & count & " series"
@@ -1222,28 +1132,25 @@ Private Sub BuildChart(ByVal dash As Object, ByVal data As Object, ByVal row As 
     data.Cells(top, 1).Value = CStr(row("Title"))
     data.Cells(top, 1).Font.Bold = True
     If isDay Then
-        Cov "FLB33"
+        Cov "FLB32"
         data.Cells(top + 1, 1).Value = "Day"
-        firstDay = Int(iterations(1)(1))
-        For Each p In iterations
-            If Int(p(1)) < firstDay Then firstDay = Int(p(1))
-        Next p
-        For i = 1 To rowsCount
+        firstDay = FirstDayOf(periods)
+        For i = 1 To days
             axis(i, 1) = firstDay + i - 1
         Next i
         data.Range(data.Cells(first, 1), data.Cells(last, 1)).Value = axis
         data.Range(data.Cells(first, 1), data.Cells(last, 1)).NumberFormat = "yyyy-mm-dd"
     ElseIf isPi Then
-        Cov "FLB39"
+        Cov "FLB38"
         data.Cells(top + 1, 1).Value = "PI"
         For i = 1 To rowsCount
-            axis(i, 1) = AsText(CStr(pis(i)))
+            axis(i, 1) = AsText(CStr(pis(i)(0)))
         Next i
         data.Range(data.Cells(first, 1), data.Cells(last, 1)).Value = axis
     Else
-        data.Cells(top + 1, 1).Value = "Iteration-label"
+        data.Cells(top + 1, 1).Value = "PI"
         For i = 1 To rowsCount
-            axis(i, 1) = AsText(CStr(iterations(i)(0)))
+            axis(i, 1) = AsText(CStr(periods(i)(0)))
         Next i
         data.Range(data.Cells(first, 1), data.Cells(last, 1)).Value = axis
     End If
@@ -1251,7 +1158,7 @@ Private Sub BuildChart(ByVal dash As Object, ByVal data As Object, ByVal row As 
         data.Cells(top + 1, 1 + j).Value = AsText(names(j - 1))
     Next j
     stage = "point formulas"
-    point = Replace(CStr(row("PointFormula")), "{iteration}", "$A" & first)
+    point = Replace(CStr(row("PointFormula")), "{axis}", "$A" & first)
     If InStr(point, "{series}") > 0 Then
         Cov "FLB25"                                          ' one formula per series: the name is part of the text
         For j = 1 To count
@@ -1277,13 +1184,13 @@ Private Sub BuildChart(ByVal dash As Object, ByVal data As Object, ByVal row As 
         s.XValues = data.Range(data.Cells(first, 1), data.Cells(last, 1))
     Next j
     If CStr(row("Labels") & "") = "yes" Then
-        Cov "FLB49"                                          ' the value above each bar of the first series (the ART): a 0 has no bar to see
+        Cov "FLB42"                                          ' the value above each bar of the first series (the ART): a 0 has no bar to see
         stage = "labels"
         ch.SeriesCollection(1).HasDataLabels = True
         ch.SeriesCollection(1).DataLabels.Position = 2       ' xlLabelPositionOutsideEnd
     End If
     If Len(CStr(row("Band"))) > 0 Then
-        Cov "FLB34"                                          ' a target band: two constant series, dashed, after the data
+        Cov "FLB33"                                          ' a target band: two constant series, dashed, after the data
         stage = "band"
         band = Split(CStr(row("Band")), ";")
         For j = 0 To 1
@@ -1319,6 +1226,6 @@ Failed:
     ' The error goes on as it came; the log gets where it stopped, and numbers only (no name, no value of Jira).
     num = Err.Number: desc = Err.Description
     LogLine "WARN", "chart " & CStr(row("Name")) & " stopped at: " & stage & " | " & rowsCount & " rows, " & count & " series, " & _
-            teams.Count & " teams, " & iterations.Count & " iterations, " & pis.Count & " PIs"
+            teams.Count & " teams, " & periods.Count & " periods, " & pis.Count & " PIs"
     Err.Raise num, "BuildChart", desc
 End Sub

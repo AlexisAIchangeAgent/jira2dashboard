@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 NAMES = "|".join(sorted(S.USER + S.JIRA + S.EXCEL, key=len, reverse=True))
 USER = "|".join(S.USER)
 PATTERNS = (
-    re.compile(rf"\b[Ss]heets? (?:{NAMES})\b(?!_)"),                     # "Sheet Iterations: ...", "the sheet Workflows", "the sheets JiraFields"
+    re.compile(rf"\b[Ss]heets? (?:{NAMES})\b(?!_)"),                     # "Sheet PIs: ...", "the sheet Workflows", "the sheets JiraFields"
     re.compile(rf"\bthe (?:{NAMES}) sheet\b"),                            # "the Config sheet"
     re.compile(rf"\b(?:in|from|into|(?<!list )of) (?:{USER})\b(?![_\w])"),  # "check its id in Config", "the Filter of Config" (not "a list of PIs")
     re.compile(rf"^(?:{USER})(?: row\b|: (?!\d))"),                       # "Config: FlowLoadMode ...", "Workflows row 3: ..." (not "Projects: 0")
@@ -60,11 +60,11 @@ def offenders(texts: list[str]) -> list[str]:
 
 
 def test_the_rule_catches_a_logical_name_and_lets_a_real_name_pass():
-    assert offenders(["Sheet Iterations: row 3", "In the Config sheet check", "check its id in Config", "Config: FlowLoadMode must",
+    assert offenders(["Sheet PIs: row 3", "In the Config sheet check", "check its id in Config", "Config: FlowLoadMode must",
                       "Review: the sheets JiraFields and JiraStatuses", "Workflows row 4: no status"]) == [
-        "Sheet Iterations: row 3", "In the Config sheet check", "check its id in Config", "Config: FlowLoadMode must",
+        "Sheet PIs: row 3", "In the Config sheet check", "check its id in Config", "Config: FlowLoadMode must",
         "Review: the sheets JiraFields and JiraStatuses", "Workflows row 4: no status"]
-    assert offenders(["Sheet Iterations_from_user: row 3", "In the sheet ", " check Email", "Projects: 0 | Workflows: 0",
+    assert offenders(["Sheet PIs_from_user: row 3", "In the sheet ", " check Email", "Projects: 0 | Workflows: 0",
                       " | Workflows not read: 1", "Config_from_user row 2"]) == []
     assert vba_literals('x = "In the Config sheet" \' "the sheet PIs" in a comment') == ["In the Config sheet"]
     assert python_literals('"""the sheet PIs"""\nx = f"Sheet {a}: the Config sheet"') == ["Sheet ", ": the Config sheet"]

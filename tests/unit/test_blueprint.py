@@ -53,18 +53,18 @@ def test_the_formulas_use_only_the_excel_functions_allowed():
 
 def test_one_chart_row_per_chart_with_the_tokens_the_vba_replaces():
     rows = B.chart_rows()
-    assert [r[0] for r in rows] == [c.name for c in D.CHARTS[:-1] + D.ITERATION_CHARTS + D.CHARTS[-1:]]   # the daily curve stays last
-    assert [r[13] for r in rows] == [D.CHARTS_SHEET] * 9 + [D.ITERATION_CHARTS_SHEET] * 5 + [D.CHARTS_SHEET]
-    for name, title, kind, axis, series, point, note, row, column, height, width, day_or_iteration, band, sheet, labels in rows:
-        assert "{iteration}" in point and "{range}" in note
+    assert [r[0] for r in rows] == [c.name for c in D.CHARTS] and D.CHARTS[-1].axis == D.DAY_AXIS   # the daily curve stays last
+    assert [r[13] for r in rows] == [D.CHARTS_SHEET] * 10                                            # one sheet of charts (AL, 2026-12-06)
+    for name, title, kind, axis, series, point, note, row, column, height, width, day_or_pi, band, sheet, labels in rows:
+        assert "{axis}" in point and "{range}" in note
         if series == D.STATUSES_TOKEN:                       # one series per status, read from the sheet Workflows at the build
-            assert day_or_iteration == D.PI_AXIS and "{name}" in point and "{series}" not in point, name
-        elif day_or_iteration == D.PI_AXIS:                  # one fixed series (ART), its point names neither
+            assert day_or_pi == D.PI_AXIS and "{name}" in point and "{series}" not in point, name
+        elif day_or_pi == D.PI_AXIS:                  # one fixed series (ART), its point names neither
             assert series == "ART" and "{series}" not in point and "{name}" not in point, name
         else:
             assert ("{series}" in point) == bool(series) and ("{name}" in point) == (not series), name
         assert kind in (D.XL_COLUMN_CLUSTERED, D.XL_LINE_MARKERS, D.XL_COLUMN_STACKED_100, D.XL_LINE)
-        assert day_or_iteration in (D.ITERATION_AXIS, D.DAY_AXIS, D.PI_AXIS)
+        assert day_or_pi in (D.PERIOD_AXIS, D.DAY_AXIS, D.PI_AXIS)
         assert row >= 4 and column >= 1 and height > 0 and width > 0
     assert len(B.CHARTS_HEADER) == len(rows[0]) and B.CHARTS_HEADER[-1] == "Labels"
 
@@ -88,14 +88,16 @@ def test_only_the_velocity_chart_asks_for_labels_and_counts_zeros_in_its_note():
     assert all("COUNTIF(" not in r[6] for name, r in rows.items() if name != "velocity")
 
 
-def test_the_charts_of_the_flow_figures_say_why_an_iteration_has_a_gap():
+def test_the_charts_of_the_flow_figures_say_why_a_pi_has_a_gap():
     rows = {r[0]: r for r in B.chart_rows()}
     for name in ("flow_time", "flow_time_p85", "flow_efficiency"):
-        assert "no item was done in these iterations" in rows[name][6], name
+        assert "no item was done in these PIs" in rows[name][6], name
 
 
 def test_the_labels_of_the_dates_of_the_parameters_in_force_are_the_ones_that_modflowbuild_formats():
-    """modFlowBuild.BuildReconciliation gives the date format to the rows whose label holds "iteration" or "AsOf": a renamed label would lose it."""
-    dated = {name for name, formula in F.PARAMETERS_IN_FORCE if "IterationStart" in formula or "IterationEnd" in formula or "AsOfUtc" in formula}
-    assert dated == {"First iteration start", "Last iteration end (excluded)", "AsOf (UTC)"}
-    assert all("iteration" in name.lower() or "asof" in name.lower() for name in dated)
+    """modFlowBuild.BuildReconciliation gives the date format to the rows whose label holds "PI start", "PI end" or "AsOf": a renamed label would
+    lose it."""
+    dated = {name for name, formula in F.PARAMETERS_IN_FORCE if "PIStart" in formula or "PIEnd" in formula or "AsOfUtc" in formula}
+    assert dated == {"First PI start", "Last PI end (excluded)", "AsOf (UTC)"}
+    assert all(any(mark in name for mark in ("PI start", "PI end", "AsOf")) for name in dated)
+    assert not any(mark in name for name, _ in F.PARAMETERS_IN_FORCE if name not in dated for mark in ("PI start", "PI end", "AsOf"))

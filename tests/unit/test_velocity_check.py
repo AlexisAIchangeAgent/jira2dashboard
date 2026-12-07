@@ -95,6 +95,6 @@ def test_the_reason_tells_why_the_velocity_differs_from_the_changes_into_an_end_
     from jira2dashboard.flow.velocity_check import velocity_reason
     assert figures(I1).reason == ("1 created in an end status (no status change in the changelog); 2 closed then reopened (a change into an end status "
                                 "that is not a delivery)")
-    assert figures(I2, "team-2").reason == "no item done in the iteration"
-    assert velocity_reason(3, 0, 0) == "" and velocity_reason(0, 0, 1) == ("no item done in the iteration; 1 closed then reopened (a change into "
+    assert figures(I2, "team-2").reason == "no item done in the PI"
+    assert velocity_reason(3, 0, 0) == "" and velocity_reason(0, 0, 1) == ("no item done in the PI; 1 closed then reopened (a change into "
                                                                                  "an end status that is not a delivery)")

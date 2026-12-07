@@ -3,7 +3,8 @@ that is tested (mockjira/art_metrics.py, flow/, the formulas). Unit tests, the P
 """
 import datetime as dt
 
-# --- the calendar: [Start, End), PIs of 18 weeks, iterations of 3 weeks, no gap --------------------------------------------------------
+# --- the calendar: [Start, End), PIs of 18 weeks (126 days), iterations of 3 weeks, no gap; the iterations only lay out the data: every metric is
+# per PI (AL, 2026-12-06), the workbook has no sheet of the iterations --------------------------------------------------------
 PIS = {"PI-1": ("2025-01-01", "2025-05-07"), "PI-2": ("2025-05-07", "2025-09-10"),
        "PI-3": ("2025-09-10", "2026-01-14"), "PI-4": ("2026-01-14", "2026-05-20")}
 ITERATION_STARTS = {
@@ -29,28 +30,6 @@ PI_OF_FEATURE = {n: pi for pi, numbers in ENGAGED_AT_START.items() for n in numb
 LONG_STATUS = {"PI-1": "testing", "PI-2": "analyzing", "PI-3": "doing", "PI-4": "ready2deploy"}      # 2 days, every other status 1 day
 CHAIN = ["analyzing", "ready4PI", "doing", "ready2test", "testing", "ready2deploy", "deploying"]
 
-# --- IterationFeatures of the ART: Engaged, Added, Deferred, Released, ReleasedAdded, CarryOver -------------------------------------
-ART_ROWS = {
-    "IT-1-1": (6, 0, 0, 1, 0, 5), "IT-1-2": (5, 0, 0, 1, 0, 4), "IT-1-3": (4, 0, 0, 1, 0, 3),
-    "IT-1-4": (3, 0, 0, 1, 0, 2), "IT-1-5": (2, 0, 0, 1, 0, 1), "IT-1-6": (1, 0, 0, 1, 0, 0),
-    "IT-2-1": (6, 0, 0, 1, 0, 5), "IT-2-2": (5, 0, 0, 1, 0, 4), "IT-2-3": (4, 0, 0, 1, 0, 3),
-    "IT-2-4": (3, 0, 0, 1, 0, 2), "IT-2-5": (2, 0, 0, 1, 0, 1), "IT-2-6": (1, 0, 1, 0, 0, 0),
-    "IT-3-1": (6, 0, 1, 0, 0, 5), "IT-3-2": (5, 0, 1, 0, 0, 4), "IT-3-3": (4, 0, 1, 0, 0, 3),
-    "IT-3-4": (3, 0, 0, 2, 0, 1), "IT-3-5": (1, 0, 0, 0, 0, 1), "IT-3-6": (1, 0, 0, 1, 0, 0),
-    "IT-4-1": (6, 0, 0, 1, 0, 5), "IT-4-2": (5, 1, 0, 1, 0, 5), "IT-4-3": (5, 0, 0, 1, 0, 4),
-    "IT-4-4": (4, 0, 1, 0, 0, 3), "IT-4-5": (3, 0, 0, 1, 0, 2), "IT-4-6": (2, 0, 1, 1, 1, 0)}
-# team -> iteration -> (Engaged, Added, Deferred, Released) for PI-3 and PI-4 (t1 owns ft-13,16,19,22,25; t2 ft-14,17,20,23; t3 ft-15,18,21,24)
-TEAM_ROWS = {
-    "team-1": {"IT-3-1": (2, 0, 1, 0), "IT-3-2": (1, 0, 0, 0), "IT-3-3": (1, 0, 0, 0), "IT-3-4": (1, 0, 0, 1), "IT-3-5": (0, 0, 0, 0),
-               "IT-3-6": (0, 0, 0, 0), "IT-4-1": (2, 0, 0, 1), "IT-4-2": (1, 1, 0, 0), "IT-4-3": (2, 0, 0, 0), "IT-4-4": (2, 0, 0, 0),
-               "IT-4-5": (2, 0, 0, 1), "IT-4-6": (1, 0, 0, 1)},
-    "team-2": {"IT-3-1": (2, 0, 0, 0), "IT-3-2": (2, 0, 1, 0), "IT-3-3": (1, 0, 0, 0), "IT-3-4": (1, 0, 0, 1), "IT-3-5": (0, 0, 0, 0),
-               "IT-3-6": (0, 0, 0, 0), "IT-4-1": (2, 0, 0, 0), "IT-4-2": (2, 0, 0, 1), "IT-4-3": (1, 0, 0, 0), "IT-4-4": (1, 0, 1, 0),
-               "IT-4-5": (0, 0, 0, 0), "IT-4-6": (0, 0, 0, 0)},
-    "team-3": {"IT-3-1": (2, 0, 0, 0), "IT-3-2": (2, 0, 0, 0), "IT-3-3": (2, 0, 1, 0), "IT-3-4": (1, 0, 0, 0), "IT-3-5": (1, 0, 0, 0),
-               "IT-3-6": (1, 0, 0, 1), "IT-4-1": (2, 0, 0, 0), "IT-4-2": (2, 0, 0, 0), "IT-4-3": (2, 0, 0, 1), "IT-4-4": (1, 0, 0, 0),
-               "IT-4-5": (1, 0, 0, 0), "IT-4-6": (1, 0, 1, 0)}}
-
 # --- Feature Predictability per PI -------------------------------------------------------------------------------------------
 PLANNED = {"PI-1": 6, "PI-2": 6, "PI-3": 6, "PI-4": 6}
 DONE_A = {"PI-1": 6, "PI-2": 5, "PI-3": 3, "PI-4": 4}          # released among the Features engaged at the start of the PI
@@ -60,18 +39,19 @@ CURRENT_PI = {"PI-1": 6, "PI-2": 5, "PI-3": 3, "PI-4": 5}      # what reading th
 # Its row of PIMetrics comes after the 4 PIs of the sheet: planned = the Features that carry it today, done empty, not computable
 NOT_IN_SHEET = {"PI-5": 3}
 
-# --- the flow metrics of the ART (a Feature counts for the ART) --------------------------------------------------------------
-VELOCITY = {label: sum(1 for released in RELEASED.values() if released == label) for label in ITERATION_STARTS}
-# the 3 sub-tasks of the project TTT (TTT-26, 27 done in IT-2-1; TTT-28 in IT-3-4) are not Features: since 2026-12-06 (AL, no sheet Projects) they are the
-# team TTT, the key of their project, and counted there (Team workflow); no figure of the ART counts them
+# --- the flow metrics of the ART per PI (a Feature counts for the ART) ------------------------------------------------------------------
+# released in IT-1-*: ft-1..6; IT-2-*: ft-7..11; IT-3-*: ft-16, 17, 18; IT-4-*: ft-19..22 and ft-25
+VELOCITY = {"PI-1": 6, "PI-2": 5, "PI-3": 3, "PI-4": 5}
+# the 3 sub-tasks of the project TTT (TTT-26, 27 done in IT-2-1, so PI-2; TTT-28 in IT-3-4, so PI-3) are not Features: since 2026-12-06 (AL, no sheet
+# Projects) they are the team TTT, the key of their project, and counted there (Team workflow); no figure of the ART counts them
 SUBTASKS = ("TTT-26", "TTT-27", "TTT-28")
 SUBTASK_TEAM = "TTT"
-SUBTASK_VELOCITY = {"IT-2-1": 2, "IT-3-4": 1}                  # the Velocity of the team TTT, 0 in every other iteration
-SUBTASK_ITERATION = {"TTT-26": "IT-2-1", "TTT-27": "IT-2-1", "TTT-28": "IT-3-4"}
+SUBTASK_VELOCITY = {"PI-1": 0, "PI-2": 2, "PI-3": 1, "PI-4": 0}  # the Velocity of the team TTT per PI
+SUBTASK_PI = {"TTT-26": "PI-2", "TTT-27": "PI-2", "TTT-28": "PI-3"}
 SUBTASK_FLOW_TIME_DAYS = 2           # analyzing (day -2) and doing (day -1) start the flow of the Team workflow, released at day 0: 2 days, both Active
-# the population by account (every ticket in exactly one): the 19 released Features and the 3 sub-tasks done in an iteration, the 6 deferred Features (open: a
+# the population by account (every ticket in exactly one): the 19 released Features and the 3 sub-tasks done in a PI, the 6 deferred Features (open: a
 # Backlog status)
-ACCOUNTS = {"Done in an iteration": 22, "Done outside the iterations": 0, "Removed": 0, "Open": 6}
+ACCOUNTS = {"Done in a PI": 22, "Done outside the PIs": 0, "Removed": 0, "Open": 6}
 FLOW_TIME_DAYS = 8                                              # 7 statuses of 1 day, one of them lasting 2 days
 FLOW_EFFICIENCY = {"PI-1": 5 / 8, "PI-2": 5 / 8, "PI-3": 5 / 8, "PI-4": 4 / 8}      # Active: analyzing, doing, testing, deploying
 
@@ -95,7 +75,7 @@ DC28_BAD_MOVES_PER_SUBTASK = 2
 # --- the same scenario with no start status and no Wait status (AL, 2026-11-22: "flow metrics are still not computable") ----------------------
 # Since 2026-11-27 (AL) every status in progress starts the flow, whatever Jira's workflows: refusing them no longer removes the start. The variant names
 # in Config FeatureStartStatuses a status that Jira does not know ("in progress") and the sheet Workflows declares nothing (no Wait).
-# Velocity does not change; Flow Time, Flow Efficiency and Flow Load are not computable in every iteration (never a 0); each of the 19 released Features
+# Velocity does not change; Flow Time, Flow Efficiency and Flow Load are not computable in every PI (never a 0); each of the 19 released Features
 # is left out of Flow Time with the reason below; and the workbook says why, with its codes. Typed by hand.
 NO_START_RELEASED = 19
 NO_START_REASON = "No start status in the rules"
@@ -109,34 +89,33 @@ NO_START_WARNINGS = ("J2D-CFG-017 | a status named in the settings is unknown to
 NO_START_CONTROLS = {"Every workflow kind with tickets has a start status (IsStart)": (0, 1, "REVIEW"),
                      "A status is declared Wait (Flow Efficiency)": (1, 0, "REVIEW")}
 
-# --- FlowTimeCheck (AL, 2026-11-22): why the Flow Time of each iteration of the ART is what it is. Every released Feature is counted (it went through
-# analyzing, a start status), nothing is left out; an iteration with no release says it. Without a start status (the variant above) every released
-# Feature is left out for that reason. Typed by hand from VELOCITY.
-FLOW_TIME_CHECK = {label: (v, 0, 0, 0, 0, v, 0, "" if v else "no item done in the iteration") for label, v in VELOCITY.items()}
-FLOW_TIME_CHECK_NO_START = {label: (v, 0, v, 0, 0, 0, 0, f"all {v} done items left out: {v} no start status in the rules (no status in progress, or a start status of Config_from_user that Jira does not know)"
-                                    if v else "no item done in the iteration") for label, v in VELOCITY.items()}
+# --- FlowTimeCheck (AL, 2026-11-22): why the Flow Time of each PI of the ART is what it is. Every released Feature is counted (it went through
+# analyzing, a start status), nothing is left out; every PI releases. Without a start status (the variant above) every released Feature is left out
+# for that reason. Typed by hand from VELOCITY.
+FLOW_TIME_CHECK = {pi: (v, 0, 0, 0, 0, v, 0, "") for pi, v in VELOCITY.items()}
+FLOW_TIME_CHECK_NO_START = {pi: (v, 0, v, 0, 0, 0, 0, f"all {v} done items left out: {v} no start status in the rules (no status in progress, or a start "
+                                 "status of Config_from_user that Jira does not know)") for pi, v in VELOCITY.items()}
 
 # --- FlowEfficiencyCheck (AL, 2026-11-22): each released Feature spends FLOW_TIME_DAYS days between its start and its release, of which the share
 # FLOW_EFFICIENCY of its PI active, the rest waiting; the 3 Wait statuses of the sheet Workflows are exceptions of the Feature workflow
-# (3 rows of StatusRules). An iteration with no release has nothing counted. Without a Wait status (the variant), every row says to declare one.
+# (3 rows of StatusRules). Without a Wait status (the variant), every row says to declare one.
 WAIT_RULES = 3
 NO_WAIT_REASON = "no status is declared Wait (set Category = Wait in Workflows_from_user)"
 NOTHING_COUNTED_REASON = "no item counted in Flow Time (see FlowTimeCheck)"
-FLOW_EFFICIENCY_CHECK = {label: (v, 0, v * FLOW_TIME_DAYS * FLOW_EFFICIENCY["PI-" + label[3]], v * FLOW_TIME_DAYS * (1 - FLOW_EFFICIENCY["PI-" + label[3]]),
-                                 WAIT_RULES, FLOW_EFFICIENCY["PI-" + label[3]], 0, "") if v else (0, 0, 0, 0, WAIT_RULES, "", 0, NOTHING_COUNTED_REASON)
-                         for label, v in VELOCITY.items()}
-FLOW_EFFICIENCY_CHECK_NO_START = {label: (0, 0, 0, 0, 0, "", 0, NO_WAIT_REASON) for label in VELOCITY}
+FLOW_EFFICIENCY_CHECK = {pi: (v, 0, v * FLOW_TIME_DAYS * FLOW_EFFICIENCY[pi], v * FLOW_TIME_DAYS * (1 - FLOW_EFFICIENCY[pi]), WAIT_RULES,
+                              FLOW_EFFICIENCY[pi], 0, "") for pi, v in VELOCITY.items()}
+FLOW_EFFICIENCY_CHECK_NO_START = {pi: (0, 0, 0, 0, 0, "", 0, NO_WAIT_REASON) for pi in VELOCITY}
 # No exception at all (AL, 2026-11-27): the Features still start (analyzing is in progress in Jira), but the 3 waiting statuses are in progress for Jira
 # too, so all FLOW_TIME_DAYS days of each released Feature are Active: Efficiency would be 1 (100 %), so it is not computable, and the row says why.
-FLOW_EFFICIENCY_CHECK_NO_WAIT = {label: (v, 0, v * FLOW_TIME_DAYS, 0, 0, 1 if v else "", 0, NO_WAIT_REASON) for label, v in VELOCITY.items()}
+FLOW_EFFICIENCY_CHECK_NO_WAIT = {pi: (v, 0, v * FLOW_TIME_DAYS, 0, 0, 1, 0, NO_WAIT_REASON) for pi, v in VELOCITY.items()}
 
-# --- FlowLoadCheck (AL, 2026-11-22): the 24 iterations of 21 days are all measured (AS_OF is the end of the last one), the Feature workflow has 7
+# --- FlowLoadCheck (AL, 2026-11-22): the 4 PIs of 126 days are all measured (AS_OF is the end of the last one), the Feature workflow has 7
 # start statuses (AL, 2026-11-27: every status in progress: analyzing, ready4PI, doing, ready2test, testing, ready2deploy, deploying). Without a start status every row says to declare one. The loads
 # themselves are compared with the reference by flow_excel.feature; here: what tells why.
 NO_START_STATUS_REASON = "the workflow of the team has no start status (no status in progress, or a start status of Config_from_user that Jira does not know)"
-FLOW_LOAD_CHECK = {label: (21, 21, 7, 0, "") for label in VELOCITY}                          # Days, DaysMeasured, StartStatuses, Gap, Reason
-FLOW_LOAD_CHECK_NO_START = {label: (21, 21, 0, 0, NO_START_STATUS_REASON) for label in VELOCITY}
+FLOW_LOAD_CHECK = {pi: (126, 126, 7, 0, "") for pi in VELOCITY}                              # Days, DaysMeasured, StartStatuses, Gap, Reason
+FLOW_LOAD_CHECK_NO_START = {pi: (126, 126, 0, 0, NO_START_STATUS_REASON) for pi in VELOCITY}
 
 # --- FlowDistCheck (AL, 2026-11-22): every Feature of the scenario has the work type Feature: the released ones are all Feature, nothing is
 # Unmapped. The same with or without a start status (the distribution does not need one).
-FLOW_DISTRIBUTION_CHECK = {label: (v, (v, 0, 0, 0, 0), 0, "" if v else "no item done in the iteration", "") for label, v in VELOCITY.items()}
+FLOW_DISTRIBUTION_CHECK = {pi: (v, (v, 0, 0, 0, 0), 0, "", "") for pi, v in VELOCITY.items()}

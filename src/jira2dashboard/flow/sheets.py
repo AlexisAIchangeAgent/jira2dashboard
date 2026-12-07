@@ -32,7 +32,7 @@ def read_table(wb, sheet: str, name: str) -> tuple[list[str], list[list]]:
 def error_cells(wb) -> dict[str, int]:
     """How many cells of each flow table show an Excel error, by column (a typo in a formula shows here)."""
     found: dict[str, int] = {}
-    for name in ("StatusIntervals", "ItemFlow", "DailyLoad", "Metrics", "PIIntervals", "IterationFeatures", "PIMetrics", "PIStatusTime", "VelocityCheck", "FlowTimeCheck", "FlowEfficiencyCheck", "FlowLoadCheck", "FlowDistCheck", "DataChecks",
+    for name in ("StatusIntervals", "ItemFlow", "DailyLoad", "Metrics", "PIIntervals", "PIMetrics", "PIStatusTime", "VelocityCheck", "FlowTimeCheck", "FlowEfficiencyCheck", "FlowLoadCheck", "FlowDistCheck", "DataChecks",
                  "IssueLinks", "FillRates"):
         header, rows = read_table(wb, name, name)
         for row in rows:
@@ -100,11 +100,6 @@ def write_dashboard_frame(wb, dash, button_macro: str | None = None) -> None:
     charts.Range("A:R").ColumnWidth = 11
     charts.Range(D.SELECTOR_CELL).Value = D.ALL_TEAMS
     wb.Names.Add(D.SELECTOR, f"={S.of(D.CHARTS_SHEET)}!" + charts.Range(D.SELECTOR_CELL).Address)
-    features = wb.Worksheets.Add(None, charts)          # the Features of the ART iteration by iteration (table IterationFeatures)
-    features.Name = S.of(D.ITERATION_CHARTS_SHEET)
-    features.Range("A1").Value = "Features per iteration - charts (the ART, then one series per team of the Features)"
-    features.Range("A1").Font.Bold = True
-    features.Range("A:R").ColumnWidth = 11
     dash.Activate()
     if button_macro:
         R.add_progress_bar(dash, D.BAR_CELL, D.BUTTON_WIDTH, D.BAR_HEIGHT)
@@ -134,11 +129,11 @@ def write_manual(wb, dash, mandatory: tuple[str, ...]) -> None:
 
 
 def export_charts(wb, folder, also_svg: bool = False) -> dict[str, str]:
-    """Save every chart of the sheets Charts and IterationCharts as <name>.png in `folder` (and <name>.svg, a vector Excel
+    """Save every chart of the sheet Charts as <name>.png in `folder` (and <name>.svg, a vector Excel
     writes itself, with `also_svg`); returns {chart name: png file}."""
     folder.mkdir(parents=True, exist_ok=True)
     files = {}
-    for sheet, specs in ((D.CHARTS_SHEET, D.CHARTS), (D.ITERATION_CHARTS_SHEET, D.ITERATION_CHARTS)):
+    for sheet, specs in ((D.CHARTS_SHEET, D.CHARTS),):
         dash = wb.Worksheets(S.of(sheet))
         dash.Activate()
         for spec in specs:
@@ -164,7 +159,6 @@ def export_charts_to_look_at(wb, scenario: str, report: str = "") -> dict[str, s
     files = export_charts(wb, folder, also_svg=True)
     commit = CI.commit_of(REPO_ROOT)
     CI.write_note(folder, scenario, [Path(f).name for f in files.values()], commit)
-    CI.write_index(folder, scenario, [(D.CHARTS_SHEET, [(s.title, s.name) for s in D.CHARTS]),
-                                      (D.ITERATION_CHARTS_SHEET, [(s.title, s.name) for s in D.ITERATION_CHARTS])], commit, report)
+    CI.write_index(folder, scenario, [(D.CHARTS_SHEET, [(s.title, s.name) for s in D.CHARTS])], commit, report)
     CI.write_root_index(CHARTS_DIR)
     return files

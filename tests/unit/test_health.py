@@ -12,7 +12,7 @@ from jira2dashboard.flow.itemflow import item_flow
 from jira2dashboard.flow.model import ART, Change, FlowIssue, Iteration, Rules, StatusRule
 from jira2dashboard.flow.velocity_check import VelocityCheck
 
-I1 = Iteration("I1", dt.datetime(2025, 5, 1), dt.datetime(2025, 5, 11))
+PI1 = Iteration("PI-1", dt.datetime(2025, 5, 1), dt.datetime(2025, 5, 11))
 AS_OF = dt.datetime(2025, 6, 1)
 # Team: To Do (Backlog) -> Dev (Active, start) -> Review (Wait) -> Done (end). Feature: Funnel (Backlog) -> Build (Active, start) -> Shipped (end).
 RULES = Rules({("Team", "To Do"): StatusRule("Backlog", False, False, False), ("Team", "Dev"): StatusRule("Active", True, False, False),
@@ -33,9 +33,9 @@ def issue(key, moves, workflow="Team", team="Alpha", type_="Story", first=None, 
     return FlowIssue(key=key, team=team, type=type_, work_type=None, workflow=workflow, created=day(created), status=previous, changes=tuple(changes))
 
 
-def fields(issues, rules=RULES, as_of=AS_OF, checks=(), verdicts=(), feature_types="Feature", undated_pis=()):
+def fields(issues, rules=RULES, as_of=AS_OF, checks=(), verdicts=(), feature_types="Feature", left_out=(), periods=(PI1,), header=()):
     items = [item_flow(i, as_of, rules) for i in issues]
-    return H.health_fields(issues, items, rules, [I1], as_of, list(checks), list(verdicts), feature_types, undated_pis)
+    return H.health_fields(issues, items, rules, list(periods), as_of, list(checks), list(verdicts), feature_types, left_out, (), header)
 
 
 CLEAN = [issue("T-1", [("2025-05-02T00:00", "Dev"), ("2025-05-03T00:00", "Review"), ("2025-05-04T00:00", "Done")]),
@@ -75,19 +75,33 @@ def test_a_feature_types_that_matches_no_ticket_is_named_with_the_types_read():
     assert fields([], feature_types="Fonctionnalite") == []                              # no ticket at all: nothing to match
 
 
-def test_the_tickets_done_outside_the_iterations():
+def test_the_tickets_done_outside_the_pis():
     late = issue("T-2", [("2025-05-12T00:00", "Dev"), ("2025-05-13T00:00", "Done")])
     got = fields(CLEAN + [late])
-    assert f" | Done outside the iterations: 1 of 3 done tickets (no metric counts them): add iterations to {S.of('Iterations')}" in got
+    assert got == [f" | Done outside the PIs: 1 of 3 done tickets (no metric counts them): add PIs to {S.of('PIs')}"]
 
 
-def test_the_pis_without_dates_are_named_left_out_of_the_metrics():
-    """AL, 2026-11-25: a PI of the sheet PIs with no Start and no End no longer stops 2. Compute the metrics (J2D-CFG-013): it is left out, and said."""
-    names = ("PI#11-2027", "PI#3-2024", "PI#4.1-2024", "PI#4.2-2024", "PI#5-2025", "PI#6-2025")
-    assert fields(CLEAN, undated_pis=names[:1]) == [
-        f" | PIs without dates: 1 (PI#11-2027): left out of the metrics, type their Start and End in {S.of('PIs')}"]
-    assert fields(CLEAN, undated_pis=names) == [f" | PIs without dates: 6 (PI#11-2027, PI#3-2024, PI#4.1-2024, PI#4.2-2024, PI#5-2025, ...): "
-                                                f"left out of the metrics, type their Start and End in {S.of('PIs')}"]
+def test_the_pis_left_out_are_named_with_why():
+    """AL, 2026-12-06: nothing about the PIs stops a button; a PI whose dates cannot be read is left out of the metrics, and the status says why."""
+    why = [("PI#11-2027", "no dates"), ("PI#3-2024", "one date only"), ("PI#4.1-2024", "End not after Start"), ("PI#4.2-2024", "a time of day"),
+           ("PI#5-2025", "outside 2000 to 2099"), ("PI#6-2025", "listed twice")]
+    assert fields(CLEAN, left_out=why[:1]) == [
+        f" | PIs left out: 1 (PI#11-2027: no dates): type whole days such as 2026-10-05 as Start and End in {S.of('PIs')}"]
+    assert fields(CLEAN, left_out=why) == [
+        " | PIs left out: 6 (PI#11-2027: no dates, PI#3-2024: one date only, PI#4.1-2024: End not after Start, PI#4.2-2024: a time of day, "
+        f"PI#5-2025: outside 2000 to 2099, ...): type whole days such as 2026-10-05 as Start and End in {S.of('PIs')}"]
+
+
+def test_no_pi_with_dates_says_that_every_figure_per_pi_is_a_gap():
+    assert fields(CLEAN, periods=()) == [f" | No PI with dates in {S.of('PIs')}: every figure per PI is a gap; type each PI with its Start and End"]
+
+
+def test_a_wrong_header_of_the_pis_says_that_no_pi_is_read_and_nothing_more_about_the_pis():
+    got = fields(CLEAN, periods=(), header=("Name", "Start", "", "End"))
+    assert got == [f" | No PI read: the first row of {S.of('PIs')} must hold PI, Start, End (found: Name, Start, End)"]
+    assert fields(CLEAN, header=("PI", "Start", "End")) == []                            # the right header: nothing to say
+    assert fields(CLEAN, periods=(), header=("", "", "")) == [                            # an empty first row: no PI with dates, as modHealth.NoPiRead
+        f" | No PI with dates in {S.of('PIs')}: every figure per PI is a gap; type each PI with its Start and End"]
 
 
 def test_the_statuses_no_rule_knows_are_named_once_in_their_order():
@@ -120,8 +134,8 @@ def test_a_velocity_check_with_a_gap_and_the_controls_to_review():
 def test_the_fields_come_in_the_order_of_the_vba():
     rules = Rules({k: StatusRule(r.category, False, r.is_end, False) for k, r in RULES._rows.items()})
     lost = issue("X-1", [("2025-05-02T00:00", "Odd")])
-    got = [f.split(":")[0] for f in fields(CLEAN + [lost], rules, as_of=day("2025-05-03T12:00"), verdicts=["REVIEW"], undated_pis=["PI#11-2027"])]
-    assert got == [" | No start status", " | PIs without dates", " | Statuses not in Workflows", " | AsOf before the data",
+    got = [f.split(":")[0] for f in fields(CLEAN + [lost], rules, as_of=day("2025-05-03T12:00"), verdicts=["REVIEW"], left_out=[("PI#11-2027", "no dates")])]
+    assert got == [" | No start status", " | PIs left out", " | Statuses not in Workflows", " | AsOf before the data",
                    " | Reconciliation"]
 
 
@@ -130,7 +144,8 @@ def test_the_vba_says_the_same_words():
     for text in H.VBA_TEXTS:
         assert f'"{text}"' in vba, text
     order = vba.split("Public Function HealthFields", 1)[1].split("Exit Function", 1)[0]
-    names = ("NoStartStatus", "NoWaitStatus", "NoFeature", "OutsideIterations", "PisWithoutDates", "UnclassifiedStatuses", "UnknownStatuses",
+    names = ("NoStartStatus", "NoWaitStatus", "NoFeature", "NoPiRead", "NoDatedPi", "OutsidePis", "PisLeftOut", "UnclassifiedStatuses",
+             "UnknownStatuses",
              "EmptyFields", "SameSecondStarts",
              "AsOfBeforeData", "VelocityCheckGap", "ReconciliationFindings")
     assert [order.index(n + "(") for n in names] == sorted(order.index(n + "(") for n in names)

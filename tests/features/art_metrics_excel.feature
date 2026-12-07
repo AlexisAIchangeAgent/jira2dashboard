@@ -1,7 +1,7 @@
 # language: fr
 Fonctionnalité: Le scénario art-metrics du faux Jira donne, dans le classeur livré, les métriques calculées à la main
   Le classeur (VBA et formules Excel) lit le faux Jira du scénario art-metrics : 25 Features, 4 PI, 3 équipes, des reports et un
-  ajout en cours de PI. Chaque chiffre attendu vient de tests/art_oracle.py, calculé à la main ; les tables sont aussi comparées,
+  ajout en cours de PI. Chaque métrique est par PI (AL, 2026-12-06). Chaque chiffre attendu vient de tests/art_oracle.py, calculé à la main ; les tables sont aussi comparées,
   cellule par cellule, au calcul de référence en Python.
 
   @excel
@@ -15,22 +15,19 @@ Fonctionnalité: Le scénario art-metrics du faux Jira donne, dans le classeur l
     Alors la feuille PIMetrics donne pour les 4 PI 6 prévues et 6, 5, 3 et 5 faites
 
   @excel
-  Scénario: La table IterationFeatures est celle calculée à la main et celle du calcul de référence
+  Scénario: La table PIMetrics est celle du calcul de référence
     Soit le faux Jira du scénario art-metrics
     Et le classeur à livrer rempli pour ce scénario
     Quand j'extrais et calcule
-    Alors la table IterationFeatures de l'ART est celle calculée à la main
-    Et chaque équipe a ses lignes de PI-3 et PI-4 calculées à la main
-    Et la table IterationFeatures et la table PIMetrics sont celles du calcul de référence
-    Et le contrôle du report de la Reconciliation voit un Engaged changé à la main
+    Alors la table PIMetrics est celle du calcul de référence
 
   @excel
   Scénario: La vélocité, le Flow Time, le Flow Efficiency et la durée des statuts sont ceux calculés à la main
     Soit le faux Jira du scénario art-metrics
     Et le classeur à livrer rempli pour ce scénario
     Quand j'extrais et calcule
-    Alors la vélocité par itération de l'ART est celle du scénario
-    Et chaque itération qui livre a un Flow Time de 8 jours et le Flow Efficiency de son PI
+    Alors la vélocité par PI de l'ART est celle du scénario
+    Et chaque PI qui livre a un Flow Time de 8 jours et le Flow Efficiency calculé à la main
     Et chaque statut dure en moyenne 1 jour, 2 jours pour le statut long du PI de la Feature
     Et la table FlowTimeCheck de l'ART est celle calculée à la main
     Et la table FlowEfficiencyCheck de l'ART est celle calculée à la main
@@ -44,8 +41,8 @@ Fonctionnalité: Le scénario art-metrics du faux Jira donne, dans le classeur l
     Et le classeur à livrer rempli pour ce scénario
     Et la feuille Workflows ne garde que les trois statuts d'attente comme exceptions
     Quand j'extrais et calcule
-    Alors la vélocité par itération de l'ART est celle du scénario
-    Et chaque itération qui livre a un Flow Time de 8 jours et le Flow Efficiency de son PI
+    Alors la vélocité par PI de l'ART est celle du scénario
+    Et chaque PI qui livre a un Flow Time de 8 jours et le Flow Efficiency calculé à la main
     Et chaque statut dure en moyenne 1 jour, 2 jours pour le statut long du PI de la Feature
     Et la feuille StatusRules donne la catégorie, le début et la fin de chaque statut du scénario avec leur source
 
@@ -55,8 +52,8 @@ Fonctionnalité: Le scénario art-metrics du faux Jira donne, dans le classeur l
     Et le classeur à livrer rempli pour ce scénario
     Et la feuille Workflows est vide
     Quand j'extrais et calcule
-    Alors la vélocité par itération de l'ART est celle du scénario
-    Et chaque itération qui livre a un Flow Time de 8 jours et un Flow Efficiency non calculable
+    Alors la vélocité par PI de l'ART est celle du scénario
+    Et chaque PI qui livre a un Flow Time de 8 jours et un Flow Efficiency non calculable
     Et la feuille StatusRules ne contient que des règles venues de Jira, sans statut d'attente
 
   @excel
@@ -89,7 +86,7 @@ Fonctionnalité: Le scénario art-metrics du faux Jira donne, dans le classeur l
     Soit le faux Jira du scénario art-metrics
     Et le classeur à livrer rempli pour ce scénario
     Quand j'extrais et calcule
-    Alors la table VelocityCheck donne pour chaque itération de l'ART autant de passages vers l'état de fin que de Features livrées, sans création ni réouverture
+    Alors la table VelocityCheck donne pour chaque PI de l'ART autant de passages vers l'état de fin que de Features livrées, sans création ni réouverture
     Et la table VelocityCheck est celle du calcul de référence et son écart est 0
     Et les sous-tâches du Program sont dans l'équipe de leur projet TTT et aucun chiffre de l'ART ne les compte
     Et chaque ticket est dans un seul compte de ItemFlow et les comptes sont ceux calculés à la main
@@ -97,20 +94,13 @@ Fonctionnalité: Le scénario art-metrics du faux Jira donne, dans le classeur l
     Et tous les contrôles de la feuille Reconciliation sont OK avec les chiffres calculés à la main et le recensement des types est le bon
 
   @excel
-  Scénario: Une itération sans livraison montre sa vélocité à 0 et la note sous les graphiques dit pourquoi
+  Scénario: Un PI sans livraison montre sa vélocité à 0, la note sous les graphiques dit pourquoi, et les graphiques montrent les chiffres calculés à la main
     Soit le faux Jira du scénario art-metrics
     Et le classeur à livrer rempli pour ce scénario
     Quand j'extrais et calcule
-    Alors le graphique Velocity écrit la valeur au-dessus des barres de l'ART et sa note compte 28 points à 0, 6 de l'ART et 22 de l'équipe TTT
-    Et les graphiques Flow Time et Flow Efficiency ont 28 trous expliqués par l'absence de ticket terminé
-
-  @excel
-  Scénario: Les 5 graphiques de la feuille IterationCharts montrent les chiffres de la table
-    Soit le faux Jira du scénario art-metrics
-    Et le classeur à livrer rempli pour ce scénario
-    Quand j'extrais et calcule
-    Alors la feuille IterationCharts a ses 5 graphiques avec une série pour l'ART et une par équipe
-    Et chaque graphique montre pour l'ART les chiffres calculés à la main
+    Alors le graphique Velocity écrit la valeur au-dessus des barres de l'ART et sa note compte 2 points à 0, ceux de l'équipe TTT
+    Et les graphiques Flow Time et Flow Efficiency ont 2 trous expliqués par l'absence de ticket terminé
+    Et les graphiques Velocity et Flow Time montrent pour l'ART les chiffres calculés à la main
 
   @excel
   Scénario: Avec un statut de départ que Jira ne connaît pas et sans statut Wait, Flow Time, Flow Efficiency et Flow Load ne sont pas calculables et le classeur dit pourquoi
@@ -119,8 +109,8 @@ Fonctionnalité: Le scénario art-metrics du faux Jira donne, dans le classeur l
     Et le paramètre "FeatureStartStatuses" de la feuille Config vaut "in progress"
     Et la feuille Workflows est vide
     Quand j'extrais et calcule
-    Alors la vélocité par itération de l'ART est celle du scénario
-    Et Flow Time, Flow Efficiency et Flow Load de l'ART ne sont calculables dans aucune itération
+    Alors la vélocité par PI de l'ART est celle du scénario
+    Et Flow Time, Flow Efficiency et Flow Load de l'ART ne sont calculables dans aucun PI
     Et chaque Feature livrée est hors du Flow Time faute de statut de départ dans les règles
     Et la table FlowTimeCheck de l'ART est celle calculée à la main, sans statut de départ
     Et la table FlowEfficiencyCheck de l'ART est celle calculée à la main, sans statut Wait
@@ -135,9 +125,9 @@ Fonctionnalité: Le scénario art-metrics du faux Jira donne, dans le classeur l
     Et le classeur à livrer rempli pour ce scénario
     Quand j'extrais et calcule
     Et je vide la feuille Workflows puis je calcule et je dessine
-    Alors chaque itération qui livre a un Flow Time de 8 jours et un Flow Efficiency non calculable
+    Alors chaque PI qui livre a un Flow Time de 8 jours et un Flow Efficiency non calculable
     Et la feuille StatusRules ne contient que des règles venues de Jira, sans statut d'attente
     Et le faux Jira n'a reçu aucune requête pendant le calcul et le dessin
     Quand je remets les trois statuts d'attente puis je calcule et je dessine
-    Alors chaque itération qui livre a un Flow Time de 8 jours et le Flow Efficiency de son PI
+    Alors chaque PI qui livre a un Flow Time de 8 jours et le Flow Efficiency calculé à la main
     Et le faux Jira n'a reçu aucune requête pendant le calcul et le dessin

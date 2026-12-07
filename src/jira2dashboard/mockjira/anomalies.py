@@ -18,8 +18,10 @@ ACTIVE = Sprint(1, "Sprint 1", "active", dt.datetime(2026, 10, 26), dt.datetime(
 CLOSED = (Sprint(2, "Sprint 2", "closed", dt.datetime(2026, 9, 14), dt.datetime(2026, 9, 28)),
           Sprint(3, "Sprint 3", "closed", dt.datetime(2026, 9, 28), dt.datetime(2026, 10, 12)))
 BEFORE_PI = Sprint(9, "Sprint 9", "closed", dt.datetime(2026, 5, 18), dt.datetime(2026, 6, 2))
-PI = "PI#01-2026"
-PI_WINDOW = (dt.datetime(2026, 6, 1), dt.datetime(2026, 12, 31))      # the row of the sheet PIs: it holds every sprint above but one
+PI = "PI#02-2026"
+PI_WINDOW = (dt.datetime(2026, 8, 31), dt.datetime(2026, 12, 31))     # the row of the sheet PIs: it holds every sprint above but one
+EARLIER_PI = ("PI#01-2026", dt.datetime(2026, 6, 1), PI_WINDOW[0])  # the PI before it (AL, 2026-12-06: the metrics are per PI, one after the other)
+UNDATED_PI = "PI#03-2026"          # carried by a Feature of the cases; a scenario types it without dates: left out of the metrics, DC18 does not judge it
 FEATURE_DATES = dict(target_start=dt.date(2026, 9, 1), target_end=dt.date(2026, 12, 20))
 
 
@@ -90,6 +92,9 @@ def known_anomalies(projects: tuple[str, ...]) -> dict[Issue, frozenset[str]]:
     feature("DC24")
     story(feature("DC18").key, sprints=(BEFORE_PI,))                # a child whose sprint starts before the PI
     story(feature().key, "DC20", **{**FEATURE_DATES, "target_end": dt.date(2027, 2, 1)})    # dates after its parent's
+    released = tuple((at, "En test / recette" if status == "En test" else status) for at, status in CHAIN)     # the moves of the Feature workflow
+    story(feature(moves=released).key, moves=CHAIN)                 # a Feature released in the PI, with its released story: nothing to flag
+    story(feature(pi=UNDATED_PI).key, sprints=(BEFORE_PI,))         # a PI without dates: no window, DC18 judges nothing (an empty cell is no day 0)
     return dict(cases)
 
 

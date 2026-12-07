@@ -23,14 +23,14 @@ Private mIds As Variant, mBlocksType As String, mRowNext As Long, mWfNext As Lon
 Public gRowBatch As Long                ' issues per step of phase 3 (0: ROW_BATCH); a test sets a small one
 Private Const ROW_BATCH As Long = 100   ' about 20 ms per batch on the development machine: a step stays short
 ' The mandatory parameters the extraction needs (AL, 2026-11-22: the other ones are checked by 2. Compute the metrics, so that a client can extract first
-' and fill Iterations and PIs afterwards). The Filter is the whole JQL (AL, 2026-12-06).
+' and fill the PIs afterwards). The Filter is the whole JQL (AL, 2026-12-06).
 Private Const EXTRACT_PARAMETERS As String = "BaseUrl,Email,ApiToken,Filter,BlocksLinkType"
 
 Private Sub ExtractParameters(ByRef cfg As Object, ByRef jql As String, ByRef settings As Object, ByRef asOf As Date)
     Dim wsConfig As Object, typed As Variant
     Set wsConfig = ThisWorkbook.Worksheets(SheetName("Config"))
     RequireMandatory wsConfig, EXTRACT_PARAMETERS    ' first: an empty value the extraction needs would fail a request; the inputs of
-                                                     ' the metrics (Iterations, PIs, the modes) are checked by 2. Compute the metrics
+                                                     ' the metrics (the modes) are checked by 2. Compute the metrics
     Set cfg = JiraConfigFromSheet(wsConfig)
     jql = ExtractionJql(wsConfig)
     Set settings = FieldSettings(wsConfig)

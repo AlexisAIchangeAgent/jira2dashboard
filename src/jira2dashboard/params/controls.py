@@ -8,13 +8,13 @@ in the workbook at the build, the tests read this spec.
 - AsOf gets a date validation (2000 to 2099, empty allowed: AsOf empty = the clock of Jira) and three arrows (Form spinners) that move it by a
   year, a day or an hour (modActions.SpinAsOfYear / Day / Hour). A spinner holds at most 30 000 and a date of 2026 is about 46 350: it cannot be
   linked to the cell, so each one has no linked cell, its macro reads how far it moved from SPIN_MIDDLE and puts it back there.
-- The Start and End of the sheets Iterations and PIs get the same date validation.
+- The Start and End of the sheet PIs get the same date validation (at the typing; a wrong date pasted in only leaves its PI out).
 """
 CHECKBOXES = ("ProxyWindowsAuth", "IsUserProjectAdmin", "OpenLogOnError")
 LISTS = {"FlowLoadMode": ("A", "B"), "PredictabilityMode": ("A", "B"), "LogLevel": ("Steps", "Errors")}
 DATE_PARAMETER = "AsOf"
-DATE_COLUMNS = {"Iterations": ("Start", "End"), "PIs": ("Start", "End")}
-VALIDATED_ROWS = 500                                   # rows 2 to 500 of Iterations and PIs
+DATE_COLUMNS = {"PIs": ("Start", "End")}
+VALIDATED_ROWS = 500                                   # rows 2 to 500 of PIs
 FIRST_DAY, AFTER_LAST_DAY = 36526, 73051               # 2000-01-01 and 2100-01-01 as Excel serials: whole numbers (a validation formula is read
                                                        # in the language of Excel: "73050.99999" is refused on a French PC)
 SPIN_MIDDLE, SPIN_MAX = 15000, 30000

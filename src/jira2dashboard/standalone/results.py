@@ -1,8 +1,8 @@
 """The result sheets of the Python path, computed by the flow reference, with the column names of the workbook's tables.
 
 ItemFlow (the columns the reference has, then a 1/0 column per data check), DailyLoad (every day x team of the
-iterations, empty after the as-of date), Metrics (every iteration x team: ART and the projects of the other tickets), FillRates
-and DataChecks. Same names as formulas.TABLES, so whatever reads the workbook's tables (the Confluence page of the RTE)
+PIs, empty after the as-of date), Metrics (every PI x team: ART and the projects of the other tickets; with no PI of good dates one
+row per team, every figure a gap, as the workbook), FillRates and DataChecks. Same names as formulas.TABLES, so whatever reads the workbook's tables (the Confluence page of the RTE)
 reads these too.
 """
 import datetime as dt
@@ -13,16 +13,15 @@ from jira2dashboard.flow import formulas as F
 from jira2dashboard.flow.blueprint import team_names
 from jira2dashboard.flow.checks import CHECKS, PER_ISSUE, FillRate, fill_rates, run_checks
 from jira2dashboard.flow.itemflow import ItemFlow, item_flow
-from jira2dashboard.flow.iteration_features import IterationFeatures, iteration_features
 from jira2dashboard.flow.load import ONE_DAY, daily_load, snapshot_days
 from jira2dashboard.flow.pi_history import pi_intervals
 from jira2dashboard.flow.reconciliation import reconcile
 from jira2dashboard.flow.trace import MetricItems, metric_items, trace
 from jira2dashboard.flow.pi_status_time import PIStatusTime, feature_statuses, pi_status_time
-from jira2dashboard.flow.metrics import (BUCKETS, PIPredictability, TeamIterationMetrics, pi_predictability,
+from jira2dashboard.flow.metrics import (BUCKETS, PIPredictability, TeamIterationMetrics, feature_predictability,
                                          team_iteration_metrics)
 from jira2dashboard.flow.model import ART, NOT_COMPUTABLE, UNMAPPED, WORK_TYPES, FlowIssue, work_type_bucket
-from jira2dashboard.flow.metric_checks import (FlowDistCheck, in_process_at_end, FlowEfficiencyCheck, FlowLoadCheck, FlowTimeCheck, flow_distribution_check,
+from jira2dashboard.flow.metric_checks import (NO_PERIOD, FlowDistCheck, in_process_at_end, FlowEfficiencyCheck, FlowLoadCheck, FlowTimeCheck, flow_distribution_check,
                                                flow_efficiency_check, flow_load_check, flow_time_check)
 from jira2dashboard.flow.velocity_check import VelocityCheck, velocity_check
 from jira2dashboard.standalone.params_book import RunSettings
@@ -32,7 +31,7 @@ ITEMFLOW = ("Key", "Project", "Type", "WorkType", "Workflow", "Team", "CreatedUt
             "UnclassifiedDays", "Reopened", "SkippedStart", "Excluded", "WorkTypeBucket", "Parent", "StatusCategory",
             "ResolvedUtc", "FixVersions", "StoryPoints", "PI", "BV", "TeamValue", "SprintState", "SprintStart",
             "SprintEnd", "SprintCount", "TargetStart", "TargetEnd", "KeyChanges") + PER_ISSUE + (
-            "DoneIteration", "DoneIterationStart", "DoneIterationEnd", "DonePI", "Account", "WhyNotInFlowTime", "BoundaryHours", "JiraWorkflow")
+            "DonePI", "DonePIStart", "DonePIEnd", "Account", "WhyNotInFlowTime", "BoundaryHours", "JiraWorkflow")
 DAILY_LOAD = F.TABLES["DailyLoad"]
 METRICS = F.TABLES["Metrics"]
 PI_METRICS = F.TABLES["PIMetrics"]
@@ -43,7 +42,6 @@ FLOW_EFFICIENCY_CHECK = F.TABLES["FlowEfficiencyCheck"]
 FLOW_LOAD_CHECK = F.TABLES["FlowLoadCheck"]
 FLOW_DISTRIBUTION_CHECK = F.TABLES["FlowDistCheck"]
 RECONCILIATION = tuple(name for name, _ in F.RECONCILIATION_COLUMNS)
-ITERATION_FEATURES = F.ITERATIONFEATURES_KEYS + F.ITERATIONFEATURES_NAMES
 FILL_RATES = F.TABLES["FillRates"]
 DATA_CHECKS = F.TABLES["DataChecks"]
 _RAW = {name: n for n, name in enumerate(F.ISSUES)}
@@ -54,22 +52,21 @@ class Results:
     items: list[ItemFlow]
     flags: dict[str, frozenset[str]]          # key -> ids of the checks it fails
     teams: list[str]                          # ART, then the projects of the tickets that are not Features
-    metrics: list[TeamIterationMetrics]          # every iteration x team
+    metrics: list[TeamIterationMetrics]          # every PI x team
     loads: dict[str, dict[dt.datetime, int]]  # team -> day -> items in process at the end of the day
     fill: list[FillRate]
     predictability: list[PIPredictability]   # Feature Predictability per PI of the sheet PIs (ART)
-    iteration_features: list[IterationFeatures]   # the Features per iteration, PI and team: what the PI figures are summed from
     status_time: list[PIStatusTime]           # where the cycle time of the Features goes, status by status, PI by PI
-    velocity_check: list[VelocityCheck]       # the Velocity counted again from the status changes, every iteration x team
-    flow_time_check: list[FlowTimeCheck] = field(default_factory=list)      # why the Flow Time is what it is, every iteration x team
+    velocity_check: list[VelocityCheck]       # the Velocity counted again from the status changes, every PI x team
+    flow_time_check: list[FlowTimeCheck] = field(default_factory=list)      # why the Flow Time is what it is, every PI x team
     flow_efficiency_check: list[FlowEfficiencyCheck] = field(default_factory=list)      # why the Flow Efficiency is what it is
     flow_load_check: list[FlowLoadCheck] = field(default_factory=list)      # why the Flow Load is what it is
     flow_distribution_check: list[FlowDistCheck] = field(default_factory=list)      # what the Flow Distribution counts
 
 
-def iteration_span(iterations) -> tuple[dt.datetime, dt.datetime]:
-    """The first start and the last end of the iterations, whatever their order in the sheet (as modFlowBuild.DaysOf)."""
-    return min(i.start for i in iterations), max(i.end for i in iterations)
+def period_span(periods) -> tuple[dt.datetime, dt.datetime] | None:
+    """The first start and the last end of the PIs, whatever their order in the sheet (as modFlowBuild.DaysOf); None without a PI (no day)."""
+    return (min(i.start for i in periods), max(i.end for i in periods)) if periods else None
 
 
 def fill_teams(issues: list[FlowIssue]) -> list[str]:
@@ -91,21 +88,21 @@ def compute(issues: list[FlowIssue], s: RunSettings) -> Results:
     issues = with_jira_workflow(issues, s)
     items = [item_flow(i, s.as_of, s.rules) for i in issues]
     teams = team_names([(i.team, i.type) for i in issues], s.checks.feature_types)
-    first, end = iteration_span(s.iterations)
+    span = period_span(s.periods)
     flags = run_checks(issues, s.as_of, s.rules, s.moves.with_jira(s.workflows), s.checks)
     fill = fill_rates(issues, s.checks, fill_teams(issues), sorted({i.type for i in issues}))
-    rows = iteration_features(issues, items, s.iterations, s.checks.pis, s.checks.feature_types)
-    predictability = pi_predictability(rows, issues, s.checks, s.predictability_mode)
+    predictability = feature_predictability(issues, items, s.checks, s.predictability_mode)
     pi_names = [p.pi for p in predictability] or [D.NO_PI]               # the keys of PIMetrics, also those of PIStatusTime
     status_time = pi_status_time(items, feature_statuses(items, s.workflows.feature_depths(s.checks.feature_types)) or [D.NO_STATUS], pi_names, s.checks.pis)
-    metrics = [team_iteration_metrics(items, team, iteration, s.mode, s.as_of, s.rules.waits, s.rules.has_start(team_workflow(team)))
-               for iteration in s.iterations for team in teams]
-    iteration_of = {i.name: i for i in s.iterations}
+    metrics = [team_iteration_metrics(items, team, period, s.mode, s.as_of, s.rules.waits, s.rules.has_start(team_workflow(team)))
+               for period in s.periods for team in teams]
+    iteration_of = {i.name: i for i in s.periods}
     return Results(items, flags, teams, metrics,
-                   {team: daily_load(items, s.mode, team, first, end, s.as_of, s.rules.has_start(team_workflow(team))) for team in teams}, fill,
-                   predictability, rows, status_time,
-                   [velocity_check(issues, items, iteration, team, s.rules, s.checks.feature_types)
-                    for iteration in s.iterations for team in teams],
+                   {team: daily_load(items, s.mode, team, *span, s.as_of, s.rules.has_start(team_workflow(team))) if span else {}
+                    for team in teams}, fill,
+                   predictability, status_time,
+                   [velocity_check(issues, items, period, team, s.rules, s.checks.feature_types)
+                    for period in s.periods for team in teams],
                    [flow_time_check(issues, items, iteration_of[m.iteration], m.team, s.rules, m) for m in metrics],
                    [flow_efficiency_check(items, iteration_of[m.iteration], m.team, s.rules, m) for m in metrics],
                    [flow_load_check(items, iteration_of[m.iteration], m.team, s.rules, s.mode, s.as_of, m) for m in metrics],
@@ -116,7 +113,7 @@ def _bucket(work_type) -> str:
     return work_type_bucket(work_type)
 
 
-def itemflow_rows(results: Results, rows: list[tuple], issues: list[FlowIssue], iterations=(), pis=None) -> list[tuple]:
+def itemflow_rows(results: Results, rows: list[tuple], issues: list[FlowIssue], periods=()) -> list[tuple]:
     raw = {row[0]: row for row in rows}
     out = []
     for item, issue in zip(results.items, issues):
@@ -129,18 +126,18 @@ def itemflow_rows(results: Results, rows: list[tuple], issues: list[FlowIssue], 
                     1 if item.excluded_from_flow_time else 0, _bucket(item.work_type))
                    + tuple(row[_RAW[name]] for name in ITEMFLOW[21:36])
                    + tuple(1 if check in ids else 0 for check in PER_ISSUE)
-                   + _trace_cells(item, list(iterations), pis or {}) + (issue.jira_workflow,))
+                   + _trace_cells(item, list(periods)) + (issue.jira_workflow,))
     return out
 
 
-def _trace_cells(item: ItemFlow, iterations: list, pis: dict) -> tuple:
-    """DoneIteration .. BoundaryHours (flow/trace.py): "" or None where the workbook's formula gives the empty text."""
-    t = trace(item, iterations, pis)
-    return (t.done_iteration, t.start, t.end, t.done_pi, t.account, t.why_not_in_flow_time, t.boundary_hours)
+def _trace_cells(item: ItemFlow, periods: list) -> tuple:
+    """DonePI .. BoundaryHours (flow/trace.py): "" or None where the workbook's formula gives the empty text."""
+    t = trace(item, periods)
+    return (t.done_pi, t.start, t.end, t.account, t.why_not_in_flow_time, t.boundary_hours)
 
 
 def days_of(first: dt.datetime, end: dt.datetime) -> list[dt.datetime]:
-    """Every day from the first iteration start to the last iteration end (excluded)."""
+    """Every day from the first PI start to the last PI end (excluded)."""
     days, day = [], dt.datetime(first.year, first.month, first.day)
     while day < end:
         days.append(day)
@@ -148,40 +145,42 @@ def days_of(first: dt.datetime, end: dt.datetime) -> list[dt.datetime]:
     return days
 
 
-def dailyload_rows(results: Results, first: dt.datetime, end: dt.datetime) -> list[tuple]:
-    """Date | Team | Load for every day of the iterations and every team; Load empty when the day has no snapshot yet."""
-    return [(day, team, results.loads[team].get(day)) for day in days_of(first, end) for team in results.teams]
+def dailyload_rows(results: Results, span: tuple[dt.datetime, dt.datetime] | None) -> list[tuple]:
+    """Date | Team | Load for every day of the PIs (period_span) and every team; Load empty when the day has no snapshot yet; no row without a PI."""
+    return [(day, team, results.loads[team].get(day)) for day in (days_of(*span) if span else []) for team in results.teams]
 
 
 def _figure(value):
     return NOT_COMPUTABLE if value == NOT_COMPUTABLE else value
 
 
-def iterationfeatures_rows(results: Results) -> list[tuple]:
-    """The rows of IterationFeatures (flow/iteration_features.py), in the column order of the table."""
-    return [(r.iteration, r.start, r.end, r.team, r.pi or None, r.baseline, r.engaged, r.added, r.deferred, r.released,
-             r.released_planned, r.released_added, r.carry_over) for r in results.iteration_features]
+def _no_period_rows(results: Results, table: str, gaps: dict) -> list[tuple]:
+    """The one row per team of a table keyed by PI x team when no PI has good dates (formulas.dated): PI = NO_PI, no dates, the gaps."""
+    columns = F.TABLES[table][len(F.METRICS_KEYS):]
+    return [(D.NO_PI, None, None, team, *(gaps.get(c, gaps.get("*")) for c in columns)) for team in results.teams]
+
+
+_CHECK_GAPS = {"*": None, "Gap": 0, "Reason": NO_PERIOD, "Cause": NO_PERIOD}
 
 
 def pistatustime_rows(results: Results, s: RunSettings) -> list[tuple]:
     """The rows of PIStatusTime (formulas.PISTATUSTIME_COLUMNS), one per PI of PIMetrics and Active / Wait status of the Feature workflow."""
-    return [(r.pi, r.status, *s.checks.pis.get(r.pi, (None, None)), r.items, r.total_days, r.average_days, r.share)
+    return [(r.pi, *s.checks.pis.get(r.pi, (None, None)), r.status, r.items, r.total_days, r.average_days, r.share)
             for r in results.status_time]
 
 
 def reconciliation_rows(results: Results, issues: list[FlowIssue], s: RunSettings) -> list[tuple]:
     """The rows of the table Reconciliation (formulas.RECONCILIATION_COLUMNS): control, assertion, expected, found, difference, result."""
     return [(c.name, c.assertion, c.expected, c.found, c.found - c.expected, c.verdict)
-            for c in reconcile(issues, results.items, results.metrics, list(s.iterations), s.checks.pis, s.rules, results.flags, mode=s.mode,
-                               as_of=s.as_of, features=results.iteration_features)]
+            for c in reconcile(issues, results.items, results.metrics, list(s.periods), s.rules, results.flags, mode=s.mode, as_of=s.as_of)]
 
 
 def metricitems_sheet(results: Results, s: RunSettings) -> tuple[tuple, list[tuple]]:
     """The sheet MetricItems of the Python path: the header (the names of the three blocks with an empty name between them) and the rows
     (the three lists of flow/trace.metric_items side by side, the shorter ones padded with empty cells)."""
-    iterations = {p.name: p for p in s.iterations}
-    lists = metric_items(results.items, list(s.iterations), s.checks.pis)
-    at_end = in_process_at_end(results.items, [(iterations[m.iteration], m.team) for m in results.metrics], s.rules, s.mode, s.as_of)
+    periods = {p.name: p for p in s.periods}
+    lists = metric_items(results.items, list(s.periods))
+    at_end = in_process_at_end(results.items, [(periods[m.iteration], m.team) for m in results.metrics], s.rules, s.mode, s.as_of)
     return metricitems_grid(replace(lists, at_end=at_end))
 
 
@@ -200,38 +199,48 @@ def metricitems_grid(lists: MetricItems) -> tuple[tuple, list[tuple]]:
 
 
 def velocitycheck_rows(results: Results, s: RunSettings) -> list[tuple]:
-    """The rows of VelocityCheck (formulas.VELOCITYCHECK_COLUMNS), one per iteration and team, in the order of Metrics."""
-    iterations = {p.name: p for p in s.iterations}
+    """The rows of VelocityCheck (formulas.VELOCITYCHECK_COLUMNS), one per PI and team, in the order of Metrics."""
+    if not s.periods:
+        return _no_period_rows(results, "VelocityCheck", _CHECK_GAPS)
+    iterations = {p.name: p for p in s.periods}
     return [(r.iteration, iterations[r.iteration].start, iterations[r.iteration].end, r.team, r.velocity, r.velocity_features,
              r.created_done, r.changed_to_end, r.changed_to_end_features, r.reopened_later, r.gap, r.reason)
             for r in results.velocity_check]
 
 
 def flowtimecheck_rows(results: Results, s: RunSettings) -> list[tuple]:
-    """The rows of FlowTimeCheck (formulas.FLOWTIMECHECK_COLUMNS), one per iteration and team, in the order of Metrics."""
-    iterations = {p.name: p for p in s.iterations}
+    """The rows of FlowTimeCheck (formulas.FLOWTIMECHECK_COLUMNS), one per PI and team, in the order of Metrics."""
+    if not s.periods:
+        return _no_period_rows(results, "FlowTimeCheck", _CHECK_GAPS)
+    iterations = {p.name: p for p in s.periods}
     return [(r.iteration, iterations[r.iteration].start, iterations[r.iteration].end, r.team, r.done, r.excl_reopened, r.excl_no_start_rule,
              r.excl_never_started, r.excl_back_to_backlog, r.counted, r.gap, r.reason, r.cause) for r in results.flow_time_check]
 
 
 def flowefficiencycheck_rows(results: Results, s: RunSettings) -> list[tuple]:
-    """The rows of FlowEfficiencyCheck (formulas.FLOWEFFICIENCYCHECK_COLUMNS), one per iteration and team, in the order of Metrics."""
-    iterations = {p.name: p for p in s.iterations}
+    """The rows of FlowEfficiencyCheck (formulas.FLOWEFFICIENCYCHECK_COLUMNS), one per PI and team, in the order of Metrics."""
+    if not s.periods:
+        return _no_period_rows(results, "FlowEfficiencyCheck", _CHECK_GAPS)
+    iterations = {p.name: p for p in s.periods}
     return [(r.iteration, iterations[r.iteration].start, iterations[r.iteration].end, r.team, r.counted, r.with_unclassified, r.active_days,
              r.wait_days, r.wait_statuses, "" if r.efficiency is None else r.efficiency, r.gap, r.reason, r.cause)
             for r in results.flow_efficiency_check]
 
 
 def flowloadcheck_rows(results: Results, s: RunSettings) -> list[tuple]:
-    """The rows of FlowLoadCheck (formulas.FLOWLOADCHECK_COLUMNS), one per iteration and team, in the order of Metrics."""
-    iterations = {p.name: p for p in s.iterations}
+    """The rows of FlowLoadCheck (formulas.FLOWLOADCHECK_COLUMNS), one per PI and team, in the order of Metrics."""
+    if not s.periods:
+        return _no_period_rows(results, "FlowLoadCheck", _CHECK_GAPS)
+    iterations = {p.name: p for p in s.periods}
     return [(r.iteration, iterations[r.iteration].start, iterations[r.iteration].end, r.team, r.days, r.days_measured, r.start_statuses,
              "" if r.average is None else r.average, "" if r.at_end is None else r.at_end, r.gap, r.reason) for r in results.flow_load_check]
 
 
 def flowdistributioncheck_rows(results: Results, s: RunSettings) -> list[tuple]:
-    """The rows of FlowDistCheck (formulas.FLOWDISTRIBUTIONCHECK_COLUMNS), one per iteration and team, in the order of Metrics."""
-    iterations = {p.name: p for p in s.iterations}
+    """The rows of FlowDistCheck (formulas.FLOWDISTRIBUTIONCHECK_COLUMNS), one per PI and team, in the order of Metrics."""
+    if not s.periods:
+        return _no_period_rows(results, "FlowDistCheck", _CHECK_GAPS)
+    iterations = {p.name: p for p in s.periods}
     return [(r.iteration, iterations[r.iteration].start, iterations[r.iteration].end, r.team, r.done, *r.counts, r.gap, r.reason, r.note)
             for r in results.flow_distribution_check]
 
@@ -250,7 +259,9 @@ def pimetrics_rows(results: Results, s: RunSettings) -> list[tuple]:
 
 
 def metrics_rows(results: Results, s: RunSettings) -> list[tuple]:
-    iterations = {p.name: p for p in s.iterations}
+    if not s.periods:
+        return _no_period_rows(results, "Metrics", {"*": NOT_COMPUTABLE, "EndDay": None, **{f"WipCount{b}": None for b in BUCKETS}})
+    iterations = {p.name: p for p in s.periods}
     out = []
     for m in results.metrics:
         iteration = iterations[m.iteration]

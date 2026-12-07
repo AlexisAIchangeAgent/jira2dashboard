@@ -50,10 +50,10 @@ Private Function TestNames() As Variant
     TestNames = Array("T_JsonNested", "T_JsonEscapes", "T_JsonEmpty", "T_JsonErrors", "T_JsonRoundTrip", _
         "T_JsonLarge", "T_Base64Auth", "T_UrlEncode", "T_Utf8RoundTrip", "T_JiraDates", "T_FieldToCell", _
         "T_SafeCell", "T_ProjectsJql", "T_SearchUrl", "T_SearchPagination", "T_Retry429", _
-        "T_HttpNetworkAndCancel", "T_RetryExhausted", "T_ChangelogChunks", "T_IssueRows", "T_WriteTable", "T_StatusIntervals", "T_IntervalsUnreadableDate", "T_StatusChangesUnreadableDate", "T_ChangelogRows", "T_UserFieldIds", "T_DateShape", "T_ParseJiraDateEpoch", "T_DateKind", "T_IsPlausibleDate", "T_FindDateKey", "T_ChangelogDateKey", "T_SkippedDatesWarning", "T_SheetName", "T_ProposeFromSheets", "T_ProposeIterations", "T_ReadSprints", "T_TeamNames", "T_ReadStatusCatalog", "T_ReadWorkflowRules", "T_FilterProjectKeys", "T_ReadLinkTypes", "T_ProposeTypes", "T_ProposeValuesNotAdmin", "T_HealthFields", "T_StatusRules", "T_JiraWorkflowNames", "T_RefreshRules", "T_WorkflowExceptions", "T_NoFeature", "T_ReconciliationFindings", "T_CellKind", "T_FitsType", "T_ShapeOfCell", "T_TypeHints", "T_TypeProblems", "T_TypeEmptyTable", "T_TypeBlocks", "T_TypeFillLines", "T_WireTypes", _
+        "T_HttpNetworkAndCancel", "T_RetryExhausted", "T_ChangelogChunks", "T_IssueRows", "T_WriteTable", "T_StatusIntervals", "T_IntervalsUnreadableDate", "T_StatusChangesUnreadableDate", "T_ChangelogRows", "T_UserFieldIds", "T_DateShape", "T_ParseJiraDateEpoch", "T_DateKind", "T_IsPlausibleDate", "T_FindDateKey", "T_ChangelogDateKey", "T_SkippedDatesWarning", "T_SheetName", "T_ProposeFromSheets", "T_TeamNames", "T_ReadStatusCatalog", "T_ReadWorkflowRules", "T_FilterProjectKeys", "T_ReadLinkTypes", "T_ProposeTypes", "T_ProposeValuesNotAdmin", "T_HealthFields", "T_StatusRules", "T_JiraWorkflowNames", "T_RefreshRules", "T_WorkflowExceptions", "T_NoFeature", "T_ReconciliationFindings", "T_CellKind", "T_FitsType", "T_ShapeOfCell", "T_TypeHints", "T_TypeProblems", "T_TypeEmptyTable", "T_TypeBlocks", "T_TypeFillLines", "T_WireTypes", _
         "T_StatusChanges", "T_RetryDelay", "T_SafeAccess", "T_FilesUtf8", "T_StringifyBadObject", _
         "T_TooManyPages", "T_BackgroundExport", "T_TextNotConverted", "T_ParamsTables", "T_ParamsOnWorkbook", _
-        "T_TrimWhite", "T_ConfigSheet", "T_RequireLogin", "T_MandatoryConfig", "T_Locked", "T_PiIntervals", "T_ProxyDetect", "T_ProxyScript", "T_FeatureTypesAndFilter", "T_StatusNames", "T_ParseMoment", "T_ParseHttpDate", "T_SpinAsOf", "T_ExtractFlowData", "T_ExtractJob", "T_ExtractCheckFields", "T_FlowBuild", "T_PiSortKey", "T_BaseUrlHttps", "T_Log", "T_LogInputsAndTimes", "T_StatusParts", "T_ErrorCodes", "T_LogHintAndOpen", "T_StepsSheet", _
+        "T_TrimWhite", "T_ConfigSheet", "T_RequireLogin", "T_MandatoryConfig", "T_Locked", "T_PiIntervals", "T_ProxyDetect", "T_ProxyScript", "T_FeatureTypesAndFilter", "T_StatusNames", "T_ParseMoment", "T_ParseHttpDate", "T_SpinAsOf", "T_ExtractFlowData", "T_ExtractJob", "T_ExtractCheckFields", "T_FlowBuild", "T_PiSortKey", "T_PiProblem", "T_BaseUrlHttps", "T_Log", "T_LogInputsAndTimes", "T_StatusParts", "T_ErrorCodes", "T_LogHintAndOpen", "T_StepsSheet", _
         "T_JiraConfig", "T_AbortExtraction", "T_Utf8Oracle", "T_Utf8Invalid", "T_Base64Oracle")
 End Function
 
@@ -601,10 +601,9 @@ Public Sub T_StatusNames()
     Check "statusnames", "the depth of a status is its number of moves from the creation status, a loop is visited once, an unreachable status has none", "a 0, b 1, c 2", "0|1|2|-", _
           DepthsText(FlowDepths("a", MovesOf("a>b;b>a;b>c;x>a")), "a", "b", "c", "x")
     Check "statusnames", "without a creation status there is no depth", "empty", 0, FlowDepths("", MovesOf("a>b")).Count
-    Check "statusnames", "the selector list is right of the widest block: the teams", "9 teams, 4 Feature teams, 6 statuses", 13, SelectorColumn(9, 4, 6)
-    Check "statusnames", "the selector list is right of the widest block: the statuses", "3 teams, 2 Feature teams, 12 statuses", 16, SelectorColumn(3, 2, 12)
-    Check "statusnames", "the selector list is right of the widest block: the teams of the Features", "3 teams, 12 Feature teams, 4 statuses", 16, SelectorColumn(3, 12, 4)
-    Check "statusnames", "the selector list starts at column 10 at least", "2 teams, 1 Feature team, 3 statuses", 10, SelectorColumn(2, 1, 3)
+    Check "statusnames", "the selector list is right of the widest block: the teams", "9 teams, 6 statuses", 13, SelectorColumn(9, 6)
+    Check "statusnames", "the selector list is right of the widest block: the statuses", "3 teams, 12 statuses", 16, SelectorColumn(3, 12)
+    Check "statusnames", "the selector list starts at column 10 at least", "2 teams, 3 statuses", 10, SelectorColumn(2, 3)
 End Sub
 
 Private Function MovesOf(ByVal text As String) As Collection
@@ -807,7 +806,7 @@ Public Sub T_Log()
     text = FileText(file)
     Check "log", "a long text is cut", "400 x", True, InStr(text, " TEST " & String$(300, "x") & "..." & vbCrLf) > 0
     LogError "Step", vbObjectError + 602, "HTTP 500 after 1 try: {secret answer}"
-    LogError "Step", vbObjectError + 605, "Sheet Iterations has no iteration"
+    LogError "Step", vbObjectError + 605, "Sheet Config has no row"
     LogError "Step", 13, "Type mismatch"
     text = FileText(file)
     LogError "Step", vbObjectError + 513, "Unexpected character ""x"" at position 3"
@@ -816,7 +815,7 @@ Public Sub T_Log()
     Check "log", "an error that quotes the answer of Jira keeps its number only", "602", True, _
           InStr(text, "ERROR J2D-JIRA-500 | Step | vbObjectError+602 | (description not logged") > 0 And InStr(text, "secret") = 0
     Check "log", "a project error reads vbObjectError+n, with its description", "605", True, _
-          InStr(text, "ERROR J2D-GEN-605 | Step | vbObjectError+605 | Sheet Iterations has no iteration") > 0
+          InStr(text, "ERROR J2D-GEN-605 | Step | vbObjectError+605 | Sheet Config has no row") > 0
     Check "log", "a VBA error keeps its number", "13", True, InStr(text, "ERROR J2D-VBA-13 | Step | 13 | Type mismatch") > 0
     WriteFileText file, String$(1000001, "y")                       ' too big: the next run starts a new file
     LogRunStart "test"
@@ -1384,13 +1383,55 @@ Private Sub FlowRaw(ByVal withStory As Boolean, Optional ByVal featurePis As Var
         EffectiveRules(Array("Feature", "Team"), Dict(), Dict(), Dict(), WorkflowExceptions(ThisWorkbook.Worksheets(SheetName("Workflows"))), Nothing)
 End Sub
 
-Private Sub FlowIterations(ByVal start1 As Variant, ByVal end1 As Variant, Optional ByVal second As Boolean = False)
+Private Sub FlowPis(ByVal start1 As Variant, ByVal end1 As Variant, Optional ByVal second As Boolean = False)
+    ' The sheet PIs: P1 from start1 to end1, and P2 from 2026-10-15 to 2026-10-29 when second.
     Dim ws As Object
-    Set ws = ThisWorkbook.Worksheets(SheetName("Iterations"))
+    Set ws = ThisWorkbook.Worksheets(SheetName("PIs"))
     ws.Range("A2:C10").ClearContents
     ws.Range("A2").Value = "P1": ws.Range("B2").Value = start1: ws.Range("C2").Value = end1
     If second Then ws.Range("A3").Value = "P2": ws.Range("B3").Value = "2026-10-15": ws.Range("C3").Value = "2026-10-29"
 End Sub
+
+Private Function CellSerial(ByVal sheetKey As String, ByVal address As String) As String
+    ' A date cell of a sheet as its whole serial (46296), whatever the date format; "?" when it holds no number (a check must not raise).
+    Dim v As Variant
+    On Error Resume Next
+    v = ThisWorkbook.Worksheets(SheetName(sheetKey)).Range(address).Value2
+    If Err.Number <> 0 Then
+        CellSerial = "?"
+    ElseIf VarType(v) = vbDouble Then
+        CellSerial = CStr(CLng(v))
+    Else
+        CellSerial = "?"
+    End If
+    Err.Clear
+End Function
+
+Private Function PointCount(ByVal ch As Object) As String
+    ' The number of points of the first series of a chart; "?" when unreadable.
+    Dim v As Variant
+    On Error Resume Next
+    v = ch.SeriesCollection(1).Values
+    PointCount = CStr(UBound(v) - LBound(v) + 1)
+    If Err.Number <> 0 Then PointCount = "?"
+    Err.Clear
+End Function
+
+Private Function RowsText(ByVal rows As Collection) As String
+    ' Rows of Array(...) as "a|b;c|d"; "?" when one cannot be shown.
+    Dim q As Variant, i As Long, one As String
+    On Error GoTo Failed
+    For Each q In rows
+        one = ""
+        For i = LBound(q) To UBound(q)
+            one = one & IIf(i > LBound(q), "|", "") & CStr(q(i))
+        Next i
+        RowsText = RowsText & IIf(Len(RowsText) > 0, ";", "") & one
+    Next q
+    Exit Function
+Failed:
+    RowsText = "?"
+End Function
 
 Private Function AxisEnds(ByVal ch As Object, ByVal asNumber As Boolean) As String
     ' "first|last" of the X axis of the first series (numbers: first day | days between first and last); "?" when unreadable.
@@ -1438,12 +1479,12 @@ Private Function PiMetricsCell(ByVal address As String) As String
     Err.Clear
 End Function
 
-Private Function IterationCell(ByVal column As String, ByVal row As Long) As String
-    ' A cell of the table IterationFeatures as text; "?" when it cannot be read or holds an error (a test must never stop on a dialog).
+Private Function TableCell(ByVal tableName As String, ByVal column As String, ByVal row As Long) As String
+    ' A cell of a table as text (Value2: a date is its serial); "?" when it cannot be read or holds an error (a test must never stop on a dialog).
     Dim v As Variant
     On Error Resume Next
-    v = ThisWorkbook.Worksheets(SheetName("IterationFeatures")).ListObjects("IterationFeatures").ListColumns(column).DataBodyRange.Cells(row, 1).Value2
-    If Err.Number <> 0 Then IterationCell = "?" Else If IsError(v) Then IterationCell = "?" Else IterationCell = CStr(v)
+    v = ThisWorkbook.Worksheets(SheetName(tableName)).ListObjects(tableName).ListColumns(column).DataBodyRange.Cells(row, 1).Value2
+    If Err.Number <> 0 Then TableCell = "?" Else If IsError(v) Then TableCell = "?" Else TableCell = CStr(v)
     Err.Clear
 End Function
 
@@ -1457,7 +1498,18 @@ Private Function ColumnSum(ByVal tableName As String, ByVal column As String) As
 End Function
 
 Private Function TableRows(ByVal sheetKey As String) As Long
+    ' The rows of a table; -1 when it cannot be read (a check must not raise: a build that stopped leaves no table).
+    TableRows = -1
+    On Error Resume Next
     TableRows = ThisWorkbook.Worksheets(SheetName(sheetKey)).ListObjects(sheetKey).ListRows.Count
+    Err.Clear
+End Function
+
+Private Function ChartOf(ByVal name As String) As Object
+    ' A chart of the sheet Charts; Nothing when it is missing (AxisEnds and PointCount then give "?", a check never raises).
+    On Error Resume Next
+    Set ChartOf = ThisWorkbook.Worksheets(SheetName("Charts")).ChartObjects(name).Chart
+    Err.Clear
 End Function
 
 Private Function PiRows() As Variant
@@ -1490,46 +1542,44 @@ Public Sub T_PiSortKey()
 End Sub
 
 Public Sub T_FlowBuild()
-    ' The flow sheets and the dashboard are built from the plan sheets (FlowFormulas, ChartSpec), and rebuilt to the size
-    ' of newer data: nothing of a bigger earlier run stays. Iteration dates come as a date, as text or as a number.
-    Dim wb As Object, dash As Object, sheetCount As Long, teams As Long
+    ' The flow sheets and the dashboard are built from the plan sheets (FlowFormulas, ChartSpec), and rebuilt to the size of newer data: nothing
+    ' of a bigger earlier run stays. Every metric is per PI (AL, 2026-12-06): the dates of a PI come as a date, as text or as a number, and nothing
+    ' about the PIs stops the build: without a PI of good dates every figure is a gap.
+    Dim wb As Object, dash As Object, wsPi As Object, sheetCount As Long, teams As Long
     Set wb = ThisWorkbook
     Set dash = wb.Worksheets(SheetName("Charts"))                               ' the charts and the team selector (B2)
+    Set wsPi = wb.Worksheets(SheetName("PIs"))
     DropKeptAsOf                                                                 ' a workbook never extracted: the build makes the name (="")
     ClearFlowSheets wb
-    FlowIterations "x", "y"
+    wsPi.Range("A2:C10").ClearContents
     FlowRaw True
-    Check "flowbuild", "text that is not a date is refused", "Start x", 701, FlowBuildError()
-    FlowIterations "1026-10-01", "1026-10-15"
-    Check "flowbuild", "a year before 2000 is a typo, not an iteration (it would make 365 000 days of DailyLoad)", "1026", 701, FlowBuildError()
-    FlowIterations DateSerial(2026, 10, 15), DateSerial(2026, 10, 1)
-    Check "flowbuild", "an iteration that ends before it starts is refused", "15 Oct -> 1 Oct", 704, FlowBuildError()
-    FlowIterations "2126-10-01", "2126-10-15"
-    Check "flowbuild", "a year from 2100 on is a typo too (20261005 typed as a number is the year 57 000)", "2126", 701, FlowBuildError()
-    FlowIterations "2026-10-01 08:00", "2026-10-15 08:00"
-    Check "flowbuild", "an iteration is whole days: a time of day is refused, as the Python path refuses it", "08:00", 701, FlowBuildError()
-    FlowIterations DateSerial(2026, 10, 1), DateSerial(2026, 10, 15)
-    Dim wsIt As Object
-    Set wsIt = wb.Worksheets(SheetName("Iterations"))
-    wsIt.Range("A1").Value = "Iteration label"
-    Check "flowbuild", "a header that is not exactly Iteration-label is refused (v0.19.0 wrote every label empty, AL 2026-11-26)", "Iteration label", 713, FlowBuildError()
-    wsIt.Range("A1").Value = "Iteration-label"
-    wsIt.Range("A2").ClearContents
-    Check "flowbuild", "a row with dates and no label is refused, not skipped", "(empty)", 714, FlowBuildError()
-    FlowIterations DateSerial(2026, 10, 1), DateSerial(2026, 10, 15), True
-    wsIt.Range("A3").Value = "p1"
-    Check "flowbuild", "two iterations with one label are refused (case ignored, as Excel looks them up)", "P1, p1", 714, FlowBuildError()
-    FlowIterations DateSerial(2026, 10, 1), DateSerial(2026, 10, 15)
-    wb.Worksheets(SheetName("PIs")).Range("A1").Value = "PI name"
-    Check "flowbuild", "a header that is not exactly PI is refused (every PI name was empty)", "PI name", 713, FlowBuildError()
-    wb.Worksheets(SheetName("PIs")).Range("A1").Value = "PI"
-    wb.Worksheets(SheetName("PIs")).Range("A2:C2").Value = Array("PI#01-2026", "'05/10/2026", "'2026-10-19")
-    Check "flowbuild", "a PI date in French text is refused (the French DATEVALUE read it, the VBA did not)", "05/10/2026", 710, FlowBuildError()
-    wb.Worksheets(SheetName("PIs")).Range("A2:C2").Value = Array("PI#01-2026", "'2026-10-19", "'2026-10-05")
-    Check "flowbuild", "a PI that ends before it starts is refused", "19 Oct -> 5 Oct", 710, FlowBuildError()
-    wb.Worksheets(SheetName("PIs")).Range("A2:C2").Value = Array("PI#01-2026", "'2026-10-05", "")
-    Check "flowbuild", "a PI with a Start and no End is still refused (a typo; with no date at all it is left out)", "5 Oct -> (empty)", 710, FlowBuildError()
-    wb.Worksheets(SheetName("PIs")).Range("A2:C2").ClearContents
+    teams = 2                                                    ' ART (the Feature TTT-1) and AAA (the project of the Story AAA-1): no sheet Projects
+    ' --- no PI of good dates: built all the same, one row per team, every figure a gap (formulas.dated)
+    Check "flowbuild", "an empty sheet PIs does not stop the build", "empty PIs", "built", IIf(FlowBuildError() + vbObjectError = 0, "built", "stopped")
+    Check "flowbuild", "without a PI: Metrics has one row per team, its PI says so, no date, the Velocity a gap", "no PI", _
+          teams & "|(no PI in the sheet PIs)||not computable", _
+          TableRows("Metrics") & "|" & TableCell("Metrics", "PI", 1) & "|" & TableCell("Metrics", "PIStart", 1) & "|" & TableCell("Metrics", "Velocity", 1)
+    Check "flowbuild", "without a PI: the check tables keep the rows of Metrics and a control Gap of 0", "VelocityCheck", teams & "|0", _
+          TableRows("VelocityCheck") & "|" & ColumnSum("VelocityCheck", "Gap")
+    Check "flowbuild", "without a PI: DailyLoad has no day, the daily curve one point without a day (a gap)", "0 days", "|1", _
+          TableCell("DailyLoad", "Date", 1) & "|" & PointCount(ChartOf("flow_load_daily"))
+    Check "flowbuild", "without a PI in the sheet PIs the PI axis has one row, a gap", "no PI", "(no PI in the sheet PIs)|(no PI in the sheet PIs)", _
+          AxisEnds(ChartOf("feature_predictability"), False)
+    Check "flowbuild", "and the axis of the charts of Metrics too", "no PI", "(no PI in the sheet PIs)|(no PI in the sheet PIs)", _
+          AxisEnds(ChartOf("velocity"), False)
+    Check "flowbuild", "PIMetrics: one row, not computable, without a PI", "no PI", "1|0|not computable", _
+          TableRows("PIMetrics") & "|" & PiMetricsCell("D2") & "|" & PiMetricsCell("F2")
+    ' --- PIs whose dates cannot be read are left out (modHealth names them), never a stop
+    wsPi.Range("A2:C2").Value = Array("PI#01-2026", "'05/10/2026", "'2026-10-19")              ' a French date pasted as text
+    wsPi.Range("A3:C3").Value = Array("PI#02-2026", "'2026-10-19", "'2026-10-05")              ' it ends before it starts
+    wsPi.Range("A4:C4").Value = Array("PI#03-2026", "'2026-10-05", "")                          ' one date only
+    Check "flowbuild", "PIs whose dates cannot be read do not stop the build: left out, Metrics keeps its row without a PI", "3 PIs", _
+          "built|(no PI in the sheet PIs)", IIf(FlowBuildError() + vbObjectError = 0, "built", "stopped") & "|" & TableCell("Metrics", "PI", 1)
+    FlowPis DateSerial(2026, 10, 1), DateSerial(2026, 10, 15), True
+    wsPi.Range("A1").Value = "PI name"
+    Check "flowbuild", "a first row without the header PI reads no PI and does not stop the build", "PI name", _
+          "built|(no PI in the sheet PIs)", IIf(FlowBuildError() + vbObjectError = 0, "built", "stopped") & "|" & TableCell("Metrics", "PI", 1)
+    wsPi.Range("A1").Value = "PI"
     Dim modeCell As Object, oldMode As Variant, cr As Long
     For cr = 2 To LastRow(wb.Worksheets(SheetName("Config")))
         If CStr(wb.Worksheets(SheetName("Config")).Cells(cr, 1).Value) = "FlowLoadMode" Then Set modeCell = wb.Worksheets(SheetName("Config")).Cells(cr, 2)
@@ -1539,24 +1589,23 @@ Public Sub T_FlowBuild()
         Check "flowbuild", "FlowLoadMode Mode A is refused (every Flow Load was not computable)", "Mode A", 711, FlowBuildError()
         modeCell.Value = oldMode
     End If
-    wb.Worksheets(SheetName("Iterations")).Range("A2:C10").ClearContents
-    Check "flowbuild", "no iteration is refused", "empty Iterations", 703, FlowBuildError()
-    FlowIterations DateSerial(2026, 10, 1), DateSerial(2026, 10, 15), True
     ClearFlowSheets wb
     Check "flowbuild", "no extracted data is refused", "empty Issues", 702, FlowBuildError()
     Check "flowbuild", "the charts need the tables: 3. Draw before 2. Compute is refused", "no Metrics", 712, ChartsBuildError()
     FlowRaw True
-    wsIt.Range("A1").Value = "Iteration-label "
-    Check "flowbuild", "a space typed after the header is read as the Python path reads it (trimmed)", "Iteration-label ", "built", _
+    wsPi.Range("A1").Value = "PI "
+    Check "flowbuild", "a space typed after the header is read as the Python path reads it (trimmed)", "PI ", "built", _
           IIf(FlowBuildError() + vbObjectError = 0, "built", "stopped")
-    wsIt.Range("A1").Value = "Iteration-label"
-    teams = 2                                                    ' ART (the Feature TTT-1) and AAA (the project of the Story AAA-1): no sheet Projects
+    wsPi.Range("A1").Value = "PI"
+    ' --- two PIs of good dates, P1 (dates of Excel) and P2 (ISO text)
     Check "flowbuild", "ItemFlow: one row per issue", "2 issues", 2, TableRows("ItemFlow")
     Check "flowbuild", "Issues and StatusIntervals become tables", "2 + 3 rows", "2|3", TableRows("Issues") & "|" & TableRows("StatusIntervals")
-    Check "flowbuild", "DailyLoad: one row per day and team", "28 days x 2", 28 * teams, TableRows("DailyLoad")
-    Check "flowbuild", "Metrics: one row per iteration and team", "2 iterations x 2", 2 * teams, TableRows("Metrics")
-    Check "flowbuild", "the labels of Iterations are the keys of Metrics and VelocityCheck (never empty)", "P1, P2", "P1|P2|P1", _
-          SheetCell("Metrics", "A2") & "|" & SheetCell("Metrics", "A" & (2 + teams)) & "|" & SheetCell("VelocityCheck", "A2")
+    Check "flowbuild", "DailyLoad: one row per day and team, from the first PI start to the last PI end", "28 days x 2", 28 * teams, TableRows("DailyLoad")
+    Check "flowbuild", "Metrics: one row per PI and team", "2 PIs x 2", 2 * teams, TableRows("Metrics")
+    Check "flowbuild", "the PIs of good dates are the keys of Metrics and VelocityCheck, their dates values, not formulas", "P1, P2", _
+          "P1|P2|P1|" & CLng(DateSerial(2026, 10, 1)) & "|" & CLng(DateSerial(2026, 10, 29)) & "|no", _
+          SheetCell("Metrics", "A2") & "|" & SheetCell("Metrics", "A" & (2 + teams)) & "|" & SheetCell("VelocityCheck", "A2") & "|" & _
+          CellSerial("Metrics", "B2") & "|" & CellSerial("Metrics", "C" & (2 + teams)) & "|" & IIf(wb.Worksheets(SheetName("Metrics")).Range("B2").HasFormula, "yes", "no")
     Check "flowbuild", "ten charts, on the sheet Charts", "Charts", 10, dash.ChartObjects.Count
     Check "flowbuild", "and none on the Dashboard", "Dashboard", 0, wb.Worksheets(SheetName("Dashboard")).ChartObjects.Count
     Check "flowbuild", "DataChecks: one row per check of ChecksSpec", "27 checks (DC14 and DC29 are gone)", 27, TableRows("DataChecks")
@@ -1571,7 +1620,9 @@ Public Sub T_FlowBuild()
     Check "flowbuild", "the Cycle time chart has one series per Active or Wait status of the Feature workflow, stacked at 100 %", "series|type", _
           StatusNames(wb).Count & "|53", _
           dash.ChartObjects("pi_status_time").Chart.SeriesCollection.Count & "|" & dash.ChartObjects("pi_status_time").Chart.ChartType
-    Check "flowbuild", "the table PIStatusTime has one row per PI and status", "PIs x statuses", TableRows("PIMetrics") * StatusNames(wb).Count, TableRows("PIStatusTime")
+    Check "flowbuild", "the table PIStatusTime has one row per PI and status, the dates of the PI as values", "PIs x statuses", _
+          TableRows("PIMetrics") * StatusNames(wb).Count & "|P1|" & CLng(DateSerial(2026, 10, 1)), _
+          TableRows("PIStatusTime") & "|" & TableCell("PIStatusTime", "PI", 1) & "|" & TableCell("PIStatusTime", "Start", 1)
     Check "flowbuild", "the table VelocityCheck has the rows of Metrics, the same Velocity and a control Gap of 0", "rows|Velocity|Gap", _
           TableRows("Metrics") & "|" & ColumnSum("Metrics", "Velocity") & "|0", _
           TableRows("VelocityCheck") & "|" & ColumnSum("VelocityCheck", "Velocity") & "|" & ColumnSum("VelocityCheck", "Gap")
@@ -1581,10 +1632,10 @@ Public Sub T_FlowBuild()
           IIf(ThisWorkbook.Worksheets(SheetName("MetricItems")).Range("E3").HasFormula, "yes", "no") & "|" & _
           IIf(ThisWorkbook.Worksheets(SheetName("MetricItems")).Range("W3").HasFormula, "yes", "no") & "|" & _
           ThisWorkbook.Worksheets(SheetName("MetricItems")).Range("W2").Value & "|" & ThisWorkbook.Worksheets(SheetName("MetricItems")).Range("V2").Value
-    Check "flowbuild", "the table Reconciliation has its 20 controls", "rows", 20, TableRows("Reconciliation")
-    ' AC = formulas.metricitems_column(3, "Iteration"): the 4th list is one spill from its first column, the next one stays empty before it fills
+    Check "flowbuild", "the table Reconciliation has its 19 controls", "rows", 19, TableRows("Reconciliation")
+    ' AC = formulas.metricitems_column(3, "PI"): the 4th list is one spill from its first column, the next one stays empty before it fills
     Check "flowbuild", "the sheet MetricItems holds the formula of the 4th list in its first column only, a blank column before it", _
-          "AC3 | AD3 | AC2 | AB2", "yes|no|Iteration|", _
+          "AC3 | AD3 | AC2 | AB2", "yes|no|PI|", _
           IIf(ThisWorkbook.Worksheets(SheetName("MetricItems")).Range("AC3").HasFormula, "yes", "no") & "|" & _
           IIf(ThisWorkbook.Worksheets(SheetName("MetricItems")).Range("AD3").HasFormula, "yes", "no") & "|" & _
           ThisWorkbook.Worksheets(SheetName("MetricItems")).Range("AC2").Value & "|" & ThisWorkbook.Worksheets(SheetName("MetricItems")).Range("AB2").Value
@@ -1601,19 +1652,18 @@ Public Sub T_FlowBuild()
     Check "flowbuild", "one series per work type in the Distribution chart", "flow_distribution", 5, dash.ChartObjects("flow_distribution").Chart.SeriesCollection.Count
     Check "flowbuild", "the Predictability chart has two more series: the 80-100 % band", "Predictability", teams + 2, dash.ChartObjects("flow_predictability").Chart.SeriesCollection.Count
     Check "flowbuild", "the daily Flow Load curve has one series per team and one point per day", "28 days", teams & "|" & 28, _
-          dash.ChartObjects("flow_load_daily").Chart.SeriesCollection.Count & "|" & UBound(dash.ChartObjects("flow_load_daily").Chart.SeriesCollection(1).Values)
-    Check "flowbuild", "the iteration axis of a chart lists the iterations in order", "P1, P2", "P1|P2", AxisEnds(dash.ChartObjects("velocity").Chart, False)
+          dash.ChartObjects("flow_load_daily").Chart.SeriesCollection.Count & "|" & PointCount(ChartOf("flow_load_daily"))
+    Check "flowbuild", "the PI axis of the charts of Metrics lists the PIs in order", "P1, P2", "P1|P2", AxisEnds(ChartOf("velocity"), False)
     Check "flowbuild", "Feature Predictability: one series, ART, and the 80-100 % band", "ART", "3|ART", _
           dash.ChartObjects("feature_predictability").Chart.SeriesCollection.Count & "|" & dash.ChartObjects("feature_predictability").Chart.SeriesCollection(1).Name
     Check "flowbuild", "the band lines carry markers (long bars): one PI shows no line, only its points", "xlLineMarkers, xlMarkerStyleDash", "65|-4115|65|-4115", _
           dash.ChartObjects("feature_predictability").Chart.SeriesCollection(2).ChartType & "|" & dash.ChartObjects("feature_predictability").Chart.SeriesCollection(2).MarkerStyle & "|" & _
           dash.ChartObjects("flow_predictability").Chart.SeriesCollection(teams + 2).ChartType & "|" & dash.ChartObjects("flow_predictability").Chart.SeriesCollection(teams + 2).MarkerStyle
-    Check "flowbuild", "without a PI in the sheet PIs the PI axis has one row, a gap", "no PI", "(no PI in the sheet PIs)|(no PI in the sheet PIs)", _
-          AxisEnds(dash.ChartObjects("feature_predictability").Chart, False)
-    Check "flowbuild", "PIMetrics: one row, not computable, without a PI", "no PI", "1|0|not computable", _
-          TableRows("PIMetrics") & "|" & wb.Worksheets(SheetName("PIMetrics")).Range("D2").Value & "|" & wb.Worksheets(SheetName("PIMetrics")).Range("F2").Value
+    Check "flowbuild", "PIMetrics: one row per PI of good dates, its dates as values", "P1, P2", _
+          "2|" & CLng(DateSerial(2026, 10, 15)) & "|P2|" & CLng(DateSerial(2026, 10, 29)), _
+          TableRows("PIMetrics") & "|" & CellSerial("PIMetrics", "C2") & "|" & SheetCell("PIMetrics", "A3") & "|" & CellSerial("PIMetrics", "C3")
     Check "flowbuild", "the day axis starts on the first day, one row per day", "2026-10-01, 28 days", "46296|27", _
-          AxisEnds(dash.ChartObjects("flow_load_daily").Chart, True)
+          AxisEnds(ChartOf("flow_load_daily"), True)
     Check "flowbuild", "the formulas give the issue keys", "ItemFlow.Key", "TTT-1|AAA-1", _
           wb.Worksheets(SheetName("ItemFlow")).ListObjects("ItemFlow").ListColumns("Key").DataBodyRange.Cells(1, 1).Value & "|" & _
           wb.Worksheets(SheetName("ItemFlow")).ListObjects("ItemFlow").ListColumns("Key").DataBodyRange.Cells(2, 1).Value
@@ -1624,11 +1674,11 @@ Public Sub T_FlowBuild()
     sheetCount = wb.Worksheets.Count
     ' a second, smaller run: no row, no sheet and no chart of the first one stays
     FlowRaw False
-    FlowIterations 46296, 46310                                      ' 2026-10-01 .. 2026-10-15 as plain numbers
+    FlowPis 46296, 46310                                             ' 2026-10-01 .. 2026-10-15 as plain numbers
     dash.Range("B2").Value = "Nowhere"
     BuildFlowSheetsIn wb
     Check "flowbuild", "smaller data: ItemFlow shrinks", "1 issue", 1, TableRows("ItemFlow")
-    Check "flowbuild", "smaller data: DailyLoad and Metrics shrink, the teams follow the tickets", "14 days, 1 iteration, the ART alone", "14|1", _
+    Check "flowbuild", "smaller data: DailyLoad and Metrics shrink, the teams follow the tickets", "14 days, 1 PI, the ART alone", "14|1", _
           TableRows("DailyLoad") & "|" & TableRows("Metrics")
     Check "flowbuild", "smaller data: StatusIntervals", "1 interval", 1, TableRows("StatusIntervals")
     Check "flowbuild", "smaller data: FillRates follows the teams and the issue types", "3 x 1 x 1", 3, TableRows("FillRates")
@@ -1641,37 +1691,31 @@ Public Sub T_FlowBuild()
     Check "flowbuild", "3. Draw: the ten charts again from the tables", "10 charts", "10|yes", dash.ChartObjects.Count & "|" & IIf(SheetExists(wb, "ChartData"), "yes", "no")
     Check "flowbuild", "an unknown team in the selector goes back to All teams", "Nowhere", "All teams", dash.Range("B2").Value
     dash.Range("B2").Value = "ART"
-    wb.Worksheets(SheetName("PIs")).Range("A2:C3").Value = PiRows()                 ' two PIs, the later one first: the PI axis lists them by Start
+    wsPi.Range("A2:C3").Value = PiRows()                            ' two PIs, the later one first: the PIs come by Start
     BuildFlowSheetsIn wb
     Check "flowbuild", "a known team stays selected", "ART", "ART", dash.Range("B2").Value
-    Check "flowbuild", "the PI axis lists the PIs of the sheet PIs by Start, not in the order of the rows", "PI#02-2026, PI#01-2026", "PI#01-2026|PI#02-2026", _
-          AxisEnds(dash.ChartObjects("feature_predictability").Chart, False)
-    Check "flowbuild", "PIMetrics: one row per PI, its dates looked up in the sheet PIs, a date or an ISO text", "two PIs", _
+    Check "flowbuild", "the PIs come by Start, not in the order of the rows: Metrics and both axes", "PI#02-2026, PI#01-2026", _
+          "PI#01-2026|PI#01-2026|PI#02-2026|PI#01-2026|PI#02-2026", SheetCell("Metrics", "A2") & "|" & _
+          AxisEnds(ChartOf("feature_predictability"), False) & "|" & AxisEnds(ChartOf("velocity"), False)
+    Check "flowbuild", "PIMetrics: one row per PI, its dates read from a date or an ISO text", "two PIs", _
           "2|" & CLng(DateSerial(2026, 10, 15)) & "|PI#02-2026|" & CLng(DateSerial(2026, 12, 1)), _
-          TableRows("PIMetrics") & "|" & wb.Worksheets(SheetName("PIMetrics")).Range("C2").Value2 & "|" & wb.Worksheets(SheetName("PIMetrics")).Range("A3").Value & _
-          "|" & wb.Worksheets(SheetName("PIMetrics")).Range("C3").Value2
+          TableRows("PIMetrics") & "|" & CellSerial("PIMetrics", "C2") & "|" & SheetCell("PIMetrics", "A3") & "|" & CellSerial("PIMetrics", "C3")
     ' Features in PIs that the sheet PIs lacks (AL, 2026-11-12): after the sheet's, in the natural order of the names, not computable; any name
-    ' is a PI (AL, 2026-11-25); a PI of the sheet and the PI of a story add no row. A PI of the sheet without dates (AL, 2026-11-25: v0.18.2 stopped
-    ' with J2D-CFG-013) counts as one the sheet lacks: PI#04-2026, carried by Features, comes after the dated PIs; PI#09-2026, carried by none, none
-    wb.Worksheets(SheetName("PIs")).Range("A4").Value = "PI#09-2026"
-    wb.Worksheets(SheetName("PIs")).Range("A5").Value = "PI#04-2026"
+    ' is a PI (AL, 2026-11-25); a PI of the sheet and the PI of a story add no row. A PI of the sheet without dates is left out of the metrics and
+    ' counts as one the sheet lacks: PI#04-2026, carried by Features, comes after the PIs of good dates; PI#09-2026, carried by none, gets no row
+    wsPi.Range("A4").Value = "PI#09-2026"
+    wsPi.Range("A5").Value = "PI#04-2026"
     FlowRaw True, Array("PI#01-2027", "PI#04-2026", "PI#04-2026", "PI#02-2026", "PI 4", "pi#05-2026"), "PI#06-2026"
     Check "flowbuild", "a PI without dates does not stop the build", "PI#09-2026, PI#04-2026", "built", IIf(FlowBuildError() + vbObjectError = 0, "built", "stopped")
     Check "flowbuild", "PIMetrics: the PIs of Features missing from the sheet PIs come after it, numbers as numbers, any name, not computable", _
           "PI 4, PI#01-2027, PI#04-2026 (2 features), pi#05-2026", "6|PI 4|1||not computable|PI#01-2027|PI#04-2026|2|pi#05-2026|1|PI#01-2026|pi#05-2026", _
           TableRows("PIMetrics") & "|" & PiMetricsCell("A4") & "|" & PiMetricsCell("D4") & "|" & PiMetricsCell("C4") & "|" & PiMetricsCell("F4") & "|" & _
           PiMetricsCell("A5") & "|" & PiMetricsCell("A6") & "|" & PiMetricsCell("D6") & "|" & PiMetricsCell("A7") & "|" & PiMetricsCell("D7") & "|" & _
-          AxisEnds(dash.ChartObjects("feature_predictability").Chart, False)
-    ' IterationFeatures: one row per iteration, PI that holds its start and team (the ART, then the teams of the Features, alphabetical)
-    Check "flowbuild", "IterationFeatures: 1 iteration x 3 teams, in order, in the PI that holds its start", "ART, team-a, team-b", _
-          "3|ART|team-a|team-b|PI#01-2026", TableRows("IterationFeatures") & "|" & IterationCell("Team", 1) & "|" & IterationCell("Team", 2) & "|" & _
-          IterationCell("Team", 3) & "|" & IterationCell("PI", 3)
-    Check "flowbuild", "IterationFeatures: nothing engaged in PI#01-2026 (its only Feature has the PI of 2027), the baseline is the start of P1", "P1", _
-          "0|0|0|" & CLng(DateSerial(2026, 10, 1)), IterationCell("Engaged", 1) & "|" & IterationCell("Released", 2) & "|" & IterationCell("CarryOver", 3) & "|" & _
-          IterationCell("Baseline", 1)
+          AxisEnds(ChartOf("feature_predictability"), False)
+    Check "flowbuild", "the PIs left out make no row of Metrics: the two PIs of good dates only", "PI#09-2026, PI#04-2026", 2 * teams, TableRows("Metrics")
     Check "flowbuild", "PIIntervals: one row per Feature with a PI, helpers from ItemFlow", "6 features + 1 story", "7", TableRows("PIIntervals")
     FlowRaw False
-    wb.Worksheets(SheetName("PIs")).Range("A2:C5").ClearContents
+    wsPi.Range("A2:C5").ClearContents
     ' Excel left in manual mode by the user: the build gives the mode back and still ends with every figure calculated
     ' (guard only: removing CalculateFull for this case changed nothing observable, entering a formula calculates it)
     Application.Calculation = -4135                               ' xlCalculationManual
@@ -1681,11 +1725,56 @@ Public Sub T_FlowBuild()
     Application.Calculation = -4105                               ' xlCalculationAutomatic
     ' leave the workbook as it was
     dash.Range("B2").Value = "All teams"
-    wb.Worksheets(SheetName("Iterations")).Range("A2:C10").ClearContents
+    wsPi.Range("A2:C10").ClearContents
     ClearFlowSheets wb
     Check "flowbuild", "cleared: the derived sheets are gone", "Metrics", False, SheetExists(wb, "Metrics")
     Check "flowbuild", "cleared: the data checks and fill rates are gone too", "DataChecks", "False|False", _
           IIf(SheetExists(wb, "DataChecks"), "True", "False") & "|" & IIf(SheetExists(wb, "FillRates"), "True", "False")
+End Sub
+
+Public Sub T_PiProblem()
+    ' Why a row of the sheet PIs is left out of the metrics (params/model.pi_problem: the same cases in tests/unit/test_params_model.py) and the
+    ' reading of the sheet (params/model.read_pis): never a stop (AL, 2026-12-06).
+    Dim ws As Object, leftOut As New Collection, dated As Collection, found As String, headerOk As Boolean
+    Check "piproblem", "two whole days, Start before End: kept", "2026-10-05 / 2026-10-19", "", PiProblem("2026-10-05", "2026-10-19")
+    Check "piproblem", "dates of Excel and numbers are dates too", "DateSerial / 46300", "|", _
+          PiProblem(DateSerial(2026, 10, 5), DateSerial(2026, 10, 19)) & "|" & PiProblem(46300#, 46314#)
+    Check "piproblem", "no Start and no End", "(empty)", "no dates", PiProblem(Empty, "  ")
+    Check "piproblem", "a French date pasted as text", "05/10/2026", "not a date such as 2026-10-05", PiProblem("05/10/2026", "2026-10-19")
+    Check "piproblem", "20261005 typed as a number is no date", "20261005", "not a date such as 2026-10-05", PiProblem(20261005#, 46314#)
+    Check "piproblem", "an error value is no date", "#N/A", "not a date such as 2026-10-05", PiProblem(CVErr(2042), "2026-10-19")
+    Check "piproblem", "one date only", "Start alone", "one date only", PiProblem("2026-10-05", "")
+    Check "piproblem", "a year outside 2000 to 2099 typed as text", "1999-10-05 / 2126-10-05", "outside 2000 to 2099|outside 2000 to 2099", _
+          PiProblem("1999-10-05", "2027-02-08") & "|" & PiProblem("2126-10-05", "2127-02-08")
+    Check "piproblem", "a time of midnight is a whole day", "2026-10-05T00:00:00", "", PiProblem("2026-10-05T00:00:00", "2027-02-08 00:00")
+    Check "piproblem", "a time of day", "08:00", "a time of day", PiProblem("2026-10-05 08:00", "2026-10-19")
+    Check "piproblem", "End not after Start", "19 Oct -> 5 Oct", "End not after Start", PiProblem("2026-10-19", "2026-10-05")
+    Check "piproblem", "End on the day of Start", "same day", "End not after Start", PiProblem("2026-10-05", "2026-10-05")
+    Set ws = ThisWorkbook.Worksheets("TestScratch")
+    ws.Cells.Clear
+    ws.Range("A1:D1").Value = Array("Notes", "End", "PI ", "Start")                ' found by their header, trimmed; another column allowed
+    ws.Range("A2:D2").Value = Array("x", "2026-10-19", "PI#01-2026", "2026-10-05")
+    ws.Range("A3:D3").Value = Array("", "", "pi#01-2026", "")                       ' the same name, case ignored: listed twice
+    ws.Range("A4:D4").Value = Array("y", "2026-12-01", "", "2026-10-19")             ' no name: not read
+    ws.Range("A5:D5").Value = Array("", "", "PI#02-2026", "")                       ' no dates
+    Set dated = ReadPis(ws, leftOut)
+    Check "readpis", "the PIs of good dates, by their header wherever it is", "PI#01-2026", _
+          "PI#01-2026|" & CLng(DateSerial(2026, 10, 5)) & "|" & CLng(DateSerial(2026, 10, 19)), RowsText(dated)
+    Check "readpis", "the rows left out with why, in the order of the sheet; a row without a name is not read", "pi#01-2026, PI#02-2026", _
+          "pi#01-2026|listed twice;PI#02-2026|no dates", RowsText(leftOut)
+    ws.Range("A6:D6").NumberFormat = "yyyy-mm-dd"                                 ' a date typed first gives the cell a date format...
+    ws.Range("A6:D6").Value = Array("", 46314#, "PI#03-2026", 20261005#)          ' ...then 20261005 typed over it: Value would fail there
+    Set leftOut = New Collection
+    Set dated = ReadPis(ws, leftOut)
+    Check "readpis", "20261005 typed in a date cell is no date: left out, never an error", "PI#03-2026", _
+          "pi#01-2026|listed twice;PI#02-2026|no dates;PI#03-2026|not a date such as 2026-10-05", RowsText(leftOut)
+    ws.Range("C1").Value = "PI name"
+    Set leftOut = New Collection
+    Set dated = ReadPis(ws, leftOut)
+    headerOk = PisHeaderRight(ws, found)
+    Check "readpis", "a first row without PI reads nothing and names the headers found, never raises", "PI name", "0|0|no|Notes, End, PI name, Start", _
+          dated.Count & "|" & leftOut.Count & "|" & IIf(headerOk, "yes", "no") & "|" & found
+    ws.Cells.Clear
 End Sub
 
 ' ---------- Text helpers: plain VBA, proved against the old ADODB / MSXML code kept here only as the oracle ----------
@@ -2489,19 +2578,6 @@ Private Function ProposalBook() As Object
                                     Array("customfield_4", "PI", "Yes", "option", ""), _
                                     Array("customfield_5", "Business Value", "Yes", "number", ""), _
                                     Array("customfield_6", "business value", "Yes", "number", ""))
-    PutRows wb, "Iterations", Array(Array("Iteration-label", "Start", "End"), Array("I0", "2026-01-01", "2026-01-15"))
-    PutRows wb, "JiraSprints", Array(Array("Id", "Project", "Board", "Sprint", "State", "Start", "End"), _
-        Array("1", "TA", "Board TA", "A Sprint 1", "closed", "2026-01-01T09:00:00.000+0000", "2026-01-14T17:00:00.000+0000"), _
-        Array("2", "TA", "Board TA", "A Sprint 2", "closed", "2026-01-15T09:00:00.000+0000", "2026-01-28T17:00:00.000+0000"), _
-        Array("3", "TB", "Board TB", "B Sprint 2", "closed", "2026-01-16T09:00:00.000+0000", "2026-01-28T17:00:00.000+0000"), _
-        Array("4", "TA", "Board TA", "Sprint 3", "closed", "2026-01-29T09:00:00.000+0000", "2026-02-12T09:00:00.000+0000"), _
-        Array("5", "TB", "Board TB", "Sprint 3", "closed", "2026-01-29T09:00:00.000+0000", "2026-02-12T09:00:00.000+0000"), _
-        Array("6", "TA", "Board TA", "Sprint 4", "active", "2026-02-12T09:00:00.000+0000", "2026-02-25T17:00:00.000+0000"), _
-        Array("7", "TA", "Board TA", "Sprint 5", "future", "", ""), _
-        Array("8", "T1", "Board T1", "T1 Sprint 9", "future", "2026-02-26T09:00:00.000+0000", "2026-03-11T17:00:00.000+0000"), _
-        Array("9", "T2", "Board T2", "T2 Sprint 9", "future", "2026-02-26T09:00:00.000+0000", "2026-03-18T17:00:00.000+0000"), _
-        Array("10", "T3", "Board T3", "T3 Sprint 9", "future", "2026-02-26T09:00:00.000+0000", "2026-03-11T17:00:00.000+0000"), _
-        Array("11", "T4", "Board T4", "Broken", "future", "2026-04-10T09:00:00.000+0000", "2026-04-01T17:00:00.000+0000"))
     Application.DisplayAlerts = False
     wb.Worksheets(1).Delete
     Application.DisplayAlerts = True
@@ -2534,29 +2610,6 @@ Public Sub T_ProposeFromSheets()
     Application.DisplayAlerts = True
 End Sub
 
-Public Sub T_ProposeIterations()
-    ' The sprints of the teams that start and end on the same days (+- 1 day) are one iteration; the sheet gets only the ones it lacks.
-    Dim wb As Object, ws As Object, summary As String, yellow As Long
-    yellow = RGB(255, 242, 204)
-    Set wb = ProposalBook()
-    summary = ProposeFromSheets(wb)
-    Set ws = wb.Worksheets(SheetName("Iterations"))
-    Check "propose", "the iteration the sheet has is left as typed", "I0", "I0", CStr(ws.Cells(2, 1).Value)
-    Check "propose", "two teams, two names, the same days: one iteration, named by its start", "Iteration 2026-01-15", _
-          "Iteration 2026-01-15|2026-01-15|2026-01-29", RowText(ws, 3, 3)
-    Check "propose", "the shared name is the label; the end is cut at the start of the next iteration (no day twice)", "Sprint 3", "Sprint 3|2026-01-29|2026-02-12", RowText(ws, 4, 3)
-    Check "propose", "the end is the day after the last day", "Sprint 4", "Sprint 4|2026-02-12|2026-02-26", RowText(ws, 5, 3)
-    Check "propose", "three teams that start the same day with three lengths are one iteration, as long as the longest", "T1/T2/T3", _
-          "Iteration 2026-02-26|2026-02-26|2026-03-19", RowText(ws, 6, 3)
-    Check "propose", "a sprint inside an iteration the sheet has, a sprint without dates, a sprint that ends before it starts: nothing", "rows", 6, LastRow(ws)
-    Check "propose", "the summary counts them", "4", True, InStr(summary, " | Iterations_from_user: 4 proposed") > 0
-    Check "propose", "a proposed iteration is yellow with a note", "label", yellow & "|To confirm: proposed from Jira", ws.Cells(3, 1).Interior.Color & "|" & ws.Cells(3, 1).Comment.Text
-    Check "propose", "its dates are ISO text, as the sheet reads them", "Start", "2026-01-15", CStr(ws.Cells(3, 2).Value)
-    Application.DisplayAlerts = False
-    wb.Close False
-    Application.DisplayAlerts = True
-End Sub
-
 Public Sub T_UserFieldIds()
     ' The fields that hold a person come from the schema Jira gives, not from a name: a single user, a list of users, a custom picker.
     Dim cfg As Object, ids As Object, base As String
@@ -2570,29 +2623,6 @@ Public Sub T_UserFieldIds()
     FakeReset
     FakeAdd "GET", base & "/rest/api/3/field", 403, J("{'errorMessages':['no permission']}")
     Check "userfields", "a call that fails gives none, never an error", "403", 0, UserFieldIds(cfg).Count
-End Sub
-
-Public Sub T_ReadSprints()
-    ' The sprints of the scrum boards of the projects: two boards of a project, paged; a sprint shared by two boards comes once;
-    ' a Kanban board (400) and a project whose boards the account cannot read (403) are skipped, never an error.
-    Dim cfg As Object, keys As New Collection, base As String, rows As Collection, noBoard As Long
-    Set cfg = TestConfig(): base = cfg("BaseUrl")
-    keys.Add "TA": keys.Add "ZZ": keys.Add "TK"
-    FakeReset
-    FakeAdd "GET", BoardsUrl(base, "TA", 0), 200, J("{'isLast':false,'values':[{'id':7,'name':'Board TA'}]}")
-    FakeAdd "GET", BoardsUrl(base, "TA", 1), 200, J("{'isLast':true,'values':[{'id':8,'name':'Board TA kanban'}]}")
-    FakeAdd "GET", SprintsUrl(base, "7", 0), 200, J("{'isLast':false,'values':[{'id':1,'name':'S1','state':'closed','startDate':'2026-01-01T09:00:00.000+0000'," & _
-        "'endDate':'2026-01-14T17:00:00.000+0000'}]}")
-    FakeAdd "GET", SprintsUrl(base, "7", 1), 200, J("{'isLast':true,'values':[{'id':2,'name':'S2','state':'future'}]}")
-    FakeAdd "GET", SprintsUrl(base, "8", 0), 400, J("{'errorMessages':['The board does not support sprints']}")
-    FakeAdd "GET", BoardsUrl(base, "ZZ", 0), 403, J("{'errorMessages':['no permission']}")
-    FakeAdd "GET", BoardsUrl(base, "TK", 0), 200, J("{'isLast':true,'values':[{'id':7,'name':'Board TA again'}]}")
-    FakeAdd "GET", SprintsUrl(base, "7", 0), 200, J("{'isLast':true,'values':[{'id':1,'name':'S1','state':'closed'}]}")
-    Set rows = ReadSprints(cfg, keys, noBoard)
-    Check "sprints", "the sprints of a board, page by page", "S1 then S2", "1|TA|Board TA|S1|closed|2026-01-01T09:00:00.000+0000|2026-01-14T17:00:00.000+0000;2|TA|Board TA|S2|future||", _
-          Join(Array(Join(rows(1), "|"), Join(rows(2), "|")), ";")
-    Check "sprints", "a sprint shared by two boards comes once", "S1", 2, rows.Count
-    Check "sprints", "a Kanban board and an unreadable project are skipped", "ZZ", 1, noBoard
 End Sub
 
 Public Sub T_TeamNames()
@@ -2806,6 +2836,14 @@ Public Sub T_ProposeTypes()
     Application.DisplayAlerts = True
 End Sub
 
+Private Function AgileCalls() As Long
+    ' The calls of the fake HTTP log to the agile API of Jira Software (boards, sprints).
+    Dim e As Variant
+    For Each e In gHttpLog
+        If InStr(e(1), "/rest/agile/") > 0 Then AgileCalls = AgileCalls + 1
+    Next e
+End Function
+
 Public Sub T_ProposeValuesNotAdmin()
     ' IsUserProjectAdmin = False: no call to workflows/preview (it needs the project administrator right); the statuses of
     ' each issue type are still read (JiraStatuses), and the status says why the workflows were not read.
@@ -2822,7 +2860,6 @@ Public Sub T_ProposeValuesNotAdmin()
         "{'id':'6','name':'Shipped','statusCategory':{'key':'done','name':'Done'}}]}]")
     FakeAdd "GET", CreateMetaUrl(base, "TB", "10002", 0), 403, J("{'errorMessages':['no permission']}")
     FakeAdd "GET", JiraSearchUrl(base, ProjectsJql(ColOf("TB")), "", JIRA_PAGE_SIZE, "*all", "names"), 200, J("{'isLast':true,'names':{},'issues':[]}")
-    FakeAdd "GET", BoardsUrl(base, "TB", 0), 200, J("{'isLast':true,'values':[]}")
     FakeAdd "GET", base & "/rest/api/3/field", 200, J("[{'id':'customfield_7','name':'Sprint','custom':true,'schema':{'type':'array'," & _
         "'custom':'com.pyxis.greenhopper.jira:gh-sprint'}}]")
     summary = ProposeValues(cfg, keys, wb, False)
@@ -2830,8 +2867,8 @@ Public Sub T_ProposeValuesNotAdmin()
         If InStr(e(1), "/workflows/preview") > 0 Then previews = previews + 1
     Next e
     Check "propose", "no call to workflows/preview", "previews", 0, previews
-    Check "propose", "no scrum board: the status says how many sprints and which projects", "TB", True, _
-          InStr(summary, " | Sprints read: 0 (1 project(s) with no scrum board or sprint that you can read)") > 0
+    Check "propose", "the sprints are no longer read: no call to the agile API, no word about them", "TB", "0|0", _
+          AgileCalls() & "|" & InStr(summary, "Sprints")
     Check "propose", "the status starts with its title and keeps the counts of the reading", "title", True, _
           InStr(summary, "Values proposed from Jira | Projects: 1 | Workflows: 0 | Fields: 1 | ") = 1
     Check "propose", "the status says why the workflows were not read", "IsUserProjectAdmin", True, _
@@ -2848,11 +2885,10 @@ End Sub
 
 Private Function HealthBook(ByVal clean As Boolean) As Object
     ' A scratch workbook with the tables HealthFields reads: ItemFlow (Key, Team, DoneUtc, DC03, Workflow, StartUtc), StatusIntervals, VelocityCheck,
-    ' the sheets Iterations, PIs (one without dates when not clean), Config (AsOf) and StatusRules.
+    ' the sheets PIs (one without dates and the same name again when not clean), Config (AsOf) and StatusRules.
     Dim wb As Object, ws As Object, done1 As Double, outside As Double, t0 As Double
     Set wb = Workbooks.Add
     done1 = CDbl(DateSerial(2026, 1, 5)): outside = IIf(clean, CDbl(DateSerial(2026, 1, 9)), CDbl(DateSerial(2026, 3, 1)))
-    PutRows wb, "Iterations", Array(Array("Iteration-label", "Start", "End"), Array("I1", "2026-01-01", "2026-01-15"))
     PutRows wb, "PIs", Array(Array("PI", "Start", "End"), Array("PI#01-2026", "2026-01-01", "2026-03-01"), _
                              Array("PI#11-2027", IIf(clean, "2027-01-04", ""), IIf(clean, "2027-03-01", "")), Array(IIf(clean, "", "PI#11-2027"), "", ""))
     t0 = CDbl(DateSerial(2026, 1, 2))
@@ -2878,7 +2914,7 @@ Private Function HealthBook(ByVal clean As Boolean) As Object
     PutRows wb, "StatusRules", Array(Array("Workflow", "Status", "Category", "IsStart", "IsEnd", "IsFree", "Source"), _
                                      Array("Team", "Open", "Backlog", 0, 0, 0, "Jira"), Array("Team", "Weird", "Active", IIf(clean, 1, 0), 0, 0, "Jira"), _
                                      Array("Team", "Odd", IIf(clean, "Wait", "Done"), 0, IIf(clean, 0, 1), 0, "Jira"))
-    PutRows wb, "VelocityCheck", Array(Array("Iteration-label", "Team", "Gap"), Array("I1", "Team A", 0), Array("I1", "ART", IIf(clean, 0, 2)))
+    PutRows wb, "VelocityCheck", Array(Array("PI", "Team", "Gap"), Array("PI#01-2026", "Team A", 0), Array("PI#01-2026", "ART", IIf(clean, 0, 2)))
     For Each ws In wb.Worksheets
         If ws.Name = SheetName("ItemFlow") Then ws.ListObjects.Add(1, ws.UsedRange, , 1).Name = "ItemFlow"
         If ws.Name = SheetName("StatusIntervals") Then ws.ListObjects.Add(1, ws.UsedRange, , 1).Name = "StatusIntervals"
@@ -2892,11 +2928,11 @@ Private Function HealthBook(ByVal clean As Boolean) As Object
 End Function
 
 Private Function ProgramBook(ByVal withFeatures As Boolean) As Object
-    ' ItemFlow: a Feature (team ART) or an Epic, and tickets of the team TTT, a Config with FeatureTypes, the sheets Iterations and Issues.
+    ' ItemFlow: a Feature (team ART) or an Epic, and tickets of the team TTT, a Config with FeatureTypes, the sheets PIs and Issues.
     Dim wb As Object, ws As Object, done As Double
     Set wb = Workbooks.Add
     done = CDbl(DateSerial(2026, 1, 5))
-    PutRows wb, "Iterations", Array(Array("Iteration-label", "Start", "End"), Array("I1", "2026-01-01", "2026-01-15"))
+    PutRows wb, "PIs", Array(Array("PI", "Start", "End"), Array("PI-1", "2026-01-01", "2026-01-15"))
     PutRows wb, "Config", Array(Array("Parameter", "Value", "Example", "Mandatory", "Description"), Array("FeatureTypes", "Feature", "Feature", "True", ""))
     PutRows wb, "ItemFlow", Array(Array("Key", "Type", "Team", "DoneUtc"), _
         Array("P-1", IIf(withFeatures, "Feature", "Epic"), IIf(withFeatures, "ART", "TTT"), done), _
@@ -3196,13 +3232,13 @@ Public Sub T_WorkflowExceptions()
 End Sub
 
 Public Sub T_NoFeature()
-    ' Tickets read and none of a type of FeatureTypes: the types read are named (flow/health.no_feature); every done ticket counts outside the iterations.
+    ' Tickets read and none of a type of FeatureTypes: the types read are named (flow/health.no_feature); every done ticket counts outside the PIs.
     Dim wb As Object, text As String
     Set wb = ProgramBook(True)
     text = HealthFields(wb)
     Check "health", "with a Feature in the ART there is no word about FeatureTypes", "no", False, InStr(text, "FeatureTypes") > 0
-    Check "health", "the done tickets of every team count outside the iterations (no team is left out)", "1 of 3", True, _
-          InStr(text, " | Done outside the iterations: 1 of 3 done tickets") > 0
+    Check "health", "the done tickets of every team count outside the PIs (no team is left out)", "1 of 3", True, _
+          InStr(text, " | Done outside the PIs: 1 of 3 done tickets") > 0
     Application.DisplayAlerts = False
     wb.Close False
     Set wb = ProgramBook(False)
@@ -3220,10 +3256,10 @@ Public Sub T_HealthFields()
     Dim wb As Object, text As String
     Set wb = HealthBook(False)
     text = HealthFields(wb)
-    Check "health", "done tickets that no iteration holds", "1 of 3", True, _
-          InStr(text, " | Done outside the iterations: 1 of 3 done tickets (no metric counts them): add iterations to Iterations_from_user") > 0
-    Check "health", "a PI of the sheet PIs without dates, named once", "PI#11-2027 x 2", True, _
-          InStr(text, " | PIs without dates: 1 (PI#11-2027): left out of the metrics, type their Start and End in PIs_from_user") > 0
+    Check "health", "done tickets that no PI holds", "1 of 3", True, _
+          InStr(text, " | Done outside the PIs: 1 of 3 done tickets (no metric counts them): add PIs to PIs_from_user") > 0
+    Check "health", "the rows of the sheet PIs left out, with why", "PI#11-2027 x 2", True, _
+          InStr(text, " | PIs left out: 2 (PI#11-2027: no dates, PI#11-2027: listed twice): type whole days such as 2026-10-05 as Start and End in PIs_from_user") > 0
     Check "health", "the statuses the sheet Workflows lacks, each once", "Weird, Odd", True, _
           InStr(text, " | Statuses not in Workflows: 2 (Weird, Odd): add them to Workflows_from_user with a Category") > 0
     Check "health", "the column of a formula that fails on the data", "DC03 x 2", True, _
@@ -3238,7 +3274,7 @@ Public Sub T_HealthFields()
     wb.Worksheets(SheetName("Workflows")).Range("B2").Formula = "=NA()"     ' an error cell in Workflows: that field goes, the others stay
     text = HealthFields(wb)
     Check "health", "an error cell in the sheet Workflows takes no other field down", "#N/A", "no|yes|yes", _
-          IIf(InStr(text, "Statuses unknown to Jira") > 0, "yes", "no") & "|" & IIf(InStr(text, " | PIs without dates: 1") > 0, "yes", "no") & "|" & _
+          IIf(InStr(text, "Statuses unknown to Jira") > 0, "yes", "no") & "|" & IIf(InStr(text, " | PIs left out: 2") > 0, "yes", "no") & "|" & _
           IIf(InStr(text, " | Fields empty in every ticket: 1") > 0, "yes", "no")
     Check "health", "no Wait status", "no Wait", True, InStr(text, " | No Wait status (no Flow Efficiency): set Category = Wait on the statuses where the work waits " & _
           "in Workflows_from_user") > 0
@@ -3249,7 +3285,7 @@ Public Sub T_HealthFields()
     Check "health", "a row of VelocityCheck whose Gap is not 0", "1 of 2", True, InStr(text, " | VelocityCheck gap: 1 of 2 rows (sheet VelocityCheck_from_excel)") > 0
     Check "health", "the rules first, then the tickets, then the checks", "order", True, _
           InStr(text, " | No start status") < InStr(text, " | No Wait status") And InStr(text, " | No Wait status") < InStr(text, " | Done outside") And _
-          InStr(text, " | Done outside") < InStr(text, " | PIs without dates") And InStr(text, " | PIs without dates") < InStr(text, " | Statuses not in") And _
+          InStr(text, " | Done outside") < InStr(text, " | PIs left out") And InStr(text, " | PIs left out") < InStr(text, " | Statuses not in") And _
           InStr(text, " | Statuses not in") < InStr(text, " | Started in the second") And InStr(text, " | AsOf before") < InStr(text, " | VelocityCheck gap")
     wb.Worksheets(SheetName("Config")).Range("B2").Value = "'x"           ' an AsOf that cannot be read: that field says nothing, the others stay
     text = HealthFields(wb)
@@ -3259,6 +3295,17 @@ Public Sub T_HealthFields()
     text = HealthFields(wb)
     Check "health", "no ticket read: nothing about the start or Wait statuses", "no rows", "no|no", _
           IIf(InStr(text, " | No start status") > 0, "yes", "no") & "|" & IIf(InStr(text, " | No Wait status") > 0, "yes", "no")
+    wb.Worksheets(SheetName("PIs")).Range("A1").Value = "Name"           ' no header PI: no PI read, the headers found named, nothing more about the PIs
+    text = HealthFields(wb)
+    Check "health", "a first row of the sheet PIs without PI: no PI read, the headers found named, nothing more about the PIs", "Name", "yes|no|no", _
+          IIf(InStr(text, " | No PI read: the first row of PIs_from_user must hold PI, Start, End (found: Name, Start, End)") > 0, "yes", "no") & "|" & _
+          IIf(InStr(text, " | No PI with dates") > 0, "yes", "no") & "|" & IIf(InStr(text, " | PIs left out") > 0, "yes", "no")
+    wb.Worksheets(SheetName("PIs")).Range("A1").Value = "PI"
+    wb.Worksheets(SheetName("PIs")).Range("A2:C4").ClearContents
+    text = HealthFields(wb)
+    Check "health", "no PI of good dates: every figure per PI is a gap, said once, nothing outside", "empty PIs", "yes|no", _
+          IIf(InStr(text, " | No PI with dates in PIs_from_user: every figure per PI is a gap; type each PI with its Start and End") > 0, "yes", "no") & "|" & _
+          IIf(InStr(text, " | Done outside") > 0, "yes", "no")
     Application.DisplayAlerts = False
     wb.Close False
     Set wb = HealthBook(True)

@@ -96,11 +96,10 @@ def iterations() -> tuple[Iteration, ...]:
 
 
 def sheets() -> tuple[ParamSheet, ...]:
-    """The parameter sheets of the scenario, in the order of the workbook. Iterations, PIs, Workflows and Transitions are
+    """The parameter sheets of the scenario, in the order of the workbook. PIs, Workflows and Transitions are
     its own (built here: one project only (its Filter names it), its calendar, the Feature workflow only: no Team project, no Team workflow, nothing
     of params/*.md). Config is the product's own list of parameters: it comes from params/."""
-    own = {"Iterations": tuple((i.name, f"{i.start:%Y-%m-%d}", f"{i.end:%Y-%m-%d}") for i in iterations()),
-           "PIs": tuple((p.name, f"{p.start:%Y-%m-%d}", f"{p.end:%Y-%m-%d}") for p in pis()),
+    own = {"PIs": tuple((p.name, f"{p.start:%Y-%m-%d}", f"{p.end:%Y-%m-%d}") for p in pis()),
            "Workflows": EXCEPTION_ROWS, "Transitions": ()}
     return tuple(ParamSheet(sheet.name, sheet.header, own.get(sheet.name, sheet.rows)) for sheet in load_all())
 

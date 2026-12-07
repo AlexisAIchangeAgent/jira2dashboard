@@ -66,7 +66,7 @@ def test_a_done_item_that_went_back_to_the_backlog_after_its_start_is_told_apart
 
 
 def test_an_iteration_with_nothing_done_says_so():
-    assert check(iteration=EMPTY) == MC.FlowTimeCheck("I9", "ART", 0, 0, 0, 0, 0, 0, 0, "no item done in the iteration")
+    assert check(iteration=EMPTY) == MC.FlowTimeCheck("I9", "ART", 0, 0, 0, 0, 0, 0, 0, "no item done in the PI")
 
 
 def test_another_team_is_counted_apart():

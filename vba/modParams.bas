@@ -14,7 +14,7 @@ Private Const NO_START_TEXT As String = " workflow: Flow Time, Flow Efficiency a
 Private Const NO_WAIT_TEXT As String = "no status is declared Wait: Flow Efficiency cannot be computed | declare Category = Wait in the sheet Workflows_from_user for the statuses where the work waits"
 
 Public Function ReadTable(ByVal ws As Object) As Collection
-    ' Row 1 holds the headers, trimmed as the Python path reads them ("Iteration-label " is Iteration-label: params_book.text). Returns one
+    ' Row 1 holds the headers, trimmed as the Python path reads them ("Start " is Start: params_book.text). Returns one
     ' Dictionary (header -> cell value) per row whose first cell is not empty.
     Cov "PRM01"
     Dim data As Variant, out As New Collection, r As Long, c As Long, d As Object, nRows As Long, nCols As Long, heads() As String
@@ -36,14 +36,6 @@ Public Function ReadTable(ByVal ws As Object) As Collection
             out.Add d
         End If
     Next r
-End Function
-
-Public Function PiWithoutDates(ByVal startValue As Variant, ByVal endValue As Variant) As Boolean
-    ' A row of the sheet PIs whose Start and End are both empty (AL, 2026-11-25: v0.18.2 stopped with J2D-CFG-013): the PI is left out of the
-    ' metrics, as a PI the sheet lacks (modFlowBuild.PiNames), and the status says so (modHealth "PIs without dates"); one date alone is still
-    ' refused (CheckPis). Python: params/model.pi_without_dates.
-    If IsError(startValue) Or IsError(endValue) Then Exit Function
-    PiWithoutDates = (Len(TrimWhite(CStr(startValue & ""))) = 0 And Len(TrimWhite(CStr(endValue & ""))) = 0)
 End Function
 
 Public Function StatusCategories(ByVal wsWorkflows As Object, ByVal workflow As String) As Object

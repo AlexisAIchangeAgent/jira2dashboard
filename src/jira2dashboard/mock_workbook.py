@@ -1,11 +1,11 @@
 """Prepare a copy of a workbook to try it by hand against the fake Jira (scripts\\manual-test.ps1 runs it).
 
 The copy, out\\manual_test\\jira2dashboard4manualtest.xlsm, gets what a client would type: in Config the address,
-account, reference date and custom field ids of the fake Jira of `run.ps1 mock-jira`; 14-day iterations in Iterations;
-the two PIs of the fake data in PIs. The workbook given is never changed: the one to deliver keeps its client values
+account, reference date and custom field ids of the fake Jira of `run.ps1 mock-jira`; the two PIs of the fake data in PIs,
+one after the other. The workbook given is never changed: the one to deliver keeps its client values
 empty. out\\manual_test is never emptied by clean, build or vba-tests; the copy is rewritten at each run.
-With --scenario the copy is the one of that scenario alone, in out/manual_test/<scenario>/: its own Projects, Workflows,
-Transitions, Iterations and PIs (nothing of params/*.md), its fake Jira on its own port; --run also extracts and exports its charts.
+With --scenario the copy is the one of that scenario alone, in out/manual_test/<scenario>/: its own Workflows,
+Transitions and PIs (nothing of params/*.md), its fake Jira on its own port; --run also extracts and exports its charts.
 """
 import datetime as dt
 import io
@@ -20,11 +20,10 @@ from jira2dashboard.excel import com
 from jira2dashboard.params import controls
 from jira2dashboard.flow import dashboard_spec as D
 from jira2dashboard.flow.model import Iteration
-from jira2dashboard.mockjira.anomalies import PI, PI_WINDOW
+from jira2dashboard.mockjira.anomalies import EARLIER_PI, PI, PI_WINDOW
 from jira2dashboard.mockjira import scenarios
 from jira2dashboard.mockjira.dataset import FieldIds, Scenario
 from jira2dashboard.mockjira.generator import AS_OF, SINCE, filter_of, project_keys
-from jira2dashboard.mockjira.generator import PIS as GENERATED_PIS
 from jira2dashboard.mockjira.server import MOCK_EMAIL, MOCK_TOKEN, MockJira
 from jira2dashboard.params.model import load_all
 from jira2dashboard.paths import CHARTS_DIR, MANUAL_TEST_DIR, RELEASE_DIR, REPO_ROOT
@@ -36,10 +35,10 @@ COPY = MANUAL_TEST_DIR / COPY_NAME
 FIELD_IDS = {"StoryPointsField": "story_points", "BusinessValueField": "business_value", "PIField": "pi",
              "TeamField": "team", "SprintField": "sprint", "TargetStartField": "target_start",
              "TargetEndField": "target_end"}          # Config parameter of a data check -> attribute of FieldIds
-# the PI of the anomalies, then the other PI the generator draws (AL, 2026-11-12: two bars on Feature Predictability). It
-# draws either PI over the same sprints, so both get the window of the anomalies: DC18 judges them alike.
-PIS = [Iteration(PI, *PI_WINDOW)] + [Iteration(name, *PI_WINDOW) for name in GENERATED_PIS if name != PI]
-ROWS = "A2:C200"                                      # the rows of Iterations and PIs that the copy rewrites
+# the two PIs the generator draws (AL, 2026-11-12: two bars on Feature Predictability), one after the other (AL, 2026-12-06: every metric is
+# per PI): the earlier one, then the PI of the anomalies, whose window holds their sprints (DC18)
+PIS = [Iteration(*EARLIER_PI), Iteration(PI, *PI_WINDOW)]
+ROWS = "A2:C200"                                      # the rows of PIs that the copy rewrites
 
 
 def base_url(port: int) -> str:
@@ -61,16 +60,6 @@ def copy_path(scenario: Scenario | None = None) -> Path:
     return COPY.parent / scenario.name / f"jira2dashboard4{scenario.name}.xlsm"
 
 
-def iterations(first: dt.datetime = SINCE, as_of: dt.datetime = AS_OF, days: int = 14) -> list[Iteration]:
-    """I1, I2... of `days` days from `first`, one after the other, the last one holding `as_of`."""
-    iterations, start = [], first
-    while start < as_of:
-        end = start + dt.timedelta(days=days)
-        iterations.append(Iteration(f"I{len(iterations) + 1}", start, end))
-        start = end
-    return iterations
-
-
 def scenario_config(scenario: Scenario | None, url: str) -> dict[str, str]:
     """config_values for the fake Jira at `url`: the generated data, or the fields and reference date of a scenario."""
     return config_values(url) if scenario is None else config_values(url, scenario.dataset.fields, scenario.dataset.as_of,
@@ -79,9 +68,8 @@ def scenario_config(scenario: Scenario | None, url: str) -> dict[str, str]:
 
 def params_book(url: str, values: dict[str, str] | None = None, scenario: Scenario | None = None) -> list[Sheet]:
     """The parameter sheets of params/*.md filled for the fake Jira at `url`, as sheets of an xlsx (no Excel): Config
-    with config_values (and `values` over them), the iterations in Iterations and PIS in PIs, as
-    dates. What the Python extraction reads from a filled workbook. A scenario brings its own PIs, iterations, Workflows
-    and Transitions."""
+    with config_values (and `values` over them) and PIS in PIs, as dates. What the Python extraction reads from a filled workbook.
+    A scenario brings its own PIs, Workflows and Transitions."""
     filled = scenario_config(scenario, url) | (values or {})
     out = []
     for sheet in (load_all() if scenario is None else scenario.dataset.sheets):
@@ -89,11 +77,8 @@ def params_book(url: str, values: dict[str, str] | None = None, scenario: Scenar
         if sheet.name == "Config":
             value = sheet.header.index("Value")
             rows = [row[:value] + (filled.get(row[0], row[value]),) + row[value + 1:] for row in rows]
-        elif sheet.name in ("Iterations", "PIs"):
-            dated = iterations() if sheet.name == "Iterations" else PIS
-            if scenario is not None:
-                dated = scenario.iterations if sheet.name == "Iterations" else scenario.pis
-            rows = [(p.name, p.start, p.end) for p in dated]
+        elif sheet.name == "PIs":
+            rows = [(p.name, p.start, p.end) for p in (PIS if scenario is None else scenario.pis)]
         out.append(Sheet(S.of(sheet.name), sheet.header, rows))
     return out
 
@@ -102,13 +87,13 @@ def write_params_book(path: Path, url: str, values: dict[str, str] | None = None
     return write_xlsx(path, params_book(url, values, scenario))
 
 
-def write_iterations(ws, iterations: list[Iteration]) -> None:
-    """Rows Name | Start | End of the sheet Iterations or PIs; the rows of an earlier run are cleared first."""
+def write_pis(ws, pis: list[Iteration]) -> None:
+    """Rows PI | Start | End of the sheet PIs; the rows of an earlier run are cleared first."""
     ws.Range(ROWS).ClearContents()
-    for row, iteration in enumerate(iterations, start=2):
-        ws.Cells(row, 1).Value = com.as_cell(iteration.name)
-        ws.Cells(row, 2).Value2 = com.to_excel_serial(iteration.start)
-        ws.Cells(row, 3).Value2 = com.to_excel_serial(iteration.end)
+    for row, pi in enumerate(pis, start=2):
+        ws.Cells(row, 1).Value = com.as_cell(pi.name)
+        ws.Cells(row, 2).Value2 = com.to_excel_serial(pi.start)
+        ws.Cells(row, 3).Value2 = com.to_excel_serial(pi.end)
 
 
 def write_config(ws, values: dict[str, str]) -> None:
@@ -127,11 +112,10 @@ def write_rows(ws, rows) -> None:
 
 
 def fill_workbook(wb, url: str, scenario: Scenario | None = None) -> None:
-    """What a client types, into the open workbook `wb`: Config (its Filter too), Iterations, PIs; for a scenario also its own Workflows and
+    """What a client types, into the open workbook `wb`: Config (its Filter too), PIs; for a scenario also its own Workflows and
     Transitions (the default rows of the delivered workbook are replaced: nothing of them stays). Used by the copy and by the tests."""
     write_config(wb.Worksheets(S.of("Config")), scenario_config(scenario, url))
-    write_iterations(wb.Worksheets(S.of("Iterations")), iterations() if scenario is None else list(scenario.iterations))
-    write_iterations(wb.Worksheets(S.of("PIs")), PIS if scenario is None else list(scenario.pis))
+    write_pis(wb.Worksheets(S.of("PIs")), PIS if scenario is None else list(scenario.pis))
     if scenario is not None:
         for sheet in scenario.dataset.sheets:
             if sheet.name in ("Workflows", "Transitions"):

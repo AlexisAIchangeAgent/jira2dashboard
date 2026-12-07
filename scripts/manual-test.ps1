@@ -5,7 +5,7 @@ Try a workbook by hand against the fake Jira, without the automatic tests.
 .DESCRIPTION
 1. Stops a fake Jira that these scripts started earlier on that port.
 2. Builds out\release\jira2dashboard.xlsm if it is missing (when no -Workbook is given).
-3. Writes the copy out\manual_test\jira2dashboard4manualtest.xlsm, with Config, Iterations and PIs filled for the fake
+3. Writes the copy out\manual_test\jira2dashboard4manualtest.xlsm, with Config and PIs filled for the fake
    Jira (.\scripts\run.ps1 mock-workbook). The workbook given is not changed. out\manual_test is never cleaned.
 4. Starts the fake Jira, 1200 issues and the known anomalies, in a minimized window (start-mock.ps1).
 5. Opens the copy in a new Excel of its own, so that a crash cannot take other workbooks with it. Then click
@@ -35,7 +35,7 @@ Port of the fake Jira. Default 8099, or 8101 with -Scenario.
 .PARAMETER Scenario
 Try one named scenario of the fake Jira alone, for example art-metrics (25 Features, 4 PIs, 3 teams): a separate instance with only
 its own data. The fake Jira serves nothing else (start-mock.ps1 -Scenario), and the copy is out\manual_test\<scenario>\jira2dashboard4<scenario>.xlsm
-with its own Projects, Workflows, Transitions, Iterations and PIs. The generic manual test (port 8099, its own copy) is not touched.
+with its own Workflows, Transitions and PIs. The generic manual test (port 8099, its own copy) is not touched.
 
 .PARAMETER Run
 With -Scenario: nothing to click. In one process: the scenario is served, the copy extracts with its macros, the charts are exported

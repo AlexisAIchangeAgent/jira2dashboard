@@ -20,13 +20,13 @@ from jira2dashboard.excel import com
 from jira2dashboard.params import controls
 from jira2dashboard.flow import blueprint, sheets
 from jira2dashboard.flow import dashboard_spec as D
-from jira2dashboard.flow.formulas import AS_OF_USED, CHANGELOG_RAW
+from jira2dashboard.flow.formulas import AS_OF_USED, CHANGELOG_RAW, METRICS_KEYS
 from jira2dashboard.flow.itemflow import item_flow
 from jira2dashboard.flow.load import daily_load
 from jira2dashboard.flow.metrics import BUCKETS, feature_predictability, flow_metrics
-from jira2dashboard.flow.model import NOT_COMPUTABLE, Rules, work_type_bucket
+from jira2dashboard.flow.model import NOT_COMPUTABLE, Iteration, Rules, work_type_bucket
 from jira2dashboard.flow.checks import CHECKS, IDS, PER_ISSUE, CheckSettings, Moves, fill_rates, run_checks
-from jira2dashboard.mockjira.anomalies import PI, PI_WINDOW, with_anomalies
+from jira2dashboard.mockjira.anomalies import EARLIER_PI, PI, PI_WINDOW, UNDATED_PI, with_anomalies
 from jira2dashboard.mockjira import config as jira_config
 from jira2dashboard.mockjira.flow_adapter import jira_rules, jira_workflows, to_flow_issues
 from jira2dashboard.mockjira.generator import generate
@@ -201,7 +201,6 @@ def put_pis(wb, rows):
                 ws.Cells(n, column).Value2 = com.to_excel_serial(moment)
 
 
-UNDATED_PI = "PI#02-2026"        # carried by generated Features: typed without dates, as v0.18.2's client had them (J2D-CFG-013 stopped the compute)
 
 
 @given("les champs Jira des contrôles, la fenêtre du PI et un PI sans dates sont renseignés dans les feuilles Config et PIs")
@@ -210,7 +209,9 @@ def _check_fields(world):
     for name, value in ids.items():
         set_config(world["wb"], name, value)
     put_pis(world["wb"], [(UNDATED_PI, None, None), (PI, *PI_WINDOW)])
-    world["settings"] = dataclasses.replace(CheckSettings.from_params(), fields=ids | {}, pis={PI: PI_WINDOW}, undated_pis=(UNDATED_PI,))
+    world["settings"] = dataclasses.replace(CheckSettings.from_params(), fields=ids | {}, pis={PI: PI_WINDOW},
+                                            left_out_pis=((UNDATED_PI, "no dates"),))
+    world["periods"] = [Iteration(PI, *PI_WINDOW)]                       # the one PI of good dates: the rows of Metrics
 
 
 @given("les champs Jira des contrôles et la feuille PIs sont vides")
@@ -219,13 +220,15 @@ def _check_fields_empty(world):
         set_config(world["wb"], name, "")
     put_pis(world["wb"], [])
     world["settings"] = dataclasses.replace(CheckSettings.from_params(), fields={n: "" for n in FIELD_IDS}, pis={})
+    world["periods"] = []
 
 
-@given(parsers.parse('les itérations de 14 jours depuis le "{first}" jusqu\'à la date de référence dans la feuille Iterations'))
-def _iterations(world, first):
-    iterations = mock_workbook.iterations(dt.datetime.fromisoformat(first), world["dataset"].as_of)
-    mock_workbook.write_iterations(world["wb"].Worksheets(S.of("Iterations")), iterations)    # the iterations of an earlier run go
-    world["iterations"] = iterations
+@given("les PIs du faux Jira sont dans la feuille PIs")
+def _pis(world):
+    """The two PIs of the generated data, one after the other (mock_workbook.PIS): the periods of every metric; the PIs of an earlier run go."""
+    mock_workbook.write_pis(world["wb"].Worksheets(S.of("PIs")), mock_workbook.PIS)
+    world["periods"] = list(mock_workbook.PIS)
+    world["settings"] = dataclasses.replace(CheckSettings.from_params(), pis={p.name: (p.start, p.end) for p in mock_workbook.PIS})
 
 
 # --- when --------------------------------------------------------------------------------------------
@@ -526,6 +529,52 @@ def _no_errors(world):
     assert sheets.error_cells(world["wb"]) == {}
 
 
+# --- PIs missing or mistyped stop nothing (AL, 2026-12-06) ---------------------------------------------------------------------------
+
+@given("la feuille PIs est vide")
+def _pis_empty(world):
+    put_pis(world["wb"], [])
+
+
+@given(parsers.re(r'la feuille PIs a la ligne "(?P<pi>[^"]*)" avec Start "(?P<start>[^"]*)" et End "(?P<end>[^"]*)" en texte'))
+def _pi_row_as_text(world, pi, start, end):
+    """The cells as the person may leave them: a text (a pasted French date, an ISO date), never converted to a date by Excel."""
+    ws = world["wb"].Worksheets(S.of("PIs"))
+    ws.Range("A2:C20").ClearContents()
+    for column, value in ((1, pi), (2, start), (3, end)):
+        if value:
+            ws.Cells(2, column).Value = "'" + value
+
+
+@given(parsers.parse('la feuille PIs a "{header}" pour en-tête de sa colonne PI'))
+def _pi_header(world, header):
+    ws = world["wb"].Worksheets(S.of("PIs"))
+    put_pis(world["wb"], [])
+    ws.Cells(2, 1).Value, ws.Cells(2, 2).Value, ws.Cells(2, 3).Value = "'PI-1", "'2026-06-01", "'2026-09-01"     # a good row under a wrong header
+    ws.Cells(1, 1).Value = header
+
+
+@then("la feuille Issues a une ligne par ticket du faux Jira")
+def _all_issues_read(world):
+    assert issue_rows(world) == len(world["dataset"].issues)
+
+
+@then("la table Metrics a une seule ligne par équipe, pour le PI « (no PI in the sheet PIs) », et chacune de ses mesures est un trou")
+def _metrics_are_gaps(world):
+    rows = table_dicts(world["wb"], "Metrics")
+    assert [r["Team"] for r in rows] == team_names(world["dataset"]) and {r["PI"] for r in rows} == {D.NO_PI}, rows[:3]
+    assert all(r["PIStart"] in ("", None) and r["PIEnd"] in ("", None) for r in rows)
+    figures = [c for c in rows[0] if c not in METRICS_KEYS]
+    assert all(r[c] in (NOT_COMPUTABLE, "", None) for r in rows for c in figures), [(c, rows[0][c]) for c in figures]
+
+
+@then(parsers.parse('les champs de santé disent "{field}"'))
+def _health_says(world, field):
+    wb = world["wb"]
+    health = wb.Application.Run(f"'{wb.Name}'!modHealth.HealthFields", wb)
+    assert f" | {field}" in health, health
+
+
 @then("la feuille StatusIntervals reproduit les intervalles de la référence Python")
 def _intervals(world):
     excel = {}
@@ -591,14 +640,14 @@ def excel_flags(world):
 def _feature_predictability(world):
     """AL's variant of Flow Predictability (2026-11-12): the table PIMetrics and ChartData against
     flow/metrics.feature_predictability."""
-    expected = feature_predictability(to_flow_issues(world["dataset"]), world["items"], world["settings"], world["iterations"])
+    expected = feature_predictability(to_flow_issues(world["dataset"]), world["items"], world["settings"])
     table = table_dicts(world["wb"], "PIMetrics")
     assert [row["PI"] for row in table] == [p.pi for p in expected], table
     for p, row in zip(expected, table):
         assert (row["FeaturesPlanned"], row["FeaturesDone"]) == (p.planned, "" if p.done is None else p.done), (p, row)
         ratio = row["FeaturePredictability"]
         assert ratio == p.ratio if p.ratio == NOT_COMPUTABLE else same_point(ratio, p.ratio), (p, row)
-    assert [p.pi for p in expected if p.done is None] == ["PI#02-2026"]    # carried by Features, missing from the sheet PIs
+    assert [p.pi for p in expected if p.done is None] == [EARLIER_PI[0], UNDATED_PI]     # carried by Features: missing from the sheet, without dates
     names, labels, rows = chart_blocks(world["wb"], world)["feature_predictability"]
     assert names == ["ART"] and labels == [p.pi for p in expected], (names, labels)
     for p, row in zip(expected, rows):
@@ -617,9 +666,10 @@ def _undated_pi(world):
     assert any(i.parent in features and i.sprint_end is not None for i in issues), "no story in a sprint under a Feature of the undated PI"
     flags = {row["Key"]: row["DC18"] for row in table_dicts(wb, "ItemFlow") if row["Key"] in features}
     assert flags and set(flags.values()) == {0}, flags
-    assert [row["PI"] for row in table_dicts(wb, "PIMetrics")] == [PI, UNDATED_PI]
+    assert [row["PI"] for row in table_dicts(wb, "PIMetrics")] == [PI, EARLIER_PI[0], UNDATED_PI]     # the dated PI, then by name
     health = wb.Application.Run(f"'{wb.Name}'!modHealth.HealthFields", wb)
-    assert f" | PIs without dates: 1 ({UNDATED_PI}): left out of the metrics, type their Start and End in {S.of('PIs')}" in health, health
+    assert (f" | PIs left out: 1 ({UNDATED_PI}: no dates): type whole days such as 2026-10-05 as Start and End in {S.of('PIs')}"
+            in health), health
 
 
 @then("la table PIStatusTime reproduit la référence Python sur les données générées")
@@ -645,11 +695,11 @@ def _velocity_check_generated(world):
     against flow/velocity_check, cell by cell, the control Gap is 0, and the data holds real figures (not only zeros)."""
     from jira2dashboard.flow.velocity_check import velocity_check
     issues, rules = to_flow_issues(world["dataset"]), world["rules"]
-    iterations = {p.name: p for p in world["iterations"]}
+    periods = {p.name: p for p in world["periods"]}
     got = table_dicts(world["wb"], "VelocityCheck")
     metrics = table_dicts(world["wb"], "Metrics")
-    assert [(r["Iteration-label"], r["Team"]) for r in got] == [(r["Iteration-label"], r["Team"]) for r in metrics] and got
-    expected = [velocity_check(issues, world["items"], iterations[r["Iteration-label"]], r["Team"], rules, world["settings"].feature_types)
+    assert [(r["PI"], r["Team"]) for r in got] == [(r["PI"], r["Team"]) for r in metrics] and got
+    expected = [velocity_check(issues, world["items"], periods[r["PI"]], r["Team"], rules, world["settings"].feature_types)
                 for r in got]
     for row, ref in zip(got, expected):
         for column, attribute in (("Velocity", "velocity"), ("VelocityFeatures", "velocity_features"),
@@ -669,11 +719,11 @@ def _flow_time_check_generated(world):
     from jira2dashboard.flow.metric_checks import flow_time_check
     from jira2dashboard.flow.metrics import team_iteration_metrics
     issues, rules = to_flow_issues(world["dataset"]), world["rules"]
-    iterations = {p.name: p for p in world["iterations"]}
+    periods = {p.name: p for p in world["periods"]}
     got, metrics = table_dicts(world["wb"], "FlowTimeCheck"), table_dicts(world["wb"], "Metrics")
-    assert [(r["Iteration-label"], r["Team"]) for r in got] == [(r["Iteration-label"], r["Team"]) for r in metrics] and got
-    expected = [flow_time_check(issues, world["items"], iterations[r["Iteration-label"]], r["Team"], rules,
-                                team_iteration_metrics(world["items"], r["Team"], iterations[r["Iteration-label"]], "A", world["dataset"].as_of)) for r in got]
+    assert [(r["PI"], r["Team"]) for r in got] == [(r["PI"], r["Team"]) for r in metrics] and got
+    expected = [flow_time_check(issues, world["items"], periods[r["PI"]], r["Team"], rules,
+                                team_iteration_metrics(world["items"], r["Team"], periods[r["PI"]], "A", world["dataset"].as_of)) for r in got]
     for row, ref in zip(got, expected):
         for column, attribute in (("Done", "done"), ("ExclReopened", "excl_reopened"), ("ExclNoStartRule", "excl_no_start_rule"),
                                   ("ExclNeverStarted", "excl_never_started"), ("ExclBackToBacklog", "excl_back_to_backlog"), ("Counted", "counted"),
@@ -692,11 +742,11 @@ def _flow_efficiency_check_generated(world):
     from jira2dashboard.flow.metric_checks import flow_efficiency_check
     from jira2dashboard.flow.metrics import team_iteration_metrics
     rules = world["rules"]
-    iterations = {p.name: p for p in world["iterations"]}
+    periods = {p.name: p for p in world["periods"]}
     got, metrics = table_dicts(world["wb"], "FlowEfficiencyCheck"), table_dicts(world["wb"], "Metrics")
-    assert [(r["Iteration-label"], r["Team"]) for r in got] == [(r["Iteration-label"], r["Team"]) for r in metrics] and got
-    expected = [flow_efficiency_check(world["items"], iterations[r["Iteration-label"]], r["Team"], rules,
-                                      team_iteration_metrics(world["items"], r["Team"], iterations[r["Iteration-label"]], "A", world["dataset"].as_of,
+    assert [(r["PI"], r["Team"]) for r in got] == [(r["PI"], r["Team"]) for r in metrics] and got
+    expected = [flow_efficiency_check(world["items"], periods[r["PI"]], r["Team"], rules,
+                                      team_iteration_metrics(world["items"], r["Team"], periods[r["PI"]], "A", world["dataset"].as_of,
                                                              rules.waits)) for r in got]
     for row, ref in zip(got, expected):
         for column, attribute in (("Counted", "counted"), ("WithUnclassified", "with_unclassified"), ("WaitStatuses", "wait_statuses"),
@@ -717,11 +767,11 @@ def _flow_load_check_generated(world):
     from jira2dashboard.flow.metric_checks import flow_load_check
     from jira2dashboard.flow.metrics import team_iteration_metrics
     rules, as_of = world["rules"], world["dataset"].as_of
-    iterations = {p.name: p for p in world["iterations"]}
+    periods = {p.name: p for p in world["periods"]}
     got, metrics = table_dicts(world["wb"], "FlowLoadCheck"), table_dicts(world["wb"], "Metrics")
-    assert [(r["Iteration-label"], r["Team"]) for r in got] == [(r["Iteration-label"], r["Team"]) for r in metrics] and got
-    expected = [flow_load_check(world["items"], iterations[r["Iteration-label"]], r["Team"], rules, "A", as_of,
-                                team_iteration_metrics(world["items"], r["Team"], iterations[r["Iteration-label"]], "A", as_of)) for r in got]
+    assert [(r["PI"], r["Team"]) for r in got] == [(r["PI"], r["Team"]) for r in metrics] and got
+    expected = [flow_load_check(world["items"], periods[r["PI"]], r["Team"], rules, "A", as_of,
+                                team_iteration_metrics(world["items"], r["Team"], periods[r["PI"]], "A", as_of)) for r in got]
     for row, ref in zip(got, expected):
         for column, attribute in (("Days", "days"), ("DaysMeasured", "days_measured"), ("StartStatuses", "start_statuses"), ("Reason", "reason"),
                                   ("AtEnd", "at_end")):
@@ -740,11 +790,11 @@ def _flow_distribution_check_generated(world):
     only (the reference is given a WorkTypeField: its text depends on Config)."""
     from jira2dashboard.flow.metric_checks import flow_distribution_check
     from jira2dashboard.flow.metrics import team_iteration_metrics
-    iterations = {p.name: p for p in world["iterations"]}
+    periods = {p.name: p for p in world["periods"]}
     got, metrics = table_dicts(world["wb"], "FlowDistCheck"), table_dicts(world["wb"], "Metrics")
-    assert [(r["Iteration-label"], r["Team"]) for r in got] == [(r["Iteration-label"], r["Team"]) for r in metrics] and got
-    expected = [flow_distribution_check(world["items"], iterations[r["Iteration-label"]], r["Team"],
-                                        team_iteration_metrics(world["items"], r["Team"], iterations[r["Iteration-label"]], "A", world["dataset"].as_of), "x")
+    assert [(r["PI"], r["Team"]) for r in got] == [(r["PI"], r["Team"]) for r in metrics] and got
+    expected = [flow_distribution_check(world["items"], periods[r["PI"]], r["Team"],
+                                        team_iteration_metrics(world["items"], r["Team"], periods[r["PI"]], "A", world["dataset"].as_of), "x")
                 for r in got]
     for row, ref in zip(got, expected):
         assert (row["Done"], tuple(row[b] for b in BUCKETS), row["Reason"]) == (ref.done, ref.counts, ref.reason), (ref, row)
@@ -775,22 +825,22 @@ def _compute_check(world):
 
 @then("les colonnes de trace de ItemFlow reproduisent la référence Python sur les données générées")
 def _trace_generated(world):
-    """DoneIteration, its Start and End, DonePI, Account, WhyNotInFlowTime and BoundaryHours of every ticket against flow/trace, and the data holds
+    """DonePI, its Start and End, Account, WhyNotInFlowTime and BoundaryHours of every ticket against flow/trace, and the data holds
     each account that the generated population can reach (else it would compare empty texts with empty texts)."""
     from jira2dashboard.flow.trace import trace
     excel = {row["Key"]: row for row in table_dicts(world["wb"], "ItemFlow")}
     wrong, accounts, reasons = [], set(), set()
     for item in world["items"]:
-        row, ref = excel[item.key], trace(item, world["iterations"], world["settings"].pis)
+        row, ref = excel[item.key], trace(item, world["periods"])
         accounts.add(ref.account)
         reasons.add(ref.why_not_in_flow_time)
-        checks = {"DoneIteration": row["DoneIteration"] == ref.done_iteration, "DoneIterationStart": same_moment(row["DoneIterationStart"], ref.start),
-                  "DoneIterationEnd": same_moment(row["DoneIterationEnd"], ref.end), "DonePI": row["DonePI"] == ref.done_pi,
+        checks = {"DonePI": row["DonePI"] == ref.done_pi, "DonePIStart": same_moment(row["DonePIStart"], ref.start),
+                  "DonePIEnd": same_moment(row["DonePIEnd"], ref.end),
                   "Account": row["Account"] == ref.account, "WhyNotInFlowTime": row["WhyNotInFlowTime"] == ref.why_not_in_flow_time,
                   "BoundaryHours": (row["BoundaryHours"] in ("", None)) if ref.boundary_hours is None else abs(row["BoundaryHours"] - ref.boundary_hours) < 1e-3}
         wrong += [(item.key, column, row[column]) for column, ok in checks.items() if not ok]
     assert wrong == [], wrong[:8]
-    assert {"Done in an iteration", "Done outside the iterations", "Open"} <= accounts, accounts
+    assert {"Done in a PI", "Done outside the PIs", "Open"} <= accounts, accounts
     assert any(reasons - {""}), reasons                                                   # some done ticket is left out of the Flow Time, with its reason
     from jira2dashboard.flow.trace import BACK_TO_BACKLOG, NEVER_STARTED                 # both causes of a missing start (the known anomalies hold one each)
     assert {NEVER_STARTED, BACK_TO_BACKLOG} <= {part for reason in reasons for part in reason.split(", ")}, reasons
@@ -825,70 +875,70 @@ def close_rows(got, expected) -> bool:
         for a, b in zip(got, expected))
 
 
-@then(parsers.parse('la liste des tickets en cours à la fin des itérations reproduit la référence Python en mode "{mode}"'))
+@then(parsers.parse('la liste des tickets en cours à la fin des PIs reproduit la référence Python en mode "{mode}"'))
 def _at_end_list(world, mode):
-    """The 4th list of MetricItems after a change of FlowLoadMode: the tickets of the reference in that mode, and per iteration and team as many as
+    """The 4th list of MetricItems after a change of FlowLoadMode: the tickets of the reference in that mode, and per PI and team as many as
     FlowLoadCheck.AtEnd (the tie-out), and the Reconciliation control on it stays OK."""
     from jira2dashboard.flow.metric_checks import in_process_at_end
     from jira2dashboard.flow.reconciliation import FLOW_LOAD_LIST
     *_lists, at_end = metric_blocks(world["wb"])
-    by_name = {i.name: i for i in world["iterations"]}
+    by_name = {i.name: i for i in world["periods"]}
     load_rows = table_dicts(world["wb"], "FlowLoadCheck")
-    ref = in_process_at_end(world["items"], [(by_name[r["Iteration-label"]], r["Team"]) for r in load_rows], world["rules"], mode,
+    ref = in_process_at_end(world["items"], [(by_name[r["PI"]], r["Team"]) for r in load_rows], world["rules"], mode,
                             world["dataset"].as_of)
     assert close_rows(sorted(at_end, key=lambda r: (r[0], r[3])), serial_rows(sorted(ref, key=lambda r: (r[0], r[3])))) and len(ref) > 5
     for r in load_rows:
-        assert sum(1 for x in at_end if (x[0], x[2]) == (r["Iteration-label"], r["Team"])) == (r["AtEnd"] or 0), r
+        assert sum(1 for x in at_end if (x[0], x[2]) == (r["PI"], r["Team"])) == (r["AtEnd"] or 0), r
     control = next(r for r in table_dicts(world["wb"], "Reconciliation") if r["Control"] == FLOW_LOAD_LIST)
     assert control["Result"] == "OK" and control["Found"] == len(ref), control
 
 
 @then("les listes de la feuille MetricItems reproduisent la référence Python sur les données générées")
 def _metric_items_generated(world):
-    """The three lists against flow/trace.metric_items: the same tickets with the same figures (compared by iteration then key: the blocks are
-    sorted by the workbook's own text order), the blocks in the order of their keys (start of the iteration never goes back), real data in each."""
+    """The three lists against flow/trace.metric_items: the same tickets with the same figures (compared by PI then key: the blocks are
+    sorted by the workbook's own text order), the blocks in the order of their keys (start of the PI never goes back), real data in each."""
     from jira2dashboard.flow.metric_checks import in_process_at_end
     from jira2dashboard.flow.trace import metric_items
     done, left_out, cutoff, at_end = metric_blocks(world["wb"])
-    ref = metric_items(world["items"], world["iterations"], world["settings"].pis)
-    by_name = {i.name: i for i in world["iterations"]}
+    ref = metric_items(world["items"], world["periods"])
+    by_name = {i.name: i for i in world["periods"]}
     load_rows = table_dicts(world["wb"], "FlowLoadCheck")
-    ref_at_end = in_process_at_end(world["items"], [(by_name[r["Iteration-label"]], r["Team"]) for r in load_rows], world["rules"], "A",
+    ref_at_end = in_process_at_end(world["items"], [(by_name[r["PI"]], r["Team"]) for r in load_rows], world["rules"], "A",
                                    world["dataset"].as_of)
     assert close_rows(sorted(at_end, key=lambda r: (r[0], r[3])), serial_rows(sorted(ref_at_end, key=lambda r: (r[0], r[3]))))
     assert len(at_end) > 5 and len({r[5] for r in at_end}) >= 2, at_end[:5]                       # real figures, several buckets
     for r in load_rows:                                                                            # the tie-out: the list recounted is AtEnd
-        assert sum(1 for x in at_end if (x[0], x[2]) == (r["Iteration-label"], r["Team"])) == (r["AtEnd"] or 0), r
+        assert sum(1 for x in at_end if (x[0], x[2]) == (r["PI"], r["Team"])) == (r["AtEnd"] or 0), r
     assert len(ref.done) > 5 and len(ref.left_out) > 0, (len(ref.done), len(ref.left_out))
     assert close_rows(sorted(done, key=lambda r: (r[0], r[4])), serial_rows(sorted(ref.done, key=lambda r: (r[0], r[4]))))
     assert close_rows(sorted(left_out), serial_rows(sorted(ref.left_out)))
     assert close_rows(sorted(cutoff), serial_rows(sorted(ref.cutoff)))
     starts = [r[1] for r in done]
-    assert starts == sorted(starts), "the first list is sorted by the start of the iteration"
+    assert starts == sorted(starts), "the first list is sorted by the start of the PI"
     velocity = {}
     for r in table_dicts(world["wb"], "Metrics"):
-        velocity[(r["Iteration-label"], r["Team"])] = r["Velocity"]
+        velocity[(r["PI"], r["Team"])] = r["Velocity"]
     for (label, team), count in velocity.items():                                           # the tie-out: the list recounted is the figure
         assert sum(1 for r in done if (r[0], r[3]) == (label, team)) == count, (label, team)
 
 
 @then("les listes de la feuille MetricItems sont celles calculées à la main et leur nombre de lignes est la vélocité")
 def _art_metric_items(world):
-    from art_oracle import FLOW_TIME_DAYS, RELEASED, SUBTASK_FLOW_TIME_DAYS, SUBTASK_ITERATION, SUBTASK_TEAM, SUBTASK_VELOCITY, VELOCITY
+    from art_oracle import FLOW_TIME_DAYS, RELEASED, SUBTASK_FLOW_TIME_DAYS, SUBTASK_PI, SUBTASK_TEAM, SUBTASK_VELOCITY, VELOCITY
     done, left_out, cutoff, _at_end = metric_blocks(world["wb"])
     features = [r for r in done if r[3] == "ART"]
-    assert sorted((r[0], r[4]) for r in features) == sorted((label, f"TTT-{n}") for n, label in RELEASED.items())   # the 19 released Features
+    assert sorted((r[0], r[4]) for r in features) == sorted(("PI-" + label[3], f"TTT-{n}") for n, label in RELEASED.items())   # 19 released Features
     assert all((r[5], r[7]) == ("Feature", 1) for r in features)                                                 # counted in the flow time, all Features
     assert all(abs(r[10] + r[11] - FLOW_TIME_DAYS) < 1e-9 and (r[12], r[13]) == (0, "Feature") for r in features)   # 8 days active or waiting, no other
-    assert {label: sum(1 for r in features if r[0] == label) for label in VELOCITY} == VELOCITY                    # the rows of an iteration = its Velocity
+    assert {pi: sum(1 for r in features if r[0] == pi) for pi in VELOCITY} == VELOCITY                             # the rows of a PI = its Velocity
     subtasks = [r for r in done if r[3] != "ART"]
     assert sorted((r[4], r[0], r[3], r[5], r[7]) for r in subtasks) == sorted(
-        (key, label, SUBTASK_TEAM, "Sub-task", 1) for key, label in SUBTASK_ITERATION.items())                 # the 3 sub-tasks, in the team of their project
+        (key, pi, SUBTASK_TEAM, "Sub-task", 1) for key, pi in SUBTASK_PI.items())                               # the 3 sub-tasks, in the team of their project
     assert all(abs(r[8] - SUBTASK_FLOW_TIME_DAYS) < 1e-9 for r in subtasks)                                    # analyzing 1 day, doing 1 day
-    assert {label: sum(1 for r in subtasks if r[0] == label) for label in SUBTASK_VELOCITY} == SUBTASK_VELOCITY
-    assert [r[1] for r in done] == sorted(r[1] for r in done)                                                  # by the start of the iteration
+    assert {pi: sum(1 for r in subtasks if r[0] == pi) for pi in SUBTASK_VELOCITY} == SUBTASK_VELOCITY
+    assert [r[1] for r in done] == sorted(r[1] for r in done)                                                  # by the start of the PI
     assert left_out == [], left_out                                                                           # every done ticket is counted
-    assert cutoff == [], cutoff                                                                               # every release is at day 10 of its iteration
+    assert cutoff == [], cutoff                                                                               # every release is at day 10 of an iteration: far from a PI boundary
 
 
 @then("la table Reconciliation reproduit la référence Python sur les données générées")
@@ -896,14 +946,11 @@ def _reconciliation_generated(world):
     """The controls (expected, found, and the verdict) against flow/reconciliation, and the census of the types against its reference."""
     from jira2dashboard.flow.metrics import team_iteration_metrics
     from jira2dashboard.flow.reconciliation import census, reconcile
-    issues, items, iterations, pis = to_flow_issues(world["dataset"]), world["items"], world["iterations"], world["settings"].pis
+    issues, items, periods = to_flow_issues(world["dataset"]), world["items"], world["periods"]
     metrics_rows = table_dicts(world["wb"], "Metrics")
-    by_name = {i.name: i for i in iterations}
-    metrics = [team_iteration_metrics(items, r["Team"], by_name[r["Iteration-label"]], "A", world["dataset"].as_of) for r in metrics_rows]
-    from jira2dashboard.flow.iteration_features import iteration_features
-    features = iteration_features(issues, items, iterations, pis, world["settings"].feature_types)
-    expected = reconcile(issues, items, metrics, iterations, pis, world["rules"], expected_flags(world), mode="A", as_of=world["dataset"].as_of,
-                         features=features)
+    by_name = {i.name: i for i in periods}
+    metrics = [team_iteration_metrics(items, r["Team"], by_name[r["PI"]], "A", world["dataset"].as_of) for r in metrics_rows]
+    expected = reconcile(issues, items, metrics, periods, world["rules"], expected_flags(world), mode="A", as_of=world["dataset"].as_of)
     got = table_dicts(world["wb"], "Reconciliation")
     assert [r["Control"] for r in got] == [c.name for c in expected]
     for row, ref in zip(got, expected):
@@ -919,7 +966,7 @@ def _reconciliation_generated(world):
     ref_done = done_statuses(issues, world["rules"])                                              # the statuses that end the flow, with the tickets in them
     block = ws.Range(ws.Cells(2, 19), ws.Cells(1 + len(ref_done), 20)).Value2
     assert [tuple(row) for row in block] == [(s, float(n)) for s, n in ref_done] and ref_done, (block, ref_done)
-    ref_census = census(items, iterations, pis)
+    ref_census = census(items, periods)
     spilled = ws.Range(ws.Cells(2, 8), ws.Cells(1 + len(ref_census), 12)).Value2
     assert [tuple(row) for row in spilled] == [tuple(float(v) if isinstance(v, int) else v for v in row) for row in ref_census], (spilled, ref_census)
 
@@ -928,11 +975,11 @@ def _reconciliation_generated(world):
 def _art_reconciliation(world):
     from art_oracle import ACCOUNTS, FLOW_TIME_DAYS, SUBTASK_FLOW_TIME_DAYS, SUBTASK_VELOCITY, VELOCITY
     got = {r["Control"]: r for r in table_dicts(world["wb"], "Reconciliation")}
-    assert len(got) == 20 and {r["Result"] for r in got.values()} == {"OK"}, {k: (r["Expected"], r["Found"], r["Result"]) for k, r in got.items()}
+    assert len(got) == 19 and {r["Result"] for r in got.values()} == {"OK"}, {k: (r["Expected"], r["Found"], r["Result"]) for k, r in got.items()}
     released, subtasks, tickets = sum(VELOCITY.values()), sum(SUBTASK_VELOCITY.values()), sum(ACCOUNTS.values())
     done, days = released + subtasks, released * FLOW_TIME_DAYS + subtasks * SUBTASK_FLOW_TIME_DAYS
     typed = {"Tickets read from Jira = tickets of ItemFlow": (tickets, tickets), "Every ticket sits in one account": (tickets, tickets),
-             "Velocity of all iterations = tickets of the Done list": (done, done),          # every team: the ART and TTT
+             "Velocity of all PIs = tickets of the Done list": (done, done),                 # every team: the ART and TTT
              "Flow Time count = tickets counted in the Done list": (done, done),
              "Flow Time days recounted from the list": (days, days),
              "Done tickets of ItemFlow = open end-status intervals of the changelog": (done, done)}
@@ -991,7 +1038,7 @@ def _unconfigured(world):
 @then(parsers.parse('la table DailyLoad reproduit la référence Python en mode "{mode}"'))
 def _daily_load(world, mode):
     as_of, items = world["dataset"].as_of, world["items"]
-    first, end = world["iterations"][0].start, world["iterations"][-1].end
+    first, end = world["periods"][0].start, world["periods"][-1].end
     expected = {team: daily_load(items, mode, team, first, end, as_of) for team in {i.team for i in items}}
     rows = table_dicts(world["wb"], "DailyLoad")
     keys = [(row["Team"], dt.datetime(1899, 12, 30) + dt.timedelta(days=row["Date"])) for row in rows]
@@ -1018,23 +1065,22 @@ REFERENCE_FIELD = {"Velocity": "velocity", "FlowTimeMedian": "flow_time_median",
 
 
 def pi_names(wb) -> list[str]:
-    """The keys of the table PIMetrics (modFlowBuild.PiNames: the sheet PIs, then the PIs of Features it lacks, or NO_PI),
+    """The keys of the table PIMetrics (modFlowBuild.PiKeys: the PIs of good dates, then the PIs of Features the sheet lacks, or NO_PI),
     which are also the rows of the PI block of ChartData; the step of Feature Predictability checks them."""
     return [row["PI"] for row in table_dicts(wb, "PIMetrics")]
 
 
 def chart_blocks(wb, world):
-    """{chart name: (series names, row keys, rows of points)} read from the sheet ChartData. A row is an iteration, a PI, or
-    a day for the daily curve; the series of a band are not in the names (they are checked on their own)."""
-    ws, iterations, pis = wb.Worksheets(S.of("ChartData")), len(world["iterations"]), pi_names(wb)
-    days = (world["iterations"][-1].end - world["iterations"][0].start).days
-    stride = max(iterations, len(pis))                       # a block: one row per iteration or PI (modFlowBuild.BuildCharts)
+    """{chart name: (series names, row keys, rows of points)} read from the sheet ChartData. A row is a PI of Metrics (its one row NO_PI
+    without a PI of good dates), a PI of PIMetrics, or a day for the daily curve (one empty row without a day); the series of a band are not in
+    the names (they are checked on their own)."""
+    periods = world["periods"]
+    ws, rows, pis = wb.Worksheets(S.of("ChartData")), max(len(periods), 1), pi_names(wb)
+    days = (periods[-1].end - periods[0].start).days if periods else 1
+    stride = max(rows, len(pis))                             # a block: one row per PI of Metrics or of PIMetrics (modFlowBuild.BuildCharts)
     blocks = {}
-    order = D.CHARTS[:-1] + D.ITERATION_CHARTS + D.CHARTS[-1:]            # the order of ChartSpec (blueprint.chart_rows): the daily curve last
-    for index, spec in enumerate(order):
-        if spec in D.ITERATION_CHARTS:
-            continue                                           # the Features per iteration: checked on their own sheet
-        n = days if spec.axis == D.DAY_AXIS else len(pis) if spec.axis == D.PI_AXIS else iterations
+    for index, spec in enumerate(D.CHARTS):                  # the order of ChartSpec (blueprint.chart_rows): the daily curve last
+        n = days if spec.axis == D.DAY_AXIS else len(pis) if spec.axis == D.PI_AXIS else rows
         top, count = D.block_top(index, stride), len(D.series_names(spec) or (status_names(world) if spec.series == D.STATUS_SERIES else team_names(world["dataset"])))
         grid = ws.Range(ws.Cells(top + 1, 1), ws.Cells(top + 1 + n, 1 + count + (2 if spec.band else 0))).Value2
         blocks[spec.name] = ([grid[0][c] for c in range(1, count + 1)], [grid[r][0] for r in range(1, n + 1)],
@@ -1106,7 +1152,7 @@ def _every_sheet_says_its_source(world):
 @then("les feuilles à saisir sont _from_user, celles lues dans Jira sont _from_Jira et celles calculées sont _from_excel")
 def _the_sheets_by_source(world):
     names = {sheet.Name for sheet in world["wb"].Worksheets}
-    assert {S.of(n) for n in ("Config", "Iterations", "PIs", "Workflows", "Transitions")} <= names and S.of("Projects") not in names
+    assert {S.of(n) for n in ("Config", "PIs", "Workflows", "Transitions")} <= names and S.of("Projects") not in names
     assert {name for name in names if name.endswith(S.FROM_USER)} == {S.of(n) for n in S.USER}
     assert {name for name in names if name.endswith(S.FROM_JIRA)} == {S.of(n) for n in ("Issues", "StatusIntervals", "IssueLinks", "Changelog", "PIIntervals",
                                                                                            "JiraIssueTypes", "JiraWorkflows", "JiraTransitions",
@@ -1116,7 +1162,7 @@ def _the_sheets_by_source(world):
 
 @then("les feuilles de flux ont exactement la taille des nouvelles données")
 def _sizes(world):
-    wb, teams, iterations = world["wb"], team_names(world["dataset"]), world["iterations"]
+    wb, teams, iterations = world["wb"], team_names(world["dataset"]), world["periods"]
     size = {name: len(table_dicts(wb, name)) for name in ("Issues", "StatusIntervals", "ItemFlow", "DailyLoad", "Metrics")}
     assert size["Issues"] == size["ItemFlow"] == len(world["items"]) == 120
     assert size["StatusIntervals"] == sum(len(item.intervals) for item in world["items"])
@@ -1157,7 +1203,7 @@ def daily_curve_differences(world, mode, block):
     """The daily Flow Load curve against the reference: the load at the end of each day, a gap after the as-of date."""
     names, days, rows = block
     as_of, items = world["dataset"].as_of, world["items"]
-    first, end = world["iterations"][0].start, world["iterations"][-1].end
+    first, end = world["periods"][0].start, world["periods"][-1].end
     reference = {team: daily_load(items, mode, team, first, end, as_of) for team in {i.team for i in items}}
     wrong = []
     for serial, row in zip(days, rows):
@@ -1174,14 +1220,14 @@ def daily_curve_differences(world, mode, block):
                     "avec #N/A pour « not computable »"))
 def _chart_data(world, mode):
     wb, as_of = world["wb"], world["dataset"].as_of
-    expected = {(m.iteration, m.team): m for m in flow_metrics(world["items"], world["iterations"], mode, as_of)}
-    metrics_rows = {(r["Iteration-label"], r["Team"]): r for r in table_dicts(wb, "Metrics")}
+    expected = {(m.iteration, m.team): m for m in flow_metrics(world["items"], world["periods"], mode, as_of)}
+    metrics_rows = {(r["PI"], r["Team"]): r for r in table_dicts(wb, "Metrics")}
     blocks, wrong, gaps = chart_blocks(wb, world), [], 0
     for spec in D.CHARTS:
         names, labels, rows = blocks[spec.name]
         if spec.column is None:
             continue
-        assert names == team_names(world["dataset"]) and labels == [p.name for p in world["iterations"]]
+        assert names == team_names(world["dataset"]) and labels == [p.name for p in world["periods"]]
         for label, row in zip(labels, rows):
             for team, got in zip(names, row):
                 wanted = expected_point(spec, label, team, expected, metrics_rows)
@@ -1225,7 +1271,7 @@ def _series(world):
 @then("le graphique Flow Distribution suit l'équipe choisie dans la cellule B2")
 def _distribution(world):
     wb, dash, as_of = world["wb"], world["wb"].Worksheets(S.of(D.CHARTS_SHEET)), world["dataset"].as_of
-    expected = {(m.iteration, m.team): m for m in flow_metrics(world["items"], world["iterations"], "A", as_of)}
+    expected = {(m.iteration, m.team): m for m in flow_metrics(world["items"], world["periods"], "A", as_of)}
     by_team = {}
     for (_p, team), m in expected.items():
         by_team[team] = by_team.get(team, 0) + m.velocity
@@ -1252,7 +1298,7 @@ def _distribution(world):
 @then("les graphiques sont exportés en PNG")
 def _png(world):
     files = sheets.export_charts_to_look_at(world["wb"], "flow")          # kept in out\manual_test\charts\flow
-    assert set(files) == {s.name for s in D.CHARTS + D.ITERATION_CHARTS}
+    assert set(files) == {s.name for s in D.CHARTS}
     for path in files.values():
         data = Path(path).read_bytes()
         assert data[:8] == b"\x89PNG\r\n\x1a\n" and len(data) > 5000, path
@@ -1261,11 +1307,11 @@ def _png(world):
 @then(parsers.parse('la table Metrics reproduit la référence Python en mode "{mode}"'))
 def _metrics(world, mode):
     as_of = world["dataset"].as_of
-    expected = {(m.iteration, m.team): m for m in flow_metrics(world["items"], world["iterations"], mode, as_of)}
+    expected = {(m.iteration, m.team): m for m in flow_metrics(world["items"], world["periods"], mode, as_of)}
     rows = table_dicts(world["wb"], "Metrics")
     seen, wrong = 0, []
     for row in rows:
-        want = expected.get((row["Iteration-label"], row["Team"]))
+        want = expected.get((row["PI"], row["Team"]))
         if want is None:
             assert row["Velocity"] == 0, row                         # a team without any issue
             continue
@@ -1290,16 +1336,16 @@ def _metrics(world, mode):
             else:
                 ok = same_figure(got, wanted)
             if not ok:
-                wrong.append((row["Iteration-label"], row["Team"], column, got, wanted))
+                wrong.append((row["PI"], row["Team"], column, got, wanted))
     assert wrong == [], wrong[:8]
-    assert seen == len(expected) > 20
+    assert seen == len(expected) > 10                            # 2 PIs x the teams
     figures = [r["FlowTimeMedian"] for r in rows if r["FlowTimeMedian"] != NOT_COMPUTABLE]
     assert len(figures) > 5 and any(r["FlowEfficiency"] != NOT_COMPUTABLE for r in rows)
 
 
 # --- jira_config.feature: the button Read the Jira configuration ----------------------------------------------------
 
-PARAMETER_SHEETS = ("Config", "Workflows", "Transitions", "Iterations")
+PARAMETER_SHEETS = ("Config", "Workflows", "Transitions", "PIs")
 PREVIEW = "/rest/api/3/workflows/preview"
 MSO_FORM_CONTROL = 8                 # Shape.Type of a Form button
 
@@ -1537,26 +1583,11 @@ def _click_extract(world, request):
     world["status"] = macro(world, "ProgressSnapshot").partition("|")[2]
 
 
-@when(parsers.parse("l'en-tête de la colonne des libellés de la feuille Iterations est \"{text}\""))
-def _iterations_header(world, text):
-    world["wb"].Worksheets(S.of("Iterations")).Range("A1").Value = text                 # typed or pasted at the client (v0.19.0, AL 2026-11-26)
-
-
 @when("je clique sur le bouton « 2. Compute the metrics »")
 def _click_compute(world):
     on_action = dashboard_buttons(world["wb"])[D.COMPUTE_CAPTION]                         # the button the user clicks
     macro(world, on_action.rpartition(".")[2])
     world["status"] = macro(world, "ProgressSnapshot").partition("|")[2]
-
-
-@then("l'état du tableau de bord donne le code J2D-CFG-014 et, sur une seule ligne, le message qui nomme l'en-tête à taper")
-def _header_named(world):
-    rows = status_rows(world)
-    assert world["wb"].Worksheets(S.of("Dashboard")).Range(D.STATUS_CELL).Value == "Stopped", rows
-    assert [name for name, _value in rows] == ["Code", "Message", "Log"] and rows[0][1] == "J2D-CFG-014", rows   # no " | " cut the message
-    message = rows[1][1]
-    assert message.startswith(f"Sheet {S.of('Iterations')}: no column Iteration-label in its first row (found: Iteration label, Start, End"), message
-    assert message.endswith("Type the header exactly, capitals and dashes included: Iteration-label, Start, End."), message
 
 
 @then(parsers.parse("l'état du tableau de bord nomme les paramètres obligatoires vides \"{names}\""))
@@ -1602,7 +1633,7 @@ def _locked_workbook(world):
 
 @given("une première extraction a rempli la feuille Issues")
 def _first_extraction(world):
-    """The raw sheets only (the extraction of button 1, in one go): the sheet Iterations of this workbook is empty, so 2. Compute would stop."""
+    """The raw sheets only (the extraction of button 1, in one go)."""
     world["wb"].Application.Run(f"'{world['wb'].Name}'!modExtract.ExtractFlowData")
     world["issues_before"] = issue_rows(world)
     assert world["issues_before"] == len(world["dataset"].issues)
@@ -1724,17 +1755,6 @@ def _story_points_back(world):
     assert ws.Cells(row, 2).Interior.Color == YELLOW and ws.Cells(row, 2).Comment.Text() == TO_CONFIRM
 
 
-@then("les itérations des sprints du faux Jira sont proposées en jaune sans qu'aucun jour soit compté deux fois")
-def _iterations_proposed(world):
-    ws = world["wb"].Worksheets(S.of("Iterations"))
-    rows = [(ws.Cells(r, 1).Value, ws.Cells(r, 2).Value, ws.Cells(r, 3).Value) for r in range(2, last_row(ws) + 1)]
-    sprints = {s.id for issue in world["dataset"].issues for s in issue.sprints}
-    assert len(rows) == len(sprints) > 0, (len(rows), len(sprints))              # the sprints of the fake Jira, one iteration each
-    assert all(start < end for _label, start, end in rows)                       # ISO text: it sorts as dates do
-    assert all(rows[n][2] <= rows[n + 1][1] for n in range(len(rows) - 1)), rows  # an iteration ends before the next one starts
-    assert all(ws.Cells(r, 1).Interior.Color == YELLOW and ws.Cells(r, 1).Comment.Text() == TO_CONFIRM for r in range(2, last_row(ws) + 1))
-
-
 @then("aucune cellule saisie n'a changé")
 def _typed_cells_kept(world):
     wb = world["wb"]
@@ -1757,9 +1777,9 @@ def _no_preview(world):
 
 # --- what the status says after an extraction (modHealth) -----------------------------------------------------------------
 
-@given("seule la première itération reste dans la feuille Iterations")
-def _one_iteration(world):
-    ws = world["wb"].Worksheets(S.of("Iterations"))
+@given("seul le premier PI reste dans la feuille PIs")
+def _one_pi(world):
+    ws = world["wb"].Worksheets(S.of("PIs"))
     ws.Range(ws.Cells(3, 1), ws.Cells(ws.Rows.Count, 3)).ClearContents()
 
 
@@ -1770,15 +1790,15 @@ def _wait_for_the_button(world):
     _compute_and_draw(world)
 
 
-@then("l'état du tableau de bord dit combien de tickets terminés sont hors des itérations")
+@then("l'état du tableau de bord dit combien de tickets terminés sont hors des PIs")
 def _done_outside(world):
     wb = world["wb"]
     status = macro(world, "ProgressSnapshot").partition("|")[2]
     done = [r for r in table_dicts(wb, "ItemFlow") if r["DoneUtc"] not in ("", None)]
-    found = re.search(r" \| Done outside the iterations: (\d+) of (\d+) done tickets", status)
+    found = re.search(r" \| Done outside the PIs: (\d+) of (\d+) done tickets", status)
     assert found, status
     assert int(found.group(2)) == len(done) and 0 < int(found.group(1)) <= len(done), (found.groups(), len(done))
-    assert "add iterations to " + S.of("Iterations") in status
+    assert "add PIs to " + S.of("PIs") in status
     assert " | Without a team: " not in status and " | Cells in error: " not in status, status      # nothing else to see here
     assert " | Column types: " not in status, status
 
@@ -1786,7 +1806,7 @@ def _done_outside(world):
 @then("l'état du tableau de bord ne signale ni ticket sans équipe, ni statut inconnu, ni cellule en erreur")
 def _nothing_to_check(world):
     status = macro(world, "ProgressSnapshot").partition("|")[2]
-    # not " | Done outside the iterations: ": the fake data holds tickets done before the first iteration of the scenario
+    # not " | Done outside the PIs: ": the fake data holds tickets done before the first PI of the scenario
     for field in (" | Without a team: ", " | Statuses not in Workflows: ", " | Cells in error: ", " | Column types: "):
         assert field not in status, status
 
@@ -1860,7 +1880,7 @@ def _art_no_workflows(world):
     world["jira"].fail_next("POST", "/rest/api/3/workflows/preview", 403, times=50)          # no project administrator right
 
 
-@then("Flow Time, Flow Efficiency et Flow Load de l'ART ne sont calculables dans aucune itération")
+@then("Flow Time, Flow Efficiency et Flow Load de l'ART ne sont calculables dans aucun PI")
 def _art_not_computable(world):
     from art_oracle import VELOCITY
     rows = [r for r in art_table(world, "Metrics") if r["Team"] == "ART"]
@@ -1873,7 +1893,7 @@ def _art_not_computable(world):
 @then("chaque Feature livrée est hors du Flow Time faute de statut de départ dans les règles")
 def _art_left_out(world):
     from art_oracle import NO_START_REASON, NO_START_RELEASED
-    done = [r for r in art_table(world, "ItemFlow") if r["Account"] == "Done in an iteration" and r["Team"] == "ART"]       # the sub-tasks: team TTT
+    done = [r for r in art_table(world, "ItemFlow") if r["Account"] == "Done in a PI" and r["Team"] == "ART"]       # the sub-tasks: team TTT
     assert len(done) == NO_START_RELEASED and {r["WhyNotInFlowTime"] for r in done} == {NO_START_REASON}
 
 
@@ -1900,7 +1920,7 @@ def _art_flow_time_check_no_start(world):
 
 
 def art_flow_time_check(world, expected):
-    got = {r["Iteration-label"]: tuple(r[c] for c in ("Done", "ExclReopened", "ExclNoStartRule", "ExclNeverStarted", "ExclBackToBacklog", "Counted", "Gap", "Reason"))
+    got = {r["PI"]: tuple(r[c] for c in ("Done", "ExclReopened", "ExclNoStartRule", "ExclNeverStarted", "ExclBackToBacklog", "Counted", "Gap", "Reason"))
            for r in art_table(world, "FlowTimeCheck") if r["Team"] == "ART"}
     assert got == expected, {k: (got.get(k), v) for k, v in expected.items() if got.get(k) != v}
 
@@ -1918,7 +1938,7 @@ def _art_flow_efficiency_check_no_wait(world):
 
 
 def art_flow_efficiency_check(world, expected):
-    got = {r["Iteration-label"]: tuple("" if r[c] is None else r[c] for c in ("Counted", "WithUnclassified", "ActiveDays", "WaitDays", "WaitStatuses",
+    got = {r["PI"]: tuple("" if r[c] is None else r[c] for c in ("Counted", "WithUnclassified", "ActiveDays", "WaitDays", "WaitStatuses",
                                                                            "Efficiency", "Gap", "Reason"))
            for r in art_table(world, "FlowEfficiencyCheck") if r["Team"] == "ART"}
     assert set(got) == set(expected)
@@ -1940,7 +1960,7 @@ def _art_flow_load_check_no_start(world):
 
 
 def art_flow_load_check(world, expected):
-    got = {r["Iteration-label"]: (tuple("" if r[c] is None else r[c] for c in ("Days", "DaysMeasured", "StartStatuses", "Gap", "Reason")),
+    got = {r["PI"]: (tuple("" if r[c] is None else r[c] for c in ("Days", "DaysMeasured", "StartStatuses", "Gap", "Reason")),
                                   "" if r["Average"] is None else r["Average"], "" if r["AtEnd"] is None else r["AtEnd"]) for r in art_table(world, "FlowLoadCheck") if r["Team"] == "ART"}
     assert {label: figures for label, (figures, _average, _end) in got.items()} == expected
     computable = {label: (average != "", at_end != "") for label, (_figures, average, at_end) in got.items()}
@@ -1951,7 +1971,7 @@ def art_flow_load_check(world, expected):
 def _art_flow_distribution_check(world):
     from art_oracle import FLOW_DISTRIBUTION_CHECK as expected
     from jira2dashboard.flow.metrics import BUCKETS
-    got = {r["Iteration-label"]: (r["Done"], tuple(r[b] for b in BUCKETS), r["Gap"], "" if r["Reason"] is None else r["Reason"],
+    got = {r["PI"]: (r["Done"], tuple(r[b] for b in BUCKETS), r["Gap"], "" if r["Reason"] is None else r["Reason"],
                                   "" if r["Note"] is None else r["Note"]) for r in art_table(world, "FlowDistCheck") if r["Team"] == "ART"}
     assert got == expected, {k: (got.get(k), v) for k, v in expected.items() if got.get(k) != v}
 
@@ -2002,69 +2022,37 @@ def _art_ratios(world):
     assert all(art_close(v, e) for v, e in zip(got, (1.0, 5 / 6, 3 / 6, 4 / 6))), got
 
 
-@then("la table IterationFeatures de l'ART est celle calculée à la main")
-def _art_rows(world):
-    from art_oracle import ART_ROWS
-    rows = [r for r in art_table(world, "IterationFeatures") if r["Team"] == "ART"]
-    assert [r["Iteration-label"] for r in rows] == list(ART_ROWS)
-    got = {r["Iteration-label"]: tuple(int(r[c]) for c in ("Engaged", "Added", "Deferred", "Released", "ReleasedAdded", "CarryOver")) for r in rows}
-    assert got == ART_ROWS
-    assert {r["Iteration-label"]: r["PI"] for r in rows} == {label: "PI-" + label[3] for label in ART_ROWS}
-
-
-@then("chaque équipe a ses lignes de PI-3 et PI-4 calculées à la main")
-def _art_team_rows(world):
-    from art_oracle import TEAM_ROWS
-    rows = {(r["Team"], r["Iteration-label"]): tuple(int(r[c]) for c in ("Engaged", "Added", "Deferred", "Released"))
-            for r in art_table(world, "IterationFeatures")}
-    for team, expected in TEAM_ROWS.items():
-        assert {label: rows[(team, label)] for label in expected} == expected, team
-
-
-@then("la table IterationFeatures et la table PIMetrics sont celles du calcul de référence")
+@then("la table PIMetrics est celle du calcul de référence")
 def _art_reference(world):
-    from jira2dashboard.flow.iteration_features import iteration_features
     scenario = world["scenario"]
     ds = scenario.dataset
     issues = to_flow_issues(ds)
     items = [item_flow(i, ds.as_of, jira_rules(ds)) for i in issues]
     settings = CheckSettings(feature_types=frozenset({"Feature"}), pis={p.name: (p.start, p.end) for p in scenario.pis})
-    expected = iteration_features(issues, items, list(scenario.iterations), settings.pis, settings.feature_types)
-    got = art_table(world, "IterationFeatures")
-    assert len(got) == len(expected)
-    columns = (("Engaged", "engaged"), ("Added", "added"), ("Deferred", "deferred"), ("Released", "released"),
-               ("ReleasedPlanned", "released_planned"), ("ReleasedAdded", "released_added"), ("CarryOver", "carry_over"))
-    wrong = []
-    for row, ref in zip(got, expected):
-        if (row["Iteration-label"], row["Team"], row["PI"]) != (ref.iteration, ref.team, ref.pi):
-            wrong.append((row["Iteration-label"], row["Team"], "key"))
-        wrong += [(ref.iteration, ref.team, column) for column, attribute in columns if int(row[column]) != getattr(ref, attribute)]
-        if not same_moment(row["Baseline"], ref.baseline):
-            wrong.append((ref.iteration, ref.team, "Baseline"))
-    assert wrong == [], wrong[:8]
-    reference = feature_predictability(issues, items, settings, scenario.iterations)
+    reference = feature_predictability(issues, items, settings)
     for p, row in zip(reference, art_table(world, "PIMetrics"), strict=True):      # PI-5 too: the sheet lacks it (any name is a PI, AL 2026-11-25)
         ratio = row["FeaturePredictability"]
         same_ratio = ratio == p.ratio if p.ratio == NOT_COMPUTABLE else art_close(ratio, p.ratio)
         assert (row["PI"], row["FeaturesPlanned"], row["FeaturesDone"]) == (p.pi, p.planned, "" if p.done is None else p.done) and same_ratio, (p, row)
 
 
-@then("la vélocité par itération de l'ART est celle du scénario")
+@then("la vélocité par PI de l'ART est celle du scénario")
 def _art_velocity(world):
     from art_oracle import VELOCITY
-    assert {r["Iteration-label"]: r["Velocity"] for r in art_table(world, "Metrics") if r["Team"] == "ART"} == VELOCITY
+    rows = [r for r in art_table(world, "Metrics") if r["Team"] == "ART"]
+    assert [r["PI"] for r in rows] == list(VELOCITY) and {r["PI"]: r["Velocity"] for r in rows} == VELOCITY      # the 4 PIs of the sheet, in order
 
 
-@then("chaque itération qui livre a un Flow Time de 8 jours et le Flow Efficiency de son PI")
+@then("chaque PI qui livre a un Flow Time de 8 jours et le Flow Efficiency calculé à la main")
 def _art_flow(world):
     from art_oracle import FLOW_EFFICIENCY, FLOW_TIME_DAYS, VELOCITY
     for r in (r for r in art_table(world, "Metrics") if r["Team"] == "ART"):
-        label = r["Iteration-label"]
-        if VELOCITY[label]:
-            assert art_close(r["FlowTimeMedian"], FLOW_TIME_DAYS) and art_close(r["FlowTimeP85"], FLOW_TIME_DAYS), (label, r["FlowTimeMedian"])
-            assert art_close(r["FlowEfficiency"], FLOW_EFFICIENCY["PI-" + label[3]]), (label, r["FlowEfficiency"])
+        pi = r["PI"]
+        if VELOCITY[pi]:
+            assert art_close(r["FlowTimeMedian"], FLOW_TIME_DAYS) and art_close(r["FlowTimeP85"], FLOW_TIME_DAYS), (pi, r["FlowTimeMedian"])
+            assert art_close(r["FlowEfficiency"], FLOW_EFFICIENCY[pi]), (pi, r["FlowEfficiency"])
         else:
-            assert r["FlowTimeMedian"] == NOT_COMPUTABLE and r["FlowEfficiency"] == NOT_COMPUTABLE, label
+            assert r["FlowTimeMedian"] == NOT_COMPUTABLE and r["FlowEfficiency"] == NOT_COMPUTABLE, pi
 
 
 @then("chaque statut dure en moyenne 1 jour, 2 jours pour le statut long du PI de la Feature")
@@ -2164,35 +2152,17 @@ def _art_status_time(world):
     assert all(r["Items"] == NOT_COMPUTABLE and not r["Start"] for r in rows if r["PI"] in NOT_IN_SHEET)   # PI-5: no dates, not computable
 
 
-@then("la table VelocityCheck donne pour chaque itération de l'ART autant de passages vers l'état de fin que de Features livrées, "
+@then("la table VelocityCheck donne pour chaque PI de l'ART autant de passages vers l'état de fin que de Features livrées, "
       "sans création ni réouverture")
 def _art_velocity_check(world):
-    from art_oracle import ITERATION_STARTS, SUBTASK_TEAM, SUBTASK_VELOCITY, VELOCITY
+    from art_oracle import PIS, SUBTASK_TEAM, SUBTASK_VELOCITY, VELOCITY
     rows = [r for r in art_table(world, "VelocityCheck") if r["Team"] == "ART"]
-    assert [r["Iteration-label"] for r in rows] == list(ITERATION_STARTS)
-    assert {r["Iteration-label"]: r["Velocity"] for r in rows} == VELOCITY                                # the hand-worked figures
-    assert {r["Iteration-label"]: r["Velocity"] for r in art_table(world, "VelocityCheck") if r["Team"] == SUBTASK_TEAM} == {
-        label: SUBTASK_VELOCITY.get(label, 0) for label in ITERATION_STARTS}                              # the sub-tasks, in their team
+    assert [r["PI"] for r in rows] == list(PIS)
+    assert {r["PI"]: r["Velocity"] for r in rows} == VELOCITY                                             # the hand-worked figures
+    assert {r["PI"]: r["Velocity"] for r in art_table(world, "VelocityCheck") if r["Team"] == SUBTASK_TEAM} == SUBTASK_VELOCITY   # the sub-tasks
     assert all(r["ChangedToEnd"] == r["Velocity"] == r["VelocityFeatures"] == r["ChangedToEndFeatures"] for r in rows)
     assert all(r["CreatedDone"] == 0 and r["ReopenedLater"] == 0 and r["Gap"] == 0 for r in rows)
     assert sum(r["Velocity"] for r in rows) == sum(VELOCITY.values()) > 0
-
-
-@then("le contrôle du report de la Reconciliation voit un Engaged changé à la main")
-def _art_carry_over_control(world):
-    """The control CarryOver = the Engaged of the next iteration of the PI holds on true data (0, OK); one Engaged typed over by hand (IT-1-6, the
-    last iteration of PI-1: only the pair IT-1-5 -> IT-1-6 is judged on it) makes it find 1 and ask to review it. Last step of its scenario."""
-    from jira2dashboard.flow.reconciliation import CARRY_OVER
-
-    def control():
-        return next(r for r in art_table(world, "Reconciliation") if r["Control"] == CARRY_OVER)
-    assert (control()["Found"], control()["Result"]) == (0, "OK")
-    rows = art_table(world, "IterationFeatures")
-    at = next(n for n, r in enumerate(rows) if r["Iteration-label"] == "IT-1-6" and r["Team"] == "ART")
-    lo = world["wb"].Worksheets(S.of("IterationFeatures")).ListObjects("IterationFeatures")
-    lo.DataBodyRange.Cells(at + 1, list(rows[0]).index("Engaged") + 1).Value = rows[at]["Engaged"] + 1
-    world["wb"].Application.Calculate()
-    assert (control()["Found"], control()["Result"]) == (1, "REVIEW")
 
 
 @then("la table VelocityCheck est celle du calcul de référence et son écart est 0")
@@ -2202,13 +2172,13 @@ def _art_velocity_check_reference(world):
     rules = jira_rules(ds)
     issues = to_flow_issues(ds)
     items = [item_flow(i, ds.as_of, rules) for i in issues]
-    iterations = {p.name: p for p in scenario.iterations}
+    periods = {p.name: p for p in scenario.pis}
     from jira2dashboard.flow.checks import CheckSettings
     types = CheckSettings.from_params().feature_types
     got = art_table(world, "VelocityCheck")
     assert got
     for row in got:
-        ref = velocity_check(issues, items, iterations[row["Iteration-label"]], row["Team"], rules, types)
+        ref = velocity_check(issues, items, periods[row["PI"]], row["Team"], rules, types)
         assert (row["Velocity"], row["VelocityFeatures"], row["CreatedDone"], row["ChangedToEnd"], row["ChangedToEndFeatures"],
                 row["ReopenedLater"], row["Gap"], row["Reason"]) == (ref.velocity, ref.velocity_features, ref.created_done,
                                                                      ref.changed_to_end, ref.changed_to_end_features, ref.reopened_later, ref.gap,
@@ -2224,21 +2194,21 @@ def _art_subtasks_team(world):
     assert all(flow[key]["DoneUtc"] not in ("", None) for key in SUBTASKS)
     metrics = art_table(world, "Metrics")
     assert {r["Team"] for r in metrics} == {"ART", SUBTASK_TEAM}
-    assert {r["Iteration-label"]: r["Velocity"] for r in metrics if r["Team"] == SUBTASK_TEAM and r["Velocity"]} == SUBTASK_VELOCITY
+    assert {r["PI"]: r["Velocity"] for r in metrics if r["Team"] == SUBTASK_TEAM} == SUBTASK_VELOCITY
 
 
 @then("chaque ticket est dans un seul compte de ItemFlow et les comptes sont ceux calculés à la main")
 def _art_accounts(world):
     from collections import Counter
-    from art_oracle import ACCOUNTS, RELEASED, SUBTASK_ITERATION, SUBTASKS, VELOCITY
+    from art_oracle import ACCOUNTS, RELEASED, SUBTASK_PI, SUBTASKS, VELOCITY
     rows = art_table(world, "ItemFlow")
     assert len({r["Key"] for r in rows}) == len(rows) == sum(ACCOUNTS.values())                           # 28 tickets, one line each
     assert Counter(r["Account"] for r in rows) == {k: v for k, v in ACCOUNTS.items() if v}                # the trial balance, typed by hand
     from art_oracle import SUBTASK_VELOCITY
-    assert ACCOUNTS["Done in an iteration"] == sum(VELOCITY.values()) + sum(SUBTASK_VELOCITY.values())    # the Velocity of the oracle (ART and TTT) is the same population
+    assert ACCOUNTS["Done in a PI"] == sum(VELOCITY.values()) + sum(SUBTASK_VELOCITY.values())            # the Velocity of the oracle (ART and TTT) is the same population
     by_key = {r["Key"]: r for r in rows}
-    assert {n: by_key[f"TTT-{n}"]["DoneIteration"] for n in RELEASED} == RELEASED                         # the release iteration of each Feature
-    assert {k: by_key[k]["DoneIteration"] for k in SUBTASKS} == SUBTASK_ITERATION                         # the release iteration of each sub-task
+    assert {n: by_key[f"TTT-{n}"]["DonePI"] for n in RELEASED} == {n: "PI-" + label[3] for n, label in RELEASED.items()}   # the PI of each release
+    assert {k: by_key[k]["DonePI"] for k in SUBTASKS} == SUBTASK_PI                                       # the release PI of each sub-task
     assert all(by_key[k]["WhyNotInFlowTime"] == "" for k in by_key)                                       # nothing is reopened or started late here
 
 
@@ -2260,16 +2230,16 @@ def _art_status_rules(world):
     assert rules[("Feature", "deferred")] == ("Backlog", 0.0, 0.0, 1.0, "Jira")                                     # reached by a GLOBAL transition: free
 
 
-@then("chaque itération qui livre a un Flow Time de 8 jours et un Flow Efficiency non calculable")
+@then("chaque PI qui livre a un Flow Time de 8 jours et un Flow Efficiency non calculable")
 def _art_no_efficiency(world):
     from art_oracle import FLOW_TIME_DAYS, VELOCITY
     delivering = 0
     for r in (r for r in art_table(world, "Metrics") if r["Team"] == "ART"):
-        if VELOCITY[r["Iteration-label"]]:
+        if VELOCITY[r["PI"]]:
             delivering += 1
-            assert art_close(r["FlowTimeMedian"], FLOW_TIME_DAYS) and r["FlowEfficiency"] == "not computable", (r["Iteration-label"], r["FlowEfficiency"])
+            assert art_close(r["FlowTimeMedian"], FLOW_TIME_DAYS) and r["FlowEfficiency"] == "not computable", (r["PI"], r["FlowEfficiency"])
     assert delivering == sum(1 for v in VELOCITY.values() if v)
-    assert chart_note(world, "flow_efficiency") == ("48 of 48 points are not computable (gaps) - most often (48 of 48 rows of "
+    assert chart_note(world, "flow_efficiency") == ("8 of 8 points are not computable (gaps) - most often (8 of 8 rows of "
                                                      "FlowEfficiencyCheck_from_excel): no status is declared Wait (set Category = Wait in Workflows_from_user)")
 
 
@@ -2288,7 +2258,7 @@ def _art_status_time_reference(world):
     items = [item_flow(i, ds.as_of, rules) for i in to_flow_issues(ds)]
     windows = {p.name: (p.start, p.end) for p in scenario.pis}
     issues = to_flow_issues(ds)
-    names = [p.pi for p in feature_predictability(issues, items, CheckSettings(feature_types=frozenset({"Feature"}), pis=windows), scenario.iterations)]
+    names = [p.pi for p in feature_predictability(issues, items, CheckSettings(feature_types=frozenset({"Feature"}), pis=windows))]
     expected = pi_status_time(items, feature_statuses(items, status_depths(ds)), names, windows)       # the keys of PIMetrics: PI-5 too
     got = art_table(world, "PIStatusTime")
     assert [(r["PI"], r["Status"]) for r in got] == [(e.pi, e.status) for e in expected]
@@ -2320,46 +2290,36 @@ def _art_status_chart(world):
     assert chart_note(world, "pi_status_time") == f"{gaps} of {len(CHAIN) * len(axis)} points are not computable (gaps) - {D.PI_STATUS_REASON}"
 
 
-@then("le graphique Velocity écrit la valeur au-dessus des barres de l'ART et sa note compte 28 points à 0, 6 de l'ART et 22 de l'équipe TTT")
+@then("le graphique Velocity écrit la valeur au-dessus des barres de l'ART et sa note compte 2 points à 0, ceux de l'équipe TTT")
 def _art_velocity_labels(world):
-    from art_oracle import ITERATION_STARTS, VELOCITY
+    from art_oracle import PIS, SUBTASK_VELOCITY, VELOCITY
     ws = world["wb"].Worksheets(S.of(D.CHARTS_SHEET))
-    assert [bool(ws.ChartObjects(spec.name).Chart.SeriesCollection(1).HasDataLabels) for spec in D.CHARTS[:8]] == [spec.labels for spec in D.CHARTS[:8]]
+    assert [bool(ws.ChartObjects(spec.name).Chart.SeriesCollection(1).HasDataLabels) for spec in D.CHARTS] == [spec.labels for spec in D.CHARTS]
     assert [s.name for s in D.CHARTS if s.labels] == ["velocity"]                                # the others have no label
-    empty = sum(1 for label in ITERATION_STARTS if VELOCITY[label] == 0)
-    from art_oracle import SUBTASK_VELOCITY
-    empty_ttt = sum(1 for label in ITERATION_STARTS if not SUBTASK_VELOCITY.get(label))                  # the team TTT delivers in 2 iterations
-    assert (empty, empty_ttt) == (6, 22) and chart_note(world, "velocity") == f"28 of {2 * len(ITERATION_STARTS)} points are 0 - {D.ZERO_NOTE}"
+    empty, empty_ttt = sum(1 for v in VELOCITY.values() if v == 0), sum(1 for v in SUBTASK_VELOCITY.values() if v == 0)
+    assert (empty, empty_ttt) == (0, 2) and chart_note(world, "velocity") == f"2 of {2 * len(PIS)} points are 0 - {D.ZERO_NOTE}"   # TTT: PI-1, PI-4
 
 
-@then("les graphiques Flow Time et Flow Efficiency ont 28 trous expliqués par l'absence de ticket terminé")
+@then("les graphiques Flow Time et Flow Efficiency ont 2 trous expliqués par l'absence de ticket terminé")
 def _art_gap_notes(world):
-    """The iterations with no release: 6 of the ART, 22 of the team TTT (its sub-tasks are done in IT-2-1 and IT-3-4; 100 % efficient there, all
-    Active). The note says it with the cause read in the check tables, typed here by hand (AL, 2026-11-24)."""
-    for name, cause in (("flow_time", "28 of 28 rows of FlowTimeCheck_from_excel): no item done in the iteration"),
-                        ("flow_time_p85", "28 of 28 rows of FlowTimeCheck_from_excel): no item done in the iteration"),
-                        ("flow_efficiency", "28 of 28 rows of FlowEfficiencyCheck_from_excel): no item counted in Flow Time (see FlowTimeCheck)")):
-        assert chart_note(world, name) == f"28 of 48 points are not computable (gaps) - most often ({cause}", name
-    assert chart_note(world, "flow_load") == "0 of 48 points are not computable (gaps)"                    # every iteration is measured
+    """The PIs with no release: none of the ART, 2 of the team TTT (its sub-tasks are done in PI-2 and PI-3; 100 % efficient there, all Active).
+    The note says it with the cause read in the check tables, typed here by hand (AL, 2026-11-24)."""
+    for name, cause in (("flow_time", "2 of 2 rows of FlowTimeCheck_from_excel): no item done in the PI"),
+                        ("flow_time_p85", "2 of 2 rows of FlowTimeCheck_from_excel): no item done in the PI"),
+                        ("flow_efficiency", "2 of 2 rows of FlowEfficiencyCheck_from_excel): no item counted in Flow Time (see FlowTimeCheck)")):
+        assert chart_note(world, name) == f"2 of 8 points are not computable (gaps) - most often ({cause}", name
+    assert chart_note(world, "flow_load") == "0 of 8 points are not computable (gaps)"                      # every PI is measured
 
 
-@then("la feuille IterationCharts a ses 5 graphiques avec une série pour l'ART et une par équipe")
-def _art_charts(world):
-    ws = world["wb"].Worksheets(S.of(D.ITERATION_CHARTS_SHEET))
-    assert {co.Name for co in ws.ChartObjects()} == {s.name for s in D.ITERATION_CHARTS}
-    for spec in D.ITERATION_CHARTS:
-        chart = ws.ChartObjects(spec.name).Chart
-        assert [chart.SeriesCollection(n).Name for n in range(1, chart.SeriesCollection().Count + 1)] == ["ART", "team-1", "team-2", "team-3"], spec.name
-
-
-@then("chaque graphique montre pour l'ART les chiffres calculés à la main")
+@then("les graphiques Velocity et Flow Time montrent pour l'ART les chiffres calculés à la main")
 def _art_chart_values(world):
-    from art_oracle import ART_ROWS
-    ws = world["wb"].Worksheets(S.of(D.ITERATION_CHARTS_SHEET))
-    for spec, position in (("features_engaged", 0), ("features_added", 1), ("features_deferred", 2), ("features_released", 3),
-                           ("features_carried_over", 5)):
-        values = [int(v) for v in ws.ChartObjects(spec).Chart.SeriesCollection(1).Values]
-        assert values == [counts[position] for counts in ART_ROWS.values()], spec
+    from art_oracle import FLOW_TIME_DAYS, VELOCITY
+    ws = world["wb"].Worksheets(S.of(D.CHARTS_SHEET))
+    series = {name: ws.ChartObjects(name).Chart.SeriesCollection(1) for name in ("velocity", "flow_time")}
+    assert all(s.Name == "ART" for s in series.values())                                            # the first series: the ART
+    assert list(series["velocity"].XValues) == list(VELOCITY)                                       # one point per PI of the sheet
+    assert [int(v) for v in series["velocity"].Values] == list(VELOCITY.values())
+    assert [float(v) for v in series["flow_time"].Values] == [float(FLOW_TIME_DAYS)] * len(VELOCITY)
     from art_report import report_for_workbook
     report = report_for_workbook(world["wb"])                              # expected (by hand) / obtained, shown above the charts
     assert "figures differ" not in report and "are the ones worked out by hand" in report
@@ -2392,10 +2352,10 @@ def _lists(world, modes, levels):
         assert (rule.Type, rule.Formula1.split(separator)) == (XL_VALIDATE_LIST, expected.split(", ")), name
 
 
-@then("AsOf et les colonnes Start et End des feuilles Iterations et PIs n'acceptent qu'une date de 2000 à 2099")
+@then("AsOf et les colonnes Start et End de la feuille PIs n'acceptent qu'une date de 2000 à 2099")
 def _date_rules(world):
     wb = world["wb"]
-    cells = [config_cell(wb, "AsOf")] + [wb.Worksheets(S.of(sheet)).Range(f"{column}{row}") for sheet in ("Iterations", "PIs")
+    cells = [config_cell(wb, "AsOf")] + [wb.Worksheets(S.of(sheet)).Range(f"{column}{row}") for sheet in ("PIs",)
                                          for column in "BC" for row in (2, controls.VALIDATED_ROWS)]
     for cell in cells:
         assert (cell.Validation.Type, cell.Validation.IgnoreBlank) == (XL_VALIDATE_DATE, True), cell.Address

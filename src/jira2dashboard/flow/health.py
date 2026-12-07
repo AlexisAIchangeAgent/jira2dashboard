@@ -4,8 +4,10 @@ Python path (its sheet Run and python.log). They say WHY a figure or a chart is 
   No start status                    a workflow kind that has tickets and no IsStart status: no StartUtc, so no Flow Time, Flow Efficiency or Flow Load
   No Wait status                     Flow Efficiency is not computable (Jira cannot say which in-progress statuses wait)
   FeatureTypes                       a FeatureTypes that matches no ticket read (a type named otherwise in Jira): the ART has no Feature
-  Done outside the iterations        done tickets whose DoneUtc falls in no iteration (no metric counts them)
-  PIs without dates                  PIs of the sheet PIs with no Start and no End: left out of the metrics (AL, 2026-11-25)
+  No PI read                         the first row of the sheet PIs lacks PI, Start or End: no PI is read (AL, 2026-12-06: never a stop)
+  No PI with dates                   no PI of the sheet PIs has good dates: every figure per PI is a gap
+  Done outside the PIs               done tickets whose DoneUtc falls in no PI (no metric counts them)
+  PIs left out                       PIs of the sheet PIs whose dates cannot be read, with why (params.model.pi_problem): left out of the metrics
   Statuses not in Workflows          statuses of the history that no rule knows (Unclassified)
   Statuses unknown to Jira           a status that the sheet Workflows or Config FeatureStartStatuses / TeamStartStatuses names and no source of Jira
                                      knows (AL, 2026-11-27: the exception "À déployer" ruled nothing, Jira spells it "A déployer"); the WARN J2D-CFG-017
@@ -26,6 +28,7 @@ from jira2dashboard import sheet_names as S
 from jira2dashboard.flow import status_rules as SR
 from jira2dashboard.flow.itemflow import ItemFlow
 from jira2dashboard.flow.model import ART, BACKLOG, UNCLASSIFIED, WAIT, FlowIssue, Iteration, Rules
+from jira2dashboard.params.model import PI_COLUMNS
 from jira2dashboard.flow.velocity_check import VelocityCheck
 
 MAX_NAMES = 5                                   # names shown in a field, then ", ..."
@@ -38,9 +41,13 @@ NO_WAIT = " | No Wait status (no Flow Efficiency): set Category = Wait on the st
 MATCHES_NONE = """ matches no ticket (types read: """
 TYPE_IT = "): type the name of the Feature type of Jira in "
 OUTSIDE = " done tickets (no metric counts them): "
-ADD_ITERATIONS = "add iterations to "
-UNDATED = " | PIs without dates: "
-UNDATED_WHY = "): left out of the metrics, type their Start and End in "
+ADD_PIS = "add PIs to "
+NO_PI_READ = " | No PI read: the first row of "
+NO_PI_READ_WHY = " must hold PI, Start, End (found: "
+NO_DATED_PI = " | No PI with dates in "
+NO_DATED_PI_WHY = ": every figure per PI is a gap; type each PI with its Start and End"
+LEFT_OUT = " | PIs left out: "
+LEFT_OUT_WHY = "): type whole days such as 2026-10-05 as Start and End in "
 UNKNOWN = "): add them to "
 SAME_SECOND = " | Started in the second of the backlog entry: "
 SAME_SECOND_WHY = " tickets (no StartUtc, so left out of Flow Time and Flow Load)"
@@ -60,7 +67,8 @@ _FIELD_ID = re.compile(r"[A-Za-z0-9_.]+")          # an id of Jira: customfield_
 GAP = " | VelocityCheck gap: "
 REVIEW = " controls to review (sheet "
 VBA_TEXTS = (" | No start status: ", NO_START, NO_WAIT, " | FeatureTypes ", MATCHES_NONE, TYPE_IT,
-             " | Done outside the iterations: ", OUTSIDE, ADD_ITERATIONS, UNDATED, UNDATED_WHY, " | Statuses not in Workflows: ", UNKNOWN,
+             NO_PI_READ, NO_PI_READ_WHY, NO_DATED_PI, NO_DATED_PI_WHY, " | Done outside the PIs: ", OUTSIDE, ADD_PIS, LEFT_OUT, LEFT_OUT_WHY,
+             " | Statuses not in Workflows: ", UNKNOWN,
              " with a Category", UNKNOWN_STATUSES, UNKNOWN_STATUSES_WHY, EMPTY_FIELDS, NOT_AN_ID, EMPTY_FIELDS_WHY, SAME_SECOND, SAME_SECOND_WHY, AS_OF,
              AS_OF_WHY, AS_OF_FIX, GAP, " rows (sheet ", " | Reconciliation: ", REVIEW)
 
@@ -92,16 +100,31 @@ def no_feature(items: list[ItemFlow], feature_types: str) -> str:
     return f' | FeatureTypes "{feature_types}"{MATCHES_NONE}{names}{TYPE_IT}{S.of("Config")}'
 
 
-def outside_iterations(items: list[ItemFlow], iterations: list[Iteration]) -> str:
+def no_pi_read(header) -> str:
+    """The first row of the sheet PIs when it lacks PI, Start or End (CheckSettings.pis_header; () when it is right): no PI is read."""
+    if not any(header) or tuple(header) == PI_COLUMNS:          # an empty first row: no_dated_pi says it (modHealth.NoPiRead)
+        return ""
+    return f"{NO_PI_READ}{S.of('PIs')}{NO_PI_READ_WHY}{', '.join(h for h in header if h)})"
+
+
+def no_dated_pi(periods: list[Iteration], header=()) -> str:
+    """No PI with good dates while the header is right (no_pi_read says it otherwise): every figure per PI is a gap, nothing stops."""
+    return "" if periods or no_pi_read(header) else f"{NO_DATED_PI}{S.of('PIs')}{NO_DATED_PI_WHY}"
+
+
+def outside_pis(items: list[ItemFlow], periods: list[Iteration]) -> str:
+    """The done tickets that no PI holds; nothing without any dated PI (no_dated_pi says it)."""
+    if not periods:
+        return ""
     done = [i for i in items if i.done is not None]
-    out = sum(1 for i in done if not any(it.contains(i.done) for it in iterations))
-    return f" | Done outside the iterations: {out} of {len(done)}{OUTSIDE}{ADD_ITERATIONS}{S.of('Iterations')}" if out else ""
+    out = sum(1 for i in done if not any(p.contains(i.done) for p in periods))
+    return f" | Done outside the PIs: {out} of {len(done)}{OUTSIDE}{ADD_PIS}{S.of('PIs')}" if out else ""
 
 
-def pis_without_dates(names) -> str:
-    """The PIs of the sheet PIs with no Start and no End (CheckSettings.undated_pis), in the order of the sheet."""
-    shown, n = _names(names)
-    return f"{UNDATED}{n} ({shown}{UNDATED_WHY}{S.of('PIs')}" if n else ""
+def pis_left_out(left_out) -> str:
+    """The PIs of the sheet left out of the metrics with why (CheckSettings.left_out_pis: (PI, why)), in the order of the sheet."""
+    shown, n = _names(f"{name}: {why}" for name, why in left_out)
+    return f"{LEFT_OUT}{n} ({shown}{LEFT_OUT_WHY}{S.of('PIs')}" if n else ""
 
 
 def unclassified_statuses(items: list[ItemFlow]) -> str:
@@ -170,12 +193,14 @@ def reconciliation_findings(verdicts: list[str]) -> str:
     return f" | Reconciliation: {n} of {len(verdicts)}{REVIEW}{S.of('Reconciliation')})" if n else ""
 
 
-def health_fields(issues: list[FlowIssue], items: list[ItemFlow], rules: Rules, iterations: list[Iteration], as_of: dt.datetime,
-                  checks: list[VelocityCheck], verdicts: list[str], feature_types: str, undated_pis=(), fields=()) -> list[str]:
-    """The fields in the order of modHealth.HealthFields; `items[n]` is the ItemFlow of `issues[n]`, `verdicts` the results of the Reconciliation,
-    `feature_types` the text of Config.FeatureTypes, `undated_pis` the PIs of the sheet PIs without dates, `fields` the fields_filled of Config."""
-    found = (no_start_status(issues, rules), no_wait_status(issues, rules), no_feature(items, feature_types), outside_iterations(items, iterations),
-             pis_without_dates(undated_pis), unclassified_statuses(items), unknown_statuses(rules, items),
+def health_fields(issues: list[FlowIssue], items: list[ItemFlow], rules: Rules, periods: list[Iteration], as_of: dt.datetime,
+                  checks: list[VelocityCheck], verdicts: list[str], feature_types: str, left_out_pis=(), fields=(), pis_header=()) -> list[str]:
+    """The fields in the order of modHealth.HealthFields; `items[n]` is the ItemFlow of `issues[n]`, `periods` the dated PIs (model.periods),
+    `verdicts` the results of the Reconciliation, `feature_types` the text of Config.FeatureTypes, `left_out_pis` the (PI, why) of the sheet PIs
+    left out, `fields` the fields_filled of Config, `pis_header` CheckSettings.pis_header."""
+    found = (no_start_status(issues, rules), no_wait_status(issues, rules), no_feature(items, feature_types), no_pi_read(pis_header),
+             no_dated_pi(periods, pis_header), outside_pis(items, periods), pis_left_out(left_out_pis), unclassified_statuses(items),
+             unknown_statuses(rules, items),
              empty_fields(list(fields), len(issues)), same_second_starts(issues, items, rules), as_of_before_data(items, as_of),
              velocity_check_gap(checks), reconciliation_findings(verdicts))
     return [f for f in found if f]

@@ -5,7 +5,10 @@ differential test compares, cell by cell, with the Python reference (itemflow.py
 
 Rules kept here:
 * no status name and no mapping in a formula: the status flags and categories are read from the sheet Workflows,
-  the teams and roles from Projects, the iterations from Iterations, the mode and the as-of date from Config;
+  the teams from Config.FeatureTypes and the project keys, the periods from PIs (their dates are VALUES that VBA writes in the
+  keys of each table: modFlowBuild.MetricPeriods), the mode and the as-of date from Config;
+* every metric is per PI (AL, 2026-12-06); with no PI of good dates a table keyed by PI x team holds one row per team with
+  empty dates, and its formulas are behind ISNUMBER([@PIStart]) (an empty cell counts as 0 in arithmetic): dated();
 * every comparison with a date adds or removes half a second: dates are whole seconds, and Excel turns a bound
   into text with 15 digits, so a strict `>` on the exact serial could let an equal date through;
 * a blank result is the empty text "", which COUNTIFS / MINIFS / SUMIFS ignore in numeric criteria.
@@ -16,7 +19,7 @@ from jira2dashboard.flow import velocity_check as VC
 from jira2dashboard.flow import reconciliation as R
 from jira2dashboard.flow import trace as T
 from jira2dashboard.flow.model import ART
-from jira2dashboard.flow.refs import (HALF, IF_, IS, PIS_LAST, SI, TRANSITIONS_LAST, bounded, jira_range, last_row_cell,
+from jira2dashboard.flow.refs import (HALF, IF_, IS, SI, TRANSITIONS_LAST, bounded, jira_range, last_row_cell,
                                       row_index)
 
 RULES_SHEET = "StatusRules_from_excel"       # the effective rules of every status (Jira's, under the exceptions of Workflows_from_user): modExtract writes it
@@ -129,20 +132,20 @@ ITEMFLOW_COLUMNS = (
     # the canonical name of a known work type whatever its case (= ignores it), else Unmapped: model.work_type_bucket
     ("WorkTypeBucket", "=" + "".join(f'IF([@WorkType]="{w}","{w}",' for w in WORK_TYPES) + '"Unmapped"' + ")" * len(WORK_TYPES)),
     ("EndUtc", f'=IF([@DoneUtc]<>"",[@DoneUtc],IF([@RemovedUtc]<>"",[@RemovedUtc],{FAR}))'),
-    # the trace of a ticket (flow/trace.py): the iteration and the PI where it was done, its account, why Flow Time leaves it out, its distance to a boundary.
-    # The iterations are those of the table Metrics (its key columns are values: no circular reference), the PIs those of PIMetrics.
-    ("DoneIterationRow", f'=IF([@DoneUtc]="","",IFERROR(MATCH(1,(Metrics[IterationStart]-{HALF}<=[@DoneUtc])*([@DoneUtc]<Metrics[IterationEnd]-{HALF}),0),""))'),
-    ("DoneIteration", '=IF([@DoneIterationRow]="","",INDEX(Metrics[Iteration-label],[@DoneIterationRow]))'),
-    ("DoneIterationStart", '=IF([@DoneIterationRow]="","",INDEX(Metrics[IterationStart],[@DoneIterationRow]))'),
-    ("DoneIterationEnd", '=IF([@DoneIterationRow]="","",INDEX(Metrics[IterationEnd],[@DoneIterationRow]))'),
-    ("DonePI", f'=IF([@DoneUtc]="","",IFERROR(INDEX(PIMetrics[PI],MATCH(1,IFERROR((PIMetrics[Start]-{HALF}<=[@DoneUtc])*([@DoneUtc]<PIMetrics[End]-{HALF}),0),0)),""))'),
-    ("Account", f'=IF([@DoneUtc]<>"",IF([@DoneIteration]<>"","{T.ACCOUNT_COUNTED}","{T.ACCOUNT_OUTSIDE}"),'
+    # the trace of a ticket (flow/trace.py): the PI where it was done, its account, why Flow Time leaves it out, its distance to a boundary. The PIs
+    # are those of the table Metrics (its key columns are values: no circular reference), in their order: the first that holds DoneUtc
+    ("DonePIRow", f'=IF([@DoneUtc]="","",IFERROR(MATCH(1,(Metrics[PIStart]-{HALF}<=[@DoneUtc])*([@DoneUtc]<Metrics[PIEnd]-{HALF}),0),""))'),
+    ("DonePI", '=IF([@DonePIRow]="","",INDEX(Metrics[PI],[@DonePIRow]))'),
+    ("DonePIStart", '=IF([@DonePIRow]="","",INDEX(Metrics[PIStart],[@DonePIRow]))'),
+    ("DonePIEnd", '=IF([@DonePIRow]="","",INDEX(Metrics[PIEnd],[@DonePIRow]))'),
+    ("Account", f'=IF([@DoneUtc]<>"",IF([@DonePI]<>"","{T.ACCOUNT_COUNTED}","{T.ACCOUNT_OUTSIDE}"),'
                 f'IF([@RemovedUtc]<>"","{T.ACCOUNT_REMOVED}","{T.ACCOUNT_OPEN}"))'),
     # why a done ticket has no start: no IsStart status in the rules of its workflow (a setting), never in a start status, or back to the backlog
     # after its start (FirstStartUtc: the first entry into a start status, ever)
     ("WhyNotInFlowTime", f'=IF([@Excluded]=0,"",TEXTJOIN(", ",TRUE,IF([@Reopened]>0,"{T.REOPENED}",""),IF([@SkippedStart]="Y",'
                          f'IF({_starts_of("[@Workflow]")}=0,"{T.NO_START_RULE}",IF([@FirstStartUtc]="","{T.NEVER_STARTED}","{T.BACK_TO_BACKLOG}")),"")))'),
-    ("BoundaryHours", '=IF([@DoneUtc]="","",MIN(MIN(ABS(Metrics[IterationStart]-[@DoneUtc])),MIN(ABS(Metrics[IterationEnd]-[@DoneUtc])))*24)'),
+    # no PI with dates (the one row per team of Metrics has empty dates): no boundary, ""
+    ("BoundaryHours", '=IF(OR([@DoneUtc]="",COUNT(Metrics[PIStart])=0),"",MIN(MIN(ABS(Metrics[PIStart]-[@DoneUtc])),MIN(ABS(Metrics[PIEnd]-[@DoneUtc])))*24)'),
     # data checks: raw fields, helpers and one 0/1 column per check (check_formulas.py, reference in checks.py)
 ) + C.ITEMFLOW_CHECK_COLUMNS + (
     # the Jira workflow of the ticket: that of its project and issue type in the sheet JiraIssueTypes ("" when the configuration was not read). It reads Project
@@ -180,24 +183,32 @@ DAILYLOAD_LOAD = (f'=IF(ROUND(([@Date]+1-AsOfUtc)*86400,0)>0,"",IF({_starts_of(_
                   f'{load_count("[@Date]", "[@Team]")}))')
 
 
-# --- Metrics: one row per iteration and team (docs 2.2) -------------------------------------------------------
+# --- Metrics: one row per PI and team (docs 2.2) ---------------------------------------------------------------
 
-DONE_IN = (f'{IF_}[DoneUtc],">="&([@IterationStart]-{HALF}),{IF_}[DoneUtc],"<"&([@IterationEnd]-{HALF}),'
+DONE_IN = (f'{IF_}[DoneUtc],">="&([@PIStart]-{HALF}),{IF_}[DoneUtc],"<"&([@PIEnd]-{HALF}),'
            f"{IF_}[Team],[@Team]")
-_DONE_ARRAY = (f"({IF_}[DoneUtc]>=[@IterationStart]-{HALF})*({IF_}[DoneUtc]<[@IterationEnd]-{HALF})*"
+_DONE_ARRAY = (f"({IF_}[DoneUtc]>=[@PIStart]-{HALF})*({IF_}[DoneUtc]<[@PIEnd]-{HALF})*"
                f"({IF_}[Team]=[@Team])*({IF_}[Excluded]=0)")
-_LOAD_WINDOW = (f'DailyLoad[Team],[@Team],DailyLoad[Date],">="&([@IterationStart]-{HALF}),'
-                f'DailyLoad[Date],"<"&([@IterationEnd]-{HALF})')
+_LOAD_WINDOW = (f'DailyLoad[Team],[@Team],DailyLoad[Date],">="&([@PIStart]-{HALF}),'
+                f'DailyLoad[Date],"<"&([@PIEnd]-{HALF})')
 _NC = f'"{NOT_COMPUTABLE}"'
+DATED = "ISNUMBER([@PIStart])"
+
+
+def dated(columns: tuple, gap: str = '""', gaps: dict | None = None) -> tuple:
+    """Every formula of a table keyed by PI x team behind DATED: the one row per team that VBA writes when no PI has good dates has empty
+    dates (a blank counts as 0 in arithmetic, a criterion ">="&("" - x) is an error): its figures are `gap`, or gaps[name]."""
+    gaps = gaps or {}
+    return tuple((name, f"=IF({DATED},{formula[1:]},{gaps.get(name, gap)})") for name, formula in columns)
 
 
 def _sum(column: str) -> str:
     return f"SUMIFS({IF_}[{column}],{DONE_IN},{IF_}[Excluded],0)"
 
 
-METRICS_KEYS = ("Iteration-label", "IterationStart", "IterationEnd", "Team")
+METRICS_KEYS = ("PI", "PIStart", "PIEnd", "Team")
 
-METRICS_COLUMNS = (
+METRICS_COLUMNS = dated((
     ("Velocity", f"=COUNTIFS({DONE_IN})"),
     ("FlowTimeCount", f"=COUNTIFS({DONE_IN},{IF_}[Excluded],0)"),
     ("FlowTimeExcluded", "=[@Velocity]-[@FlowTimeCount]"),
@@ -220,15 +231,17 @@ METRICS_COLUMNS = (
 ) + tuple(
     (f"DistWip{b}", f'=IF(OR([@EndDay]="",[@FlowLoadEnd]=0),{_NC},[@WipCount{b}]/[@FlowLoadEnd])')
     for b in BUCKETS
-) + (("FlowPredictability", f"={_NC}"),)
+) + (("FlowPredictability", f"={_NC}"),), _NC, {"EndDay": '""', **{f"WipCount{b}": '""' for b in BUCKETS}})
 
 # --- the table VelocityCheck: the Velocity counted again from the status changes of the changelog (AL, 2026-11-18) ----------------
-# Same keys as Metrics (one row per iteration and team: VBA writes them with the same code). All figures are counts over StatusIntervals; an
-# iteration with nothing gives 0, never "not computable". Reference: flow/velocity_check.py (its docstring says what each column means).
-_END_IN = (f'{SI}[IsEnd],1,{SI}[EnteredUtc],">="&([@IterationStart]-{HALF}),{SI}[EnteredUtc],"<"&([@IterationEnd]-{HALF}),'
+# Same keys as Metrics (one row per PI and team: VBA writes them with the same code). All figures are counts over StatusIntervals; a PI with
+# nothing gives 0, never "not computable". Reference: flow/velocity_check.py (its docstring says what each column means).
+_END_IN = (f'{SI}[IsEnd],1,{SI}[EnteredUtc],">="&([@PIStart]-{HALF}),{SI}[EnteredUtc],"<"&([@PIEnd]-{HALF}),'
            f"{SI}[Team],[@Team]")
+_NO_PERIOD = f'"{MC.NO_PERIOD}"'
+_CHECK_GAPS = {"Gap": "0", "Reason": _NO_PERIOD, "Cause": _NO_PERIOD}       # the Gap columns are summed by the Reconciliation
 VELOCITYCHECK_KEYS = METRICS_KEYS
-VELOCITYCHECK_COLUMNS = (
+VELOCITYCHECK_COLUMNS = dated((
     ("Velocity", f"=COUNTIFS({DONE_IN})"),
     ("VelocityFeatures", f"=COUNTIFS({DONE_IN},{IF_}[IsFeature],1)"),
     ("CreatedDone", f"=COUNTIFS({_END_IN},{SI}[Seq],1,{SI}[IsOpen],TRUE)"),
@@ -239,20 +252,20 @@ VELOCITYCHECK_COLUMNS = (
     # why the Velocity differs from Jira's count of the changes into an end status, or that nothing was done (flow/velocity_check.velocity_reason)
     ("Reason", f'=TEXTJOIN("; ",TRUE,IF([@Velocity]=0,"{VC.NO_ITEM}",""),IF([@CreatedDone]>0,[@CreatedDone]&"{VC.CREATED_DONE}",""),'
                f'IF([@ReopenedLater]>0,[@ReopenedLater]&"{VC.REOPENED}",""))'),
-)
+), gaps=_CHECK_GAPS)
 
-# --- the table FlowTimeCheck: why the Flow Time of each iteration and team is what it is (AL, 2026-11-22) ----------------------------------------
-# The keys of Metrics. Done counted again from the intervals (an open end status entered in the iteration: an independent path), the done items left
+# --- the table FlowTimeCheck: why the Flow Time of each PI and team is what it is (AL, 2026-11-22) ----------------------------------------------
+# The keys of Metrics. Done counted again from the intervals (an open end status entered in the PI: an independent path), the done items left
 # out of Flow Time each under ONE reason (reopened, then no start status in the rules, never started, back to the backlog: WhyNotInFlowTime), Counted
 # = Metrics.FlowTimeCount, Gap = Done - the three - Counted (0), Reason in clear when the point is not computable. Reference: flow/metric_checks.py.
 FLOWTIMECHECK_KEYS = METRICS_KEYS
-FLOWTIMECHECK_COLUMNS = (
+FLOWTIMECHECK_COLUMNS = dated((
     ("Done", f"=COUNTIFS({_END_IN},{SI}[IsOpen],TRUE)"),
     ("ExclReopened", f'=COUNTIFS({DONE_IN},{IF_}[Reopened],">0")'),
     ("ExclNoStartRule", f'=COUNTIFS({DONE_IN},{IF_}[Reopened],0,{IF_}[WhyNotInFlowTime],"{T.NO_START_RULE}")'),
     ("ExclNeverStarted", f'=COUNTIFS({DONE_IN},{IF_}[Reopened],0,{IF_}[WhyNotInFlowTime],"{T.NEVER_STARTED}")'),
     ("ExclBackToBacklog", f'=COUNTIFS({DONE_IN},{IF_}[Reopened],0,{IF_}[WhyNotInFlowTime],"{T.BACK_TO_BACKLOG}")'),
-    ("Counted", "=SUMIFS(Metrics[FlowTimeCount],Metrics[Iteration-label],[@[Iteration-label]],Metrics[Team],[@Team])"),
+    ("Counted", "=SUMIFS(Metrics[FlowTimeCount],Metrics[PI],[@PI],Metrics[Team],[@Team])"),
     ("Gap", "=[@Done]-[@ExclReopened]-[@ExclNoStartRule]-[@ExclNeverStarted]-[@ExclBackToBacklog]-[@Counted]"),
     ("Reason", f'=IF([@Counted]>0,"",IF([@Done]=0,"{MC.NO_ITEM}","{MC.ALL}"&[@Done]&"{MC.LEFT_OUT}"&TEXTJOIN(", ",TRUE,'
                f'IF([@ExclNoStartRule]>0,[@ExclNoStartRule]&"{MC.NO_START_RULE}",""),IF([@ExclNeverStarted]>0,[@ExclNeverStarted]&"{MC.NEVER_STARTED}",""),'
@@ -261,17 +274,17 @@ FLOWTIMECHECK_COLUMNS = (
     ("Cause", f'=IF([@Reason]="","",IF([@Done]=0,"{MC.NO_ITEM}","{MC.LEFT_OUT_CAUSE}"&LET(m,MAX([@ExclNoStartRule],[@ExclNeverStarted],'
               f'[@ExclBackToBacklog],[@ExclReopened]),IF([@ExclNoStartRule]=m,"{MC.NO_START_RULE.strip()}",IF([@ExclNeverStarted]=m,'
               f'"{MC.NEVER_STARTED.strip()}",IF([@ExclBackToBacklog]=m,"{MC.BACK_TO_BACKLOG.strip()}","{MC.REOPENED.strip()}"))))))'),
-)
+), gaps=_CHECK_GAPS)
 
-# --- the table FlowEfficiencyCheck: why the Flow Efficiency of each iteration and team is what it is (AL, 2026-11-22) ----------------------------
+# --- the table FlowEfficiencyCheck: why the Flow Efficiency of each PI and team is what it is (AL, 2026-11-22) ----------------------------------
 # The keys of Metrics. Counted (Metrics.FlowTimeCount), the counted items with time in a status no rule knows, the Active and Wait days summed again
 # from StatusIntervals (InCycle: the window of ItemFlow.ActiveDays / WaitDays, an independent path), the Wait statuses of StatusRules, the efficiency
 # recounted, Reason in the order of the formula of Metrics, Gap = recount - Metrics.FlowEfficiency where it is computable. Reference: metric_checks.py.
-_ITEM_DONE_IN = f'{SI}[ItemDone],">="&([@IterationStart]-{HALF}),{SI}[ItemDone],"<"&([@IterationEnd]-{HALF})'
-_METRIC_OF_ROW = "XLOOKUP(1,(Metrics[Iteration-label]=[@[Iteration-label]])*(Metrics[Team]=[@Team]),Metrics[{column}])"
+_ITEM_DONE_IN = f'{SI}[ItemDone],">="&([@PIStart]-{HALF}),{SI}[ItemDone],"<"&([@PIEnd]-{HALF})'
+_METRIC_OF_ROW = "XLOOKUP(1,(Metrics[PI]=[@PI])*(Metrics[Team]=[@Team]),Metrics[{column}])"
 FLOWEFFICIENCYCHECK_KEYS = METRICS_KEYS
-FLOWEFFICIENCYCHECK_COLUMNS = (
-    ("Counted", "=SUMIFS(Metrics[FlowTimeCount],Metrics[Iteration-label],[@[Iteration-label]],Metrics[Team],[@Team])"),
+FLOWEFFICIENCYCHECK_COLUMNS = dated((
+    ("Counted", "=SUMIFS(Metrics[FlowTimeCount],Metrics[PI],[@PI],Metrics[Team],[@Team])"),
     ("WithUnclassified", f'=COUNTIFS({DONE_IN},{IF_}[Excluded],0,{IF_}[UnclassifiedDays],">0")'),
     ("ActiveDays", f'=SUMIFS({SI}[DurationDays],{SI}[Team],[@Team],{SI}[InCycle],1,{SI}[Category],"Active",{_ITEM_DONE_IN})'),
     ("WaitDays", f'=SUMIFS({SI}[DurationDays],{SI}[Team],[@Team],{SI}[InCycle],1,{SI}[Category],"Wait",{_ITEM_DONE_IN})'),
@@ -281,34 +294,34 @@ FLOWEFFICIENCYCHECK_COLUMNS = (
     ("Reason", f'=IF([@WaitStatuses]=0,"{MC.NO_WAIT}",IF([@Counted]=0,"{MC.NOTHING_COUNTED}",IF([@WithUnclassified]>0,'
                f'[@WithUnclassified]&"{MC.UNCLASSIFIED_TIME}",IF([@ActiveDays]+[@WaitDays]=0,"{MC.NO_TIME}",""))))'),
     ("Cause", f'=IF([@WithUnclassified]>0,IF([@Reason]=[@WithUnclassified]&"{MC.UNCLASSIFIED_TIME}","{MC.UNCLASSIFIED_TIME.strip()}",[@Reason]),[@Reason])'),
-)
+), gaps=_CHECK_GAPS)
 
-# --- the table FlowLoadCheck: why the Flow Load of each iteration and team is what it is (AL, 2026-11-22) ----------------------------------------
-# The keys of Metrics. The days of the iteration, those with a snapshot (not after AsOf), the start statuses of the workflow of the team, the average
+# --- the table FlowLoadCheck: why the Flow Load of each PI and team is what it is (AL, 2026-11-22) ----------------------------------------------
+# The keys of Metrics. The days of the PI, those with a snapshot (not after AsOf), the start statuses of the workflow of the team, the average
 # of DailyLoad over the measured days, the items in process at the end of the last measured day counted again with SUMPRODUCT (another writing of
 # the rule than the COUNTIFS of DailyLoad: mode A over StatusIntervals, mode B over ItemFlow), Gap against Metrics, Reason. Reference: metric_checks.
-_LOAD_END = f"[@IterationStart]+[@DaysMeasured]+{HALF}"
+_LOAD_END = f"[@PIStart]+[@DaysMeasured]+{HALF}"
 _IN_PROCESS_A = (f'SUMPRODUCT(({SI}[Team]=[@Team])*({SI}[Counted]=1)*({SI}[EnteredUtc]<=t)*({SI}[LeftEff]>t)*({SI}[FirstStart]<>"")'
                  f'*({SI}[FirstStart]<=t))')
 _IN_PROCESS_B = f'SUMPRODUCT(({IF_}[Team]=[@Team])*({IF_}[StartUtc]<>"")*({IF_}[StartUtc]<=t)*({IF_}[EndUtc]>t))'
 FLOWLOADCHECK_KEYS = METRICS_KEYS
-FLOWLOADCHECK_COLUMNS = (
-    ("Days", "=[@IterationEnd]-[@IterationStart]"),
-    ("DaysMeasured", f"=IFERROR(MAX(0,MIN([@IterationEnd],INT(AsOfUtc+{HALF}))-[@IterationStart]),0)"),      # AsOf unreadable: no snapshot
+FLOWLOADCHECK_COLUMNS = dated((
+    ("Days", "=[@PIEnd]-[@PIStart]"),
+    ("DaysMeasured", f"=IFERROR(MAX(0,MIN([@PIEnd],INT(AsOfUtc+{HALF}))-[@PIStart]),0)"),      # AsOf unreadable: no snapshot
     ("StartStatuses", f"={_starts_of(_TEAM_WORKFLOW)}"),
     ("Average", f'=IF([@Reason]<>"","",SUMIFS(DailyLoad[Load],{_LOAD_WINDOW})/[@DaysMeasured])'),
     ("AtEnd", f'=IF([@Reason]<>"","",LET(t,{_LOAD_END},IF(cfg_FlowLoadMode="A",{_IN_PROCESS_A},{_IN_PROCESS_B})))'),
     ("Gap", f'=IF([@Reason]<>"",0,IFERROR(ROUND([@Average]-{_METRIC_OF_ROW.format(column="FlowLoadAverage")},{MC.GAP_DIGITS})'
             f'+([@AtEnd]-{_METRIC_OF_ROW.format(column="FlowLoadEnd")}),1))'),
     ("Reason", f'=IF([@StartStatuses]=0,"{MC.NO_START_STATUS}",IF([@DaysMeasured]=0,"{MC.AFTER_AS_OF}",""))'),
-)
+), gaps=_CHECK_GAPS)
 
-# --- the table FlowDistCheck: what the Flow Distribution of each iteration and team counts (AL, 2026-11-22) ------------------------------
+# --- the table FlowDistCheck: what the Flow Distribution of each PI and team counts (AL, 2026-11-22) ------------------------------------
 # The keys of Metrics. The done items counted again per work type from the raw WorkType (COUNTIFS ignores the case, as WorkTypeBucket), Unmapped the
 # rest, Gap = sum of |count - DistDone x Velocity| of Metrics, Reason (no item done) and a Note when every done item is Unmapped. Reference: metric_checks.
 FLOWDISTRIBUTIONCHECK_KEYS = METRICS_KEYS
 _CONFIG_WORK_TYPE_FIELD = 'INDEX(Config_from_user!$B:$B,MATCH("WorkTypeField",Config_from_user!$A:$A,0))'   # as CONFIG_VALUE, defined below
-FLOWDISTRIBUTIONCHECK_COLUMNS = (
+FLOWDISTRIBUTIONCHECK_COLUMNS = dated((
     ("Done", f"=COUNTIFS({DONE_IN})"),
     *((w, f'=COUNTIFS({DONE_IN},{IF_}[WorkType],"{w}")') for w in WORK_TYPES),
     ("Unmapped", "=[@Done]-" + "-".join(f"[@{w}]" for w in WORK_TYPES)),
@@ -317,7 +330,7 @@ FLOWDISTRIBUTIONCHECK_COLUMNS = (
     ("Reason", f'=IF([@Done]=0,"{MC.NO_ITEM}","")'),
     ("Note", f'=IF(AND([@Done]>0,[@Unmapped]=[@Done]),"{MC.ALL_UNMAPPED}"&IF(TRIM(SUBSTITUTE(CLEAN(IFERROR({_CONFIG_WORK_TYPE_FIELD},"")&""),CHAR(160)," "))="",'
              f'"{MC.NO_WORK_TYPE_FIELD}","{MC.NO_KNOWN_TYPE}"),"")'),
-)
+), gaps=_CHECK_GAPS)
 
 # --- the sheet MetricItems: the tickets behind the figures (AL, 2026-11-18) ---------------------------------------------------------
 # Three lists side by side, each column ONE spilled formula (Excel 365 dynamic arrays, as FILTER is already used): the tickets of ItemFlow that
@@ -336,13 +349,13 @@ def _col(column: str, cond: str, sort: tuple[str, ...], wrap: str = "{}") -> str
     return f'=IFERROR(SORTBY({wrap.format(fil(column))},{keys}),"")'
 
 
-METRICITEMS_TITLES = ("Done in an iteration: the tickets behind Velocity, Flow Time, Flow Efficiency and Flow Distribution",
+METRICITEMS_TITLES = ("Done in a PI: the tickets behind Velocity, Flow Time, Flow Efficiency and Flow Distribution",
                       "Done but not counted: the missing ones, with the reason",
-                      f"Cut-off: done within {T.CUTOFF_HOURS} hours of an iteration boundary",
-                      "In process at the end of each iteration: the tickets behind the Flow Load at the end and the WIP distribution")
-_DONE_SORT = ("DoneIterationStart", "Team", "DoneUtc", "Key")
+                      f"Cut-off: done within {T.CUTOFF_HOURS} hours of a PI boundary",
+                      "In process at the end of each PI: the tickets behind the Flow Load at the end and the WIP distribution")
+_DONE_SORT = ("DonePIStart", "Team", "DoneUtc", "Key")
 METRICITEMS_DONE = tuple((name, _col(column, _C, _DONE_SORT, wrap)) for name, column, wrap in (
-    ("Iteration", "DoneIteration", "{}"), ("Start", "DoneIterationStart", "{}"), ("End", "DoneIterationEnd", "{}"), ("Team", "Team", "{}"),
+    ("PI", "DonePI", "{}"), ("Start", "DonePIStart", "{}"), ("End", "DonePIEnd", "{}"), ("Team", "Team", "{}"),
     ("Key", "Key", "{}"), ("Type", "Type", "{}"), ("DoneUtc", "DoneUtc", "{}"), ("FlowTimeCounted", "Excluded", "1-{}"),
     ("FlowTimeDays", "FlowTimeDays", "{}"), ("WhyNotInFlowTime", "WhyNotInFlowTime", "{}"),
     # what Flow Efficiency and Flow Distribution read of each ticket (AL, 2026-11-24), at the end of the block: the columns above keep their place
@@ -350,28 +363,28 @@ METRICITEMS_DONE = tuple((name, _col(column, _C, _DONE_SORT, wrap)) for name, co
     ("WorkTypeBucket", "WorkTypeBucket", "{}")))
 _LEFT_SORT = ("Account", "DoneUtc", "Key")
 METRICITEMS_LEFT_OUT = tuple((name, _col(column, _LEFT_OUT, _LEFT_SORT)) for name, column in (
-    ("Key", "Key"), ("Type", "Type"), ("Team", "Team"), ("Iteration", "DoneIteration"), ("DoneUtc", "DoneUtc"), ("Account", "Account")))
+    ("Key", "Key"), ("Type", "Type"), ("Team", "Team"), ("PI", "DonePI"), ("DoneUtc", "DoneUtc"), ("Account", "Account")))
 _NEAR_SORT = ("BoundaryHours", "Key")
 METRICITEMS_CUTOFF = tuple((name, _col(column, _NEAR, _NEAR_SORT, wrap)) for name, column, wrap in (
-    ("Key", "Key", "{}"), ("Team", "Team", "{}"), ("Iteration", "DoneIteration", "{}"), ("DoneUtc", "DoneUtc", "{}"),
+    ("Key", "Key", "{}"), ("Team", "Team", "{}"), ("PI", "DonePI", "{}"), ("DoneUtc", "DoneUtc", "{}"),
     ("Hours", "BoundaryHours", "ROUND({},1)")))
 # The 4th list (AL, 2026-11-24): ONE spilled formula in its first column (the others stay empty: modFlowBuild.BuildMetricItems writes no empty
-# formula). The moment of each iteration (its start + DaysMeasured of FlowLoadCheck, the same for every team) against every candidate row (mode A: the
-# intervals of StatusIntervals, mode B: the tickets of ItemFlow, the rule of FlowLoadCheck.AtEnd): an iterations x candidates matrix, not iterations x
+# formula). The moment of each PI (its start + DaysMeasured of FlowLoadCheck, the same for every team) against every candidate row (mode A: the
+# intervals of StatusIntervals, mode B: the tickets of ItemFlow, the rule of FlowLoadCheck.AtEnd): a PIs x candidates matrix, not PIs x
 # teams x candidates. The pairs of a team whose Flow Load is not computable (FlowLoadCheck.Reason) are left out. Reference: metric_checks.in_process_at_end.
 _FLC = "FlowLoadCheck"
 _AT_END_LIST = (
-    f'=IFERROR(LET(it,UNIQUE({_FLC}[Iteration-label]),st,XLOOKUP(it,{_FLC}[Iteration-label],{_FLC}[IterationStart]),'
-    f't,TRANSPOSE(st+XLOOKUP(it,{_FLC}[Iteration-label],{_FLC}[DaysMeasured])+{HALF}),a,cfg_FlowLoadMode="A",'
+    f'=IFERROR(LET(it,UNIQUE({_FLC}[PI]),st,XLOOKUP(it,{_FLC}[PI],{_FLC}[PIStart]),'
+    f't,TRANSPOSE(st+XLOOKUP(it,{_FLC}[PI],{_FLC}[DaysMeasured])+{HALF}),a,cfg_FlowLoadMode="A",'
     f'm,IF(a,({SI}[Counted]=1)*({SI}[EnteredUtc]<=t)*({SI}[LeftEff]>t)*({SI}[FirstStart]<>"")*({SI}[FirstStart]<=t),'
     f'({IF_}[StartUtc]<>"")*({IF_}[StartUtc]<=t)*({IF_}[EndUtc]>t)),'
     # the cells of m that hold 1, as numbers k = (row - 1) x w + column, flattened with INDEX (no TOCOL, HSTACK, CHOOSEROWS...: test_blueprint.ALLOWED_FUNCTIONS)
     f'w,COLUMNS(m),k,SEQUENCE(ROWS(m)*w),code,FILTER(k,INDEX(m,INT((k-1)/w)+1,MOD(k-1,w)+1)),rw,INT((code-1)/w)+1,cl,MOD(code-1,w)+1,'
     f'key,INDEX(IF(a,{SI}[Key],{IF_}[Key]),rw),team,INDEX(IF(a,{SI}[Team],{IF_}[Team]),rw),iter,INDEX(it,cl),start,INDEX(st,cl),'
-    f'ok,XLOOKUP(iter&"|"&team,{_FLC}[Iteration-label]&"|"&{_FLC}[Team],{_FLC}[Reason],"x")="",'
+    f'ok,XLOOKUP(iter&"|"&team,{_FLC}[PI]&"|"&{_FLC}[Team],{_FLC}[Reason],"x")="",'
     f'lst,FILTER(CHOOSE({{1,2,3,4,5,6}},iter,start,team,key,XLOOKUP(key,{IF_}[Key],{IF_}[Type]),XLOOKUP(key,{IF_}[Key],{IF_}[WorkTypeBucket])),ok),'
     f'SORTBY(lst,INDEX(lst,0,2),1,INDEX(lst,0,3),1,INDEX(lst,0,4),1)),"")')
-METRICITEMS_AT_END = (("Iteration", _AT_END_LIST), ("Start", ""), ("Team", ""), ("Key", ""), ("Type", ""), ("WorkTypeBucket", ""))
+METRICITEMS_AT_END = (("PI", _AT_END_LIST), ("Start", ""), ("Team", ""), ("Key", ""), ("Type", ""), ("WorkTypeBucket", ""))
 METRICITEMS_BLOCKS = (METRICITEMS_DONE, METRICITEMS_LEFT_OUT, METRICITEMS_CUTOFF, METRICITEMS_AT_END)
 
 
@@ -398,15 +411,16 @@ def metricitems_cell(block: int, name: str) -> str:
 # --- the sheet Reconciliation: the controls on the ledger, the census of the types, the parameters in force (AL, 2026-11-18) ------------
 # The table Reconciliation: one row per control (Control, Assertion: written by VBA from RECONCILIATION_CONTROLS), Expected and Found are a formula of
 # their own in each row (RECONCILIATION_EXPECTED / FOUND), Difference and Result are calculated columns. The ledger is the first list of MetricItems
-# (its spilled columns Iteration, Team, Key, FlowTimeCounted, FlowTimeDays) and the third (Key): metricitems_cell. Reference: flow/reconciliation.py.
-_LEDGER = {what: metricitems_cell(0, name) for what, name in (("iteration", "Iteration"), ("team", "Team"), ("key", "Key"),
+# (its spilled columns PI, Team, Key, FlowTimeCounted, FlowTimeDays) and the third (Key): metricitems_cell. Reference: flow/reconciliation.py.
+_LEDGER = {what: metricitems_cell(0, name) for what, name in (("pi", "PI"), ("team", "Team"), ("key", "Key"),
                                                               ("counted", "FlowTimeCounted"), ("days", "FlowTimeDays"))}
 _ACCOUNTS_ARRAY = "{" + ",".join(f'"{a}"' for a in T.ACCOUNTS) + "}"
 RECONCILIATION_FORMULAS = {
     R.POPULATION: ('=COUNTIF(Issues[Key],"?*")', '=COUNTIF(ItemFlow[Key],"?*")'),
     R.ACCOUNTS_ADD_UP: ('=COUNTIF(ItemFlow[Key],"?*")', f"=SUMPRODUCT(COUNTIF(ItemFlow[Account],{_ACCOUNTS_ARRAY}))"),
     R.VELOCITY_TOTAL: ("=SUM(Metrics[Velocity])", f'=COUNTIF({_LEDGER["key"]},"?*")'),
-    R.VELOCITY_ROWS: ("=0", f'=MAX(ABS(Metrics[Velocity]-COUNTIFS({_LEDGER["iteration"]},Metrics[Iteration-label],{_LEDGER["team"]},Metrics[Team])))'),
+    # the one row per team without dates holds no number: 0
+    R.VELOCITY_ROWS: ("=0", f'=MAX(IF(ISNUMBER(Metrics[Velocity]),ABS(Metrics[Velocity]-COUNTIFS({_LEDGER["pi"]},Metrics[PI],{_LEDGER["team"]},Metrics[Team])),0))'),
     R.FLOW_TIME_COUNT: ("=SUM(Metrics[FlowTimeCount])", f'=SUM({_LEDGER["counted"]})'),
     R.FLOW_TIME_DAYS: (f'=SUMIFS(ItemFlow[FlowTimeDays],ItemFlow[Account],"{T.ACCOUNT_COUNTED}",ItemFlow[Excluded],0)',
                        f'=SUMIFS({_LEDGER["days"]},{_LEDGER["counted"]},1)'),
@@ -414,12 +428,8 @@ RECONCILIATION_FORMULAS = {
     R.FLOW_EFFICIENCY_GAP: ("=0", "=SUMPRODUCT(ABS(FlowEfficiencyCheck[Gap]))"),
     R.FLOW_LOAD_GAP: ("=0", "=SUMPRODUCT(ABS(FlowLoadCheck[Gap]))"),
     R.FLOW_DISTRIBUTION_GAP: ("=0", "=SUMPRODUCT(ABS(FlowDistCheck[Gap]))"),
-    # the row whose start is this row's end, same PI and team; none (a gap, the last iteration of the PI): the row is not judged (its own CarryOver)
     # the 4th list of MetricItems is one spill anchored in its first column: its rows, or none when the anchor holds the empty text
     R.FLOW_LOAD_LIST: ("=SUM(Metrics[FlowLoadEnd])", f'=IF({_anchor(3)}="",0,ROWS({_anchor(3)}#))'),
-    R.CARRY_OVER: ("=0", "=SUMPRODUCT(ABS(IterationFeatures[CarryOver]-IFERROR(XLOOKUP(IterationFeatures[IterationEnd]&\"|\"&IterationFeatures[PI]&\"|\"&"
-                         "IterationFeatures[Team],IterationFeatures[IterationStart]&\"|\"&IterationFeatures[PI]&\"|\"&IterationFeatures[Team],"
-                         "IterationFeatures[Engaged]),IterationFeatures[CarryOver])))"),
     R.UNIQUE: ("=0", f'=COUNTIF({_LEDGER["key"]},"?*")-IFERROR(ROWS(UNIQUE(FILTER({_LEDGER["key"]},{_LEDGER["key"]}<>""))),0)'),
     R.CUTOFF: ("=0", f'=COUNTIF({metricitems_cell(2, "Key")},"?*")'),
     R.CLASSIFIED: ("=0", f'=COUNTIFS({SI}[Category],"Unclassified")'),
@@ -440,48 +450,52 @@ CENSUS_COLUMNS = (
     ("Tickets", f'=IFERROR(COUNTIFS(ItemFlow[Type],{_TYPES}),"")'),
     ("InART", f'=IFERROR(COUNTIFS(ItemFlow[Type],{_TYPES},ItemFlow[Team],"{ART}"),"")'),
     ("Done", f'=IFERROR(COUNTIFS(ItemFlow[Type],{_TYPES},ItemFlow[DoneUtc],">0"),"")'),
-    ("DoneInAnIteration", f'=IFERROR(COUNTIFS(ItemFlow[Type],{_TYPES},ItemFlow[DoneIteration],"?*"),"")'),
+    ("DoneInAPI", f'=IFERROR(COUNTIFS(ItemFlow[Type],{_TYPES},ItemFlow[DonePI],"?*"),"")'),
 )
 # --- the table PIMetrics: Feature Predictability per PI (AL's variant, 2026-11-12) -----------------------------
-# The key PI comes from the sheet PIs, then from the Features whose PI the sheet lacks (modFlowBuild.PiNames); its dates
-# are looked up in the sheet: a PI missing there or whose date is not a date gives "" and its figures are not computable.
-# A PI of the sheet is judged on what was ENGAGED at its start (AL, 2026-11-16): the figures are sums of the rows of the ART in
-# IterationFeatures (below), read in the history of the PI field, so a Feature deferred later is still planned and a cancelled
-# one stays planned. Planned = Engaged at the first iteration of the PI; done = ReleasedPlanned summed over its iterations
-# (mode A of cfg_PredictabilityMode) or Released (mode B: also the Features added after the start). A PI the sheet lacks has no
-# iteration: its Features are counted by their PI field as it is now, and its ratio is not computable.
-PIMETRICS_KEYS = ("PI",)
-_PI_ART = 'IterationFeatures[PI],[@PI],IterationFeatures[Team],"ART"'
+# The keys: the PIs of good dates (modFlowBuild.MetricPeriods, Start and End are values), then the PIs that Features carry and the sheet lacks or
+# leaves out (modFlowBuild.PiKeys: no dates). A PI with dates is judged on what was ENGAGED at its start (AL, 2026-12-06), read in the history of
+# the PI field (PIIntervals: "holds t" = FromUtc <= t < ToEff), so a Feature deferred later is still planned and a cancelled one stays planned:
+#   FeaturesPlanned  the Features that held the PI at its Start and were not done before it;
+#   FeaturesDone     mode A of cfg_PredictabilityMode: among them, those released (DoneUtc) in [Start, End); mode B: the Features released in
+#                    [Start, End) that held the PI at its Start or at its End (counted once: UNIQUE of the keys, a Feature may hold it by two stretches).
+# A PI without dates: its Features are counted by their PI field as it is now, and its ratio is not computable. Reference: metrics.feature_predictability.
+PIMETRICS_KEYS = ("PI", "Start", "End")
+_PI_FEATURE = "PIIntervals[PI],[@PI],PIIntervals[IsFeature],1"
 
 
-def _pi_date(column: str) -> str:
-    # a date typed in Excel is a number; Load settings CSV writes an ISO text ('2026-12-01, '2026-12-01T00:00:00): DATEVALUE of its first 10
-    # characters reads it, as DC18 and as the VBA (modFlowBuild.CheckPis refuses the rest)
-    return (f'=IFERROR(LET(v,INDEX(PIs_from_user!${column}:${column},MATCH([@PI],PIs_from_user!$A:$A,0)),IF(ISNUMBER(v),IF(v>0,v,""),'
-            f'DATEVALUE(LEFT(TRIM(v),10)))),"")')
+def _held(first: str, last: str) -> str:
+    """The stretches that begin at or before `first` and end after `last` (COUNTIFS criteria)."""
+    return f'PIIntervals[FromUtc],"<="&({first}+{HALF}),PIIntervals[ToEff],">"&({last}+{HALF})'
 
 
+def _holds(moment: str) -> str:
+    """1 for each stretch of PIIntervals that holds `moment` (an array)."""
+    return f"(PIIntervals[FromUtc]<={moment}+{HALF})*(PIIntervals[ToEff]>{moment}+{HALF})"
+
+
+_NOT_DONE_BEFORE = f'PIIntervals[DoneKey],">="&([@Start]-{HALF})'
+_RELEASED_IN = f'{_NOT_DONE_BEFORE},PIIntervals[DoneKey],"<"&([@End]-{HALF})'
+_RELEASED_HELD = (f'IFERROR(ROWS(UNIQUE(FILTER(PIIntervals[Key],(PIIntervals[PI]=[@PI])*(PIIntervals[IsFeature]=1)*'
+                  f'(PIIntervals[DoneKey]>=[@Start]-{HALF})*(PIIntervals[DoneKey]<[@End]-{HALF})*'
+                  f'(({_holds("[@Start]")})+({_holds("[@End]")})>0)))),0)')
 PIMETRICS_COLUMNS = (
-    ("Start", _pi_date("B")),
-    ("End", _pi_date("C")),
-    ("FeaturesPlanned", f'=IF(ISNUMBER([@Start]),SUMIFS(IterationFeatures[Engaged],{_PI_ART},IterationFeatures[IterationStart],'
-                        f'MINIFS(IterationFeatures[IterationStart],{_PI_ART})),COUNTIFS(ItemFlow[IsFeature],1,ItemFlow[PI],[@PI]))'),
-    ("FeaturesDone", f'=IF(ISNUMBER([@Start]),IF(cfg_PredictabilityMode="B",SUMIFS(IterationFeatures[Released],{_PI_ART}),'
-                     f'SUMIFS(IterationFeatures[ReleasedPlanned],{_PI_ART})),"")'),
+    ("FeaturesPlanned", f'=IF(ISNUMBER([@Start]),COUNTIFS({_PI_FEATURE},{_held("[@Start]", "[@Start]")},{_NOT_DONE_BEFORE}),'
+                        f'COUNTIFS(ItemFlow[IsFeature],1,ItemFlow[PI],[@PI]))'),
+    ("FeaturesDone", f'=IF(ISNUMBER([@Start]),IF(cfg_PredictabilityMode="B",{_RELEASED_HELD},'
+                     f'COUNTIFS({_PI_FEATURE},{_held("[@Start]", "[@Start]")},{_RELEASED_IN})),"")'),
     ("FeaturePredictability", f"=IF(OR([@FeaturesPlanned]=0,NOT(ISNUMBER([@FeaturesDone]))),{_NC},"
                               "[@FeaturesDone]/[@FeaturesPlanned])"),
 )
 
 # --- the table PIStatusTime: where the cycle time of the Features goes, status by status, PI by PI (AL, 2026-11-17) -------------
-# One row per PI (the keys of PIMetrics) and per Active / Wait status of the Feature workflow (VBA writes the keys: modFlowBuild.StatusNames, in
-# the order of the sheet Workflows). Items = the Features released in the PI (DoneUtc in [Start, End), not excluded from flow time);
+# One row per PI (the keys of PIMetrics, its dates too) and per Active / Wait status of the Feature workflow (VBA writes the keys: modFlowBuild.StatusNames,
+# in the order of the sheet Workflows). Items = the Features released in the PI (DoneUtc in [Start, End), not excluded from flow time);
 # TotalDays = the time those items spent in the status (StatusIntervals[InCycle]); AverageDays = TotalDays / Items; Share = TotalDays /
 # the total of the statuses of the PI. A PI without dates or without a released Feature is not computable. Reference: flow/pi_status_time.py.
-PISTATUSTIME_KEYS = ("PI", "Status")
+PISTATUSTIME_KEYS = ("PI", "Start", "End", "Status")
 _PI_DONE = f'ItemFlow[DoneUtc],">="&([@Start]-{HALF}),ItemFlow[DoneUtc],"<"&([@End]-{HALF})'
 PISTATUSTIME_COLUMNS = (
-    ("Start", _pi_date("B")),
-    ("End", _pi_date("C")),
     ("Items", f'=IF(AND(ISNUMBER([@Start]),ISNUMBER([@End])),COUNTIFS(ItemFlow[Team],"{ART}",{_PI_DONE},ItemFlow[Excluded],0),{_NC})'),
     ("TotalDays", f'=IF(ISNUMBER([@Items]),SUMIFS({SI}[DurationDays],{SI}[Team],"{ART}",{SI}[Status],[@Status],{SI}[InCycle],1,'
                   f'{SI}[ItemDone],">="&([@Start]-{HALF}),{SI}[ItemDone],"<"&([@End]-{HALF})),{_NC})'),
@@ -504,48 +518,6 @@ PIINTERVAL_HELPERS = (
     ("ToEff", f'=IF([@ToUtc]="",{FAR},[@ToUtc])'),
 )
 
-# --- IterationFeatures: the Features of the ART iteration by iteration (reference: flow/iteration_features.py) ------------
-# One row per iteration, PI that holds its start (VBA writes the keys) and team (ART, then the teams of the Features). The counts are
-# COUNTIFS on the stretches of PIIntervals: "at t" = FromUtc <= t < ToUtc; "through" = one stretch holds the start and the end.
-
-ITERATIONFEATURES_KEYS = ("Iteration-label", "IterationStart", "IterationEnd", "Team", "PI")
-_START, _END, _BASE = "[@IterationStart]", "[@IterationEnd]", "[@Baseline]"
-_WHO = ('PIIntervals[PI],[@PI],PIIntervals[IsFeature],1,'
-        'PIIntervals[FeatureTeam],IF([@Team]="ART","*",[@Team])')
-
-
-def _held(first: str, last: str) -> str:
-    """The stretches that begin at or before `first` and end after `last`."""
-    return f'PIIntervals[FromUtc],"<="&({first}+{HALF}),PIIntervals[ToEff],">"&({last}+{HALF})'
-
-
-_NOT_DONE_BEFORE_START = f'PIIntervals[DoneKey],">="&({_START}-{HALF})'
-_DONE_IN = f'{_NOT_DONE_BEFORE_START},PIIntervals[DoneKey],"<"&({_END}-{HALF})'
-
-
-def _count(first: str, last: str, done: str) -> str:
-    return f"COUNTIFS({_WHO},{_held(first, last)},{done})"
-
-
-_HOLDS_START = _count(_START, _START, _NOT_DONE_BEFORE_START)          # Engaged
-_THROUGH = _count(_START, _END, _NOT_DONE_BEFORE_START)                # held the start and the end by one stretch, not done before
-_HOLDS_END = _count(_END, _END, _NOT_DONE_BEFORE_START)
-_RELEASED_START = _count(_START, _START, _DONE_IN)
-_RELEASED_END = _count(_END, _END, _DONE_IN)
-_RELEASED_THROUGH = _count(_START, _END, _DONE_IN)
-
-ITERATIONFEATURES_COLUMNS = (
-    ("Baseline", '=IF([@PI]="","",MINIFS(IterationFeatures[IterationStart],IterationFeatures[PI],[@PI]))'),
-    ("Engaged", f'=IF([@PI]="",0,{_HOLDS_START})'),
-    ("Added", f'=IF([@PI]="",0,{_HOLDS_END}-{_THROUGH})'),
-    ("Deferred", f'=IF([@PI]="",0,{_HOLDS_START}-{_THROUGH}-({_RELEASED_START}-{_RELEASED_THROUGH}))'),
-    ("Released", f'=IF([@PI]="",0,{_RELEASED_START}+{_RELEASED_END}-{_RELEASED_THROUGH})'),
-    ("ReleasedPlanned", f'=IF([@PI]="",0,{_count(_BASE, _START, _DONE_IN)})'),
-    ("ReleasedAdded", "=[@Released]-[@ReleasedPlanned]"),
-    ("CarryOver", "=[@Engaged]+[@Added]-[@Deferred]-[@Released]"),
-)
-ITERATIONFEATURES_NAMES = tuple(name for name, _ in ITERATIONFEATURES_COLUMNS)
-
 # --- control cells of the Metrics sheet: the as-of date and the Flow Load mode, read from Config ------------
 
 CONFIG_VALUE = 'INDEX(Config_from_user!$B:$B,MATCH("{name}",Config_from_user!$A:$A,0))'
@@ -559,7 +531,7 @@ AS_OF_CELL = ('=LET(v0,' + CONFIG_VALUE.format(name="AsOf") + ',v,IF(v0="",' + A
 # TRIM keeps a non-breaking space: "A" pasted with one passed modFlowBuild.CheckModes and made every Flow Load #N/A (parity check, 2026-11-23)
 MODE_CELL = '=UPPER(TRIM(SUBSTITUTE(CLEAN(' + CONFIG_VALUE.format(name="FlowLoadMode") + '),CHAR(160)," ")))'
 PREDICTABILITY_MODE_CELL = '=UPPER(TRIM(SUBSTITUTE(CLEAN(' + CONFIG_VALUE.format(name="PredictabilityMode") + '),CHAR(160)," ")))'
-TRANSITIONS_LAST_CELL, PIS_LAST_CELL = last_row_cell("Transitions"), last_row_cell("PIs")
+TRANSITIONS_LAST_CELL = last_row_cell("Transitions")
 
 # the statuses that no rule classifies, by name (spilled formulas right of the census, from column O), and their intervals (what the control counts)
 _UNK = "$O$2#"
@@ -581,8 +553,8 @@ PARAMETERS_IN_FORCE = (
     ("Statuses that end it (IsEnd)", f'=TEXTJOIN(", ",TRUE,UNIQUE(FILTER({RULES_SHEET}!$B$2:$B$5000,{RULES_SHEET}!$E$2:$E$5000=1,"")))'),
     ("Statuses declared Wait or Removed", f'=TEXTJOIN(", ",TRUE,UNIQUE(FILTER({RULES_SHEET}!$B$2:$B$5000,'
                                          f'({RULES_SHEET}!$C$2:$C$5000="Wait")+({RULES_SHEET}!$C$2:$C$5000="Removed"),"")))'),
-    ("First iteration start", "=MIN(Metrics[IterationStart])"),
-    ("Last iteration end (excluded)", "=MAX(Metrics[IterationEnd])"),
+    ("First PI start", '=IF(COUNT(Metrics[PIStart])=0,"",MIN(Metrics[PIStart]))'),
+    ("Last PI end (excluded)", '=IF(COUNT(Metrics[PIEnd])=0,"",MAX(Metrics[PIEnd]))'),
     ("AsOf (UTC)", "=AsOfUtc"),
     ("Team field", "=" + CONFIG_VALUE.format(name="TeamField")),
     ("PI field", "=" + CONFIG_VALUE.format(name="PIField")),
@@ -598,7 +570,6 @@ TABLES = {
     "DataChecks": C.DATACHECKS_KEYS + tuple(name for name, _ in C.DATACHECKS_COLUMNS),
     "Metrics": METRICS_KEYS + tuple(name for name, _ in METRICS_COLUMNS),
     "PIIntervals": PIINTERVALS_RAW + tuple(name for name, _ in PIINTERVAL_HELPERS),
-    "IterationFeatures": ITERATIONFEATURES_KEYS + ITERATIONFEATURES_NAMES,
     "PIMetrics": PIMETRICS_KEYS + tuple(name for name, _ in PIMETRICS_COLUMNS),
     "PIStatusTime": PISTATUSTIME_KEYS + tuple(name for name, _ in PISTATUSTIME_COLUMNS),
     "VelocityCheck": VELOCITYCHECK_KEYS + tuple(name for name, _ in VELOCITYCHECK_COLUMNS),

@@ -2,7 +2,7 @@
 
 Each control is (name, assertion, expected, found) and passes when found == expected (a count to REVIEW, such as the cut-off one, expects 0):
 the audit assertions are completeness (nothing lost between the extraction and the figures), accuracy (a total recounted from the ledger), occurrence
-(no ticket twice), cut-off (the tickets near an iteration boundary), classification (the statuses and the Feature types are the right ones) and
+(no ticket twice), cut-off (the tickets near a PI boundary), classification (the statuses and the Feature types are the right ones) and
 existence (the done tickets exist as an end status in the changelog). The ledger is the sheet MetricItems (flow/trace.metric_items).
 Excel: the table Reconciliation (formulas.RECONCILIATION_*), the census is the block of spilled formulas next to it.
 """
@@ -10,7 +10,6 @@ from collections import Counter
 from dataclasses import dataclass
 
 from jira2dashboard.flow.itemflow import ItemFlow
-from jira2dashboard.flow.iteration_features import IterationFeatures, carry_over_gap
 from jira2dashboard.flow.metric_checks import (flow_distribution_check, flow_efficiency_check, flow_load_check, flow_time_check,
                                                in_process_at_end)
 from jira2dashboard.flow.metrics import TeamIterationMetrics
@@ -19,18 +18,17 @@ from jira2dashboard.flow.trace import ACCOUNT_COUNTED, ACCOUNTS, CUTOFF_HOURS, M
 
 POPULATION = "Tickets read from Jira = tickets of ItemFlow"
 ACCOUNTS_ADD_UP = "Every ticket sits in one account"
-VELOCITY_TOTAL = "Velocity of all iterations = tickets of the Done list"
-VELOCITY_ROWS = "Velocity of each iteration and team recounted from the list (largest difference)"
+VELOCITY_TOTAL = "Velocity of all PIs = tickets of the Done list"
+VELOCITY_ROWS = "Velocity of each PI and team recounted from the list (largest difference)"
 FLOW_TIME_COUNT = "Flow Time count = tickets counted in the Done list"
 FLOW_TIME_DAYS = "Flow Time days recounted from the list"
-FLOW_TIME_GAP = "Flow Time counted = done minus the left out, every iteration and team (FlowTimeCheck)"
-FLOW_EFFICIENCY_GAP = "Flow Efficiency recounted from the status intervals, every iteration and team (FlowEfficiencyCheck)"
-FLOW_LOAD_GAP = "Flow Load recounted at the end of each iteration, every team (FlowLoadCheck)"
-FLOW_DISTRIBUTION_GAP = "Flow Distribution recounted per work type, every iteration and team (FlowDistCheck)"
-FLOW_LOAD_LIST = "Flow Load at the end of all iterations = tickets of the In-process list"
-CARRY_OVER = "What an iteration carries over = what the next one of the PI engages (IterationFeatures)"
+FLOW_TIME_GAP = "Flow Time counted = done minus the left out, every PI and team (FlowTimeCheck)"
+FLOW_EFFICIENCY_GAP = "Flow Efficiency recounted from the status intervals, every PI and team (FlowEfficiencyCheck)"
+FLOW_LOAD_GAP = "Flow Load recounted at the end of each PI, every team (FlowLoadCheck)"
+FLOW_DISTRIBUTION_GAP = "Flow Distribution recounted per work type, every PI and team (FlowDistCheck)"
+FLOW_LOAD_LIST = "Flow Load at the end of all PIs = tickets of the In-process list"
 UNIQUE = "No ticket twice in the Done list"
-CUTOFF = f"Tickets done within {CUTOFF_HOURS} hours of an iteration boundary (to review)"
+CUTOFF = f"Tickets done within {CUTOFF_HOURS} hours of a PI boundary (to review)"
 CLASSIFIED = "Statuses of the changelog of the counted tickets all classified in Workflows"
 FEATURE_TYPES = "FeatureTypes matches at least one ticket"
 # AL, 2026-11-22: the two settings without which Flow Time, Flow Efficiency and Flow Load cannot be computed (no control said it: every row stayed OK)
@@ -42,7 +40,7 @@ EXISTENCE = "Done tickets of ItemFlow = open end-status intervals of the changel
 CONTROLS = ((POPULATION, "Completeness"), (ACCOUNTS_ADD_UP, "Completeness"), (VELOCITY_TOTAL, "Accuracy"), (VELOCITY_ROWS, "Accuracy"),
             (FLOW_TIME_COUNT, "Accuracy"), (FLOW_TIME_DAYS, "Accuracy"), (FLOW_TIME_GAP, "Accuracy"), (FLOW_EFFICIENCY_GAP, "Accuracy"),
             (FLOW_LOAD_GAP, "Accuracy"), (FLOW_DISTRIBUTION_GAP, "Accuracy"), (FLOW_LOAD_LIST, "Accuracy"),
-            (CARRY_OVER, "Completeness"), (UNIQUE, "Occurrence"), (CUTOFF, "Cut-off"), (CLASSIFIED, "Classification"),
+            (UNIQUE, "Occurrence"), (CUTOFF, "Cut-off"), (CLASSIFIED, "Classification"),
             (FEATURE_TYPES, "Classification"), (START_STATUS, "Classification"), (WAIT_STATUS, "Classification"), (HISTORIES, "Existence"),
             (EXISTENCE, "Existence"))
 TOLERANCE = 1e-6
@@ -66,34 +64,31 @@ class Control:
         return "OK" if self.passed else "INFO" if self.assertion in INFO_ASSERTIONS else "REVIEW"
 
 
-def reconcile(issues: list[FlowIssue], items: list[ItemFlow], metrics: list[TeamIterationMetrics], iterations: list[Iteration],
-              pis: dict, rules: Rules, flags: dict[str, frozenset[str]], lists: MetricItems | None = None, mode: str = "A",
-              as_of=None, features: list[IterationFeatures] | None = None) -> list[Control]:
-    """`items[n]` is the ItemFlow of `issues[n]`; `metrics` the rows of the table Metrics; `flags` the data checks per key (checks.run_checks);
-    `lists` the ledger when it is not the one that metric_items builds (a test of the controls feeds a wrong one); `mode` and `as_of` those of Flow
-    Load (as_of None: every day of the iterations is measured); `features` the rows of IterationFeatures (none: the control finds 0)."""
-    lists = lists or metric_items(items, iterations, pis)
+def reconcile(issues: list[FlowIssue], items: list[ItemFlow], metrics: list[TeamIterationMetrics], periods: list[Iteration],
+              rules: Rules, flags: dict[str, frozenset[str]], lists: MetricItems | None = None, mode: str = "A", as_of=None) -> list[Control]:
+    """`items[n]` is the ItemFlow of `issues[n]`; `metrics` the rows of the table Metrics; `periods` the dated PIs (model.periods); `flags` the data
+    checks per key (checks.run_checks); `lists` the ledger when it is not the one that metric_items builds (a test of the controls feeds a wrong
+    one); `mode` and `as_of` those of Flow Load (as_of None: every day of the PIs is measured)."""
+    lists = lists or metric_items(items, periods)
     counted = [r for r in lists.done if r[7] == 1]
-    accounts = Counter(account(item, trace(item, iterations, pis).done_iteration != "") for item in items)
+    accounts = Counter(account(item, trace(item, periods).done_pi != "") for item in items)
     rows = Counter((r[0], r[3]) for r in lists.done)
-    by_name = {i.name: i for i in iterations}
+    by_name = {i.name: i for i in periods}
+    last_end = as_of or max((i.end for i in periods), default=None)
     values = {
         POPULATION: (len(issues), len(items)),
         ACCOUNTS_ADD_UP: (len(items), sum(accounts[a] for a in ACCOUNTS)),
         VELOCITY_TOTAL: (sum(m.velocity for m in metrics), len(lists.done)),
         VELOCITY_ROWS: (0, max((abs(m.velocity - rows[(m.iteration, m.team)]) for m in metrics), default=0)),
         FLOW_TIME_COUNT: (sum(m.flow_time_count for m in metrics), len(counted)),
-        FLOW_TIME_DAYS: (sum(i.flow_time_days or 0 for i in items if account(i, trace(i, iterations, pis).done_iteration != "") == ACCOUNT_COUNTED
+        FLOW_TIME_DAYS: (sum(i.flow_time_days or 0 for i in items if account(i, trace(i, periods).done_pi != "") == ACCOUNT_COUNTED
                              and not i.excluded_from_flow_time), sum(r[8] or 0 for r in counted if r[8] != "")),
         FLOW_TIME_GAP: (0, sum(abs(flow_time_check(issues, items, by_name[m.iteration], m.team, rules, m).gap) for m in metrics)),
         FLOW_EFFICIENCY_GAP: (0, sum(abs(flow_efficiency_check(items, by_name[m.iteration], m.team, rules, m).gap) for m in metrics)),
-        FLOW_LOAD_GAP: (0, sum(abs(flow_load_check(items, by_name[m.iteration], m.team, rules, mode, as_of or max(i.end for i in iterations), m).gap)
-                               for m in metrics)),
+        FLOW_LOAD_GAP: (0, sum(abs(flow_load_check(items, by_name[m.iteration], m.team, rules, mode, last_end, m).gap) for m in metrics)),
         FLOW_DISTRIBUTION_GAP: (0, sum(abs(flow_distribution_check(items, by_name[m.iteration], m.team, m, "").gap) for m in metrics)),
         FLOW_LOAD_LIST: (sum(m.flow_load_end for m in metrics if isinstance(m.flow_load_end, int)),
-                         len(lists.at_end or in_process_at_end(items, [(by_name[m.iteration], m.team) for m in metrics], rules, mode,
-                                                               as_of or max(i.end for i in iterations)))),
-        CARRY_OVER: (0, carry_over_gap(features or [])),
+                         len(lists.at_end or in_process_at_end(items, [(by_name[m.iteration], m.team) for m in metrics], rules, mode, last_end))),
         UNIQUE: (0, len(lists.done) - len({r[4] for r in lists.done})),
         CUTOFF: (0, len(lists.cutoff)),
         CLASSIFIED: (0, sum(1 for item in items for visit in item.intervals if visit.category == UNCLASSIFIED)),
@@ -123,12 +118,12 @@ def done_statuses(issues: list[FlowIssue], rules: Rules) -> list[tuple]:
     return [(status, count[status]) for status in sorted(ended)]
 
 
-def census(items: list[ItemFlow], iterations: list[Iteration], pis: dict) -> list[tuple]:
-    """One row per ticket type, in the order of the names: type, tickets, in the team ART, done, done in an iteration."""
+def census(items: list[ItemFlow], periods: list[Iteration]) -> list[tuple]:
+    """One row per ticket type, in the order of the names: type, tickets, in the team ART, done, done in a PI."""
     out = []
     for type_ in sorted({i.type for i in items}):
         mine = [i for i in items if i.type == type_]
-        traces = [trace(i, iterations, pis) for i in mine]
+        traces = [trace(i, periods) for i in mine]
         out.append((type_, len(mine), sum(1 for i in mine if i.team == ART),
-                    sum(1 for i in mine if i.done is not None), sum(1 for t in traces if t.done_iteration != "")))
+                    sum(1 for i in mine if i.done is not None), sum(1 for t in traces if t.done_pi != "")))
     return out

@@ -5,13 +5,10 @@ Pure but for `report_for_workbook`, which reads the workbook through COM. The or
 """
 import html
 
-from art_oracle import (ART_ROWS, CHAIN, DONE_A, DONE_B, FLOW_DISTRIBUTION_CHECK, FLOW_EFFICIENCY, FLOW_EFFICIENCY_CHECK, FLOW_LOAD_CHECK,
-                        FLOW_TIME_CHECK, FLOW_TIME_DAYS, PI_ITEMS, PIS, PLANNED, STATUS_AVERAGE_DAYS, STATUS_SHARE, TEAM_ROWS, VELOCITY)
+from art_oracle import (CHAIN, DONE_A, DONE_B, FLOW_DISTRIBUTION_CHECK, FLOW_EFFICIENCY, FLOW_EFFICIENCY_CHECK, FLOW_LOAD_CHECK, FLOW_TIME_CHECK,
+                        FLOW_TIME_DAYS, PI_ITEMS, PIS, PLANNED, STATUS_AVERAGE_DAYS, STATUS_SHARE, SUBTASK_TEAM, SUBTASK_VELOCITY, VELOCITY)
 from jira2dashboard.flow.metrics import BUCKETS
-from jira2dashboard.flow.model import NOT_COMPUTABLE
 
-ART_COLUMNS = ("Engaged", "Added", "Deferred", "Released", "ReleasedAdded", "CarryOver")
-TEAM_COLUMNS = ("Engaged", "Added", "Deferred", "Released")
 TOLERANCE = 1e-9
 
 
@@ -21,7 +18,7 @@ def _flat(values: tuple) -> tuple:
     return (done, *counts, *rest)
 
 
-# The accounting tables of the flow metrics (AL, 2026-11-22), the ART per iteration: (table, what it tells, columns, expected by label, the
+# The accounting tables of the flow metrics (AL, 2026-11-22), the ART per PI: (table, what it tells, columns, expected by label, the
 # position of a percentage). The oracle is the one the Excel scenarios assert, typed by hand in tests/art_oracle.py.
 CHECK_TABLES = (
     ("FlowTimeCheck", "why the Flow Time is what it is", ("Done", "ExclReopened", "ExclNoStartRule", "ExclNeverStarted", "ExclBackToBacklog", "Counted", "Gap", "Reason"),
@@ -67,8 +64,8 @@ def by_key(rows: list[dict], *keys: str) -> dict:
 
 
 def sections(tables: dict[str, list[dict]], mode: str = "A") -> list[tuple[str, list[tuple]]]:
-    """The checks, as [(title, [row])]. `tables` = the rows (dicts by column name) of PIMetrics, IterationFeatures, Metrics, PIStatusTime and
-    the accounting tables of CHECK_TABLES."""
+    """The checks, as [(title, [row])]. `tables` = the rows (dicts by column name) of PIMetrics, Metrics, PIStatusTime and the accounting
+    tables of CHECK_TABLES."""
     pi_rows = by_key(tables["PIMetrics"], "PI")
     done = DONE_A if mode == "A" else DONE_B
     predictability = []
@@ -78,43 +75,30 @@ def sections(tables: dict[str, list[dict]], mode: str = "A") -> list[tuple[str, 
                                   (PLANNED[pi], done[pi], done[pi] / PLANNED[pi]),
                                   (got.get("FeaturesPlanned"), got.get("FeaturesDone"), got.get("FeaturePredictability")),
                                   (show, show, percent)))
-    art = by_key([r for r in tables["IterationFeatures"] if r["Team"] == "ART"], "Iteration-label")
-    per_iteration = [row(label, expected, tuple(art.get((label,), {}).get(c) for c in ART_COLUMNS)) for label, expected in ART_ROWS.items()]
-    teams = by_key(tables["IterationFeatures"], "Team", "Iteration-label")
-    per_team = [row(f"{team} {label}", expected, tuple(teams.get((team, label), {}).get(c) for c in TEAM_COLUMNS))
-                for team, rows in TEAM_ROWS.items() for label, expected in rows.items()]
-    metrics = by_key([r for r in tables["Metrics"] if r["Team"] == "ART"], "Iteration-label")
-    velocity = [row(label, (VELOCITY[label],), (metrics.get((label,), {}).get("Velocity"),)) for label in ART_ROWS]
-    flow = []
-    for label in ART_ROWS:
-        got = metrics.get((label,), {})
-        if VELOCITY[label]:
-            efficiency = FLOW_EFFICIENCY["PI-" + label[3]]
-            flow.append(row(label, (FLOW_TIME_DAYS, FLOW_TIME_DAYS, efficiency),
-                            (got.get("FlowTimeMedian"), got.get("FlowTimeP85"), got.get("FlowEfficiency")),
-                            (show, show, percent)))
-        else:
-            flow.append(row(label, (NOT_COMPUTABLE, NOT_COMPUTABLE), (got.get("FlowTimeMedian"), got.get("FlowEfficiency"))))
+    metrics = by_key(tables["Metrics"], "Team", "PI")
+    velocity = [row(f"{team} {pi}", (expected[pi],), (metrics.get((team, pi), {}).get("Velocity"),))
+                for team, expected in (("ART", VELOCITY), (SUBTASK_TEAM, SUBTASK_VELOCITY)) for pi in PIS]
+    flow = [row(pi, (FLOW_TIME_DAYS, FLOW_TIME_DAYS, FLOW_EFFICIENCY[pi]),                     # every PI releases (VELOCITY)
+                tuple(metrics.get(("ART", pi), {}).get(c) for c in ("FlowTimeMedian", "FlowTimeP85", "FlowEfficiency")), (show, show, percent))
+            for pi in PIS]
     status_time = by_key(tables["PIStatusTime"], "PI", "Status")
     cycle = [row(f"{pi} {status}", (PI_ITEMS[pi], STATUS_AVERAGE_DAYS[pi][status], STATUS_SHARE[pi][status]),
                  tuple(status_time.get((pi, status), {}).get(c) for c in ("Items", "AverageDays", "Share")), (show, show, percent))
              for pi in PIS for status in CHAIN]
     return [("Feature Predictability of each PI", predictability),
-            (f"Features of the ART per iteration ({' / '.join(ART_COLUMNS)})", per_iteration),
-            (f"Features of each team, PI-3 and PI-4 ({' / '.join(TEAM_COLUMNS)})", per_team),
-            ("Velocity of the ART per iteration (Features released)", velocity),
-            ("Flow Time median / p85 (days) and Flow Efficiency of the ART per iteration", flow),
+            (f"Velocity per PI of the ART (Features released) and of the team {SUBTASK_TEAM} (its sub-tasks done)", velocity),
+            ("Flow Time median / p85 (days) and Flow Efficiency of the ART per PI", flow),
             ("Cycle time by status, per PI (Features released / average days per Feature / share of the cycle time)", cycle),
             *(check_section(tables, *table) for table in CHECK_TABLES)]
 
 
 def check_section(tables: dict, table: str, tells: str, columns: tuple, expected: dict, percent_at: int | None) -> tuple[str, list[tuple]]:
-    """One accounting table of the ART per iteration; an empty text read back from a file is None: shown and compared as ""."""
-    got = by_key([r for r in tables.get(table, []) if r["Team"] == "ART"], "Iteration-label")
+    """One accounting table of the ART per PI; an empty text read back from a file is None: shown and compared as ""."""
+    got = by_key([r for r in tables.get(table, []) if r["Team"] == "ART"], "PI")
     formats = tuple(percent if i == percent_at else show for i in range(len(columns)))
     rows = [row(label, values, tuple("" if (v := got.get((label,), {}).get(c)) is None else v for c in columns), formats)
             for label, values in expected.items()]
-    return f"{table} of the ART per iteration: {tells} ({' / '.join(columns)})", rows
+    return f"{table} of the ART per PI: {tells} ({' / '.join(columns)})", rows
 
 
 def render(found: list[tuple[str, list[tuple]]]) -> str:
@@ -152,7 +136,7 @@ def report_for_workbook(wb) -> str:
     """Read the tables of the open workbook and return the HTML report (COM)."""
     from jira2dashboard.flow import sheets
     tables = {}
-    for name in ("PIMetrics", "IterationFeatures", "Metrics", "PIStatusTime", *(t[0] for t in CHECK_TABLES)):
+    for name in ("PIMetrics", "Metrics", "PIStatusTime", *(t[0] for t in CHECK_TABLES)):
         header, body = sheets.read_table(wb, name, name)
         tables[name] = [dict(zip(header, r)) for r in body]
     return render(sections(tables, predictability_mode(wb)))

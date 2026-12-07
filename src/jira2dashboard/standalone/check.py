@@ -17,12 +17,12 @@ SHOWN = 200                                     # differences listed per table o
 TABLE_KEYS = {
     "Metrics": F.METRICS_KEYS, "PIMetrics": ("PI",), "PIStatusTime": ("PI", "Status"), "VelocityCheck": F.METRICS_KEYS,
     "FlowTimeCheck": F.METRICS_KEYS, "FlowEfficiencyCheck": F.METRICS_KEYS, "FlowLoadCheck": F.METRICS_KEYS, "FlowDistCheck": F.METRICS_KEYS,
-    "IterationFeatures": F.ITERATIONFEATURES_KEYS, "ItemFlow": ("Key",), "Reconciliation": ("Control",),
+    "ItemFlow": ("Key",), "Reconciliation": ("Control",),
     "DataChecks": ("Id",), "FillRates": ("Field", "Team", "Type"), "PIIntervals": ("Key", "PI", "FromUtc"),
     # what the rules made of Jira under the exceptions of Workflows (modExtract.RefreshRules against flow/status_rules) and what follows from them
     "StatusRules": ("Workflow", "Status"), "StatusIntervals": ("Key", "Seq"),
 }
-NOT_COMPARED = {"DailyLoad": "the Python path stops at AsOf, the workbook at the end of the last iteration",
+NOT_COMPARED = {"DailyLoad": "the Python path stops at AsOf, the workbook at the end of the last PI",
                 "Issues": "the raw input that compute reads", "IssueLinks": "the raw input that compute reads (the workbook adds helper columns)"}
 LISTS = "MetricItems"
 

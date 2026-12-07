@@ -3,7 +3,7 @@ from jira2dashboard import sheet_names as S
 
 HALF = "(0.5/86400)"
 SI, IF_, IS = "StatusIntervals", "ItemFlow", "Issues"
-TRANSITIONS_LAST, PIS_LAST = "cfg_TransitionsLast", "cfg_PIsLast"       # control cells: the last used row of a parameter sheet
+TRANSITIONS_LAST = "cfg_TransitionsLast"       # control cell: the last used row of the sheet Transitions
 
 
 def row_index(table: str) -> str:

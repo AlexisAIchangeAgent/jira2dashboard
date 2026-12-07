@@ -17,7 +17,8 @@ from jira2dashboard.flow.load import ONE_DAY, in_process_at, snapshot_days
 from jira2dashboard.flow.metrics import TeamIterationMetrics
 from jira2dashboard.flow.model import ACTIVE, ART, UNMAPPED, WAIT, WORK_TYPES, FlowIssue, Iteration, Rules, work_type_bucket
 
-NO_ITEM = "no item done in the iteration"
+NO_ITEM = "no item done in the PI"
+NO_PERIOD = "no PI with dates in PIs_from_user"     # the Reason of the one row per team written when no PI has good dates (AL, 2026-12-06)
 ALL, LEFT_OUT = "all ", " done items left out: "
 NO_START_RULE = " no start status in the rules (no status in progress, or a start status of Config_from_user that Jira does not know)"
 NEVER_STARTED = " never entered the start status"
@@ -142,7 +143,7 @@ def flow_efficiency_check(items: list[ItemFlow], iteration: Iteration, team: str
 # average load and the load at the end of the last measured day counted again (Excel: SUMPRODUCT over StatusIntervals in mode A, over ItemFlow in
 # mode B: another writing of the rule than the COUNTIFS of DailyLoad), Gap against Metrics where it is computable, and the Reason.
 NO_START_STATUS = "the workflow of the team has no start status (no status in progress, or a start status of Config_from_user that Jira does not know)"
-AFTER_AS_OF = "every day of the iteration is after the as-of date (AsOf)"
+AFTER_AS_OF = "every day of the PI is after the as-of date (AsOf)"
 
 
 @dataclass(frozen=True)

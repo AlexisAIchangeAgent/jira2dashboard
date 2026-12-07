@@ -179,7 +179,7 @@ def reference(world):
         items = [item_flow(i, as_of, rules) for i in issues]
         world["reference"] = dict(
             as_of=as_of, issues=issues, items=items, teams=team_names([(i.team, i.type) for i in issues], settings.feature_types),
-            iterations=M.iterations(),
+            periods=list(M.PIS),                                   # the two PIs of the copy, one after the other: the periods of every metric
             flags=run_checks(issues, as_of, rules, Moves.from_params(), settings), settings=settings,
             fill=fill_rates(issues, settings, sorted({i.team for i in issues}), sorted({i.type for i in issues})))
     return world["reference"]
@@ -220,11 +220,11 @@ def _issues(world):
 def _results(world):
     ref, got = reference(world), sheets(world)
     as_of, items, wrong = ref["as_of"], ref["items"], []
-    metrics = {(r["Iteration-label"], r["Team"]): r for r in got["Metrics"]}
-    assert set(metrics) == {(p.name, t) for p in ref["iterations"] for t in ref["teams"]}
-    for iteration in ref["iterations"]:
+    metrics = {(r["PI"], r["Team"]): r for r in got["Metrics"]}
+    assert set(metrics) == {(p.name, t) for p in ref["periods"] for t in ref["teams"]}
+    for period in ref["periods"]:
         for team in ref["teams"]:
-            m, row = team_iteration_metrics(items, team, iteration, "A", as_of), metrics[(iteration.name, team)]
+            m, row = team_iteration_metrics(items, team, period, "A", as_of), metrics[(period.name, team)]
             pairs = {"Velocity": m.velocity, "FlowTimeCount": m.flow_time_count, "FlowTimeMedian": m.flow_time_median,
                      "FlowTimeP85": m.flow_time_p85, "FlowLoadAverage": m.flow_load_average,
                      "FlowLoadEnd": m.flow_load_end, "FlowEfficiency": m.flow_efficiency,
@@ -232,8 +232,8 @@ def _results(world):
             for bucket in BUCKETS:
                 for column, shares in ((f"DistDone{bucket}", m.distribution_done), (f"DistWip{bucket}", m.distribution_wip)):
                     pairs[column] = NOT_COMPUTABLE if shares == NOT_COMPUTABLE else shares[bucket]
-            wrong += [(iteration.name, team, c, row[c], v) for c, v in pairs.items() if not same(row[c], v)]
-    first, end = ref["iterations"][0].start, ref["iterations"][-1].end
+            wrong += [(period.name, team, c, row[c], v) for c, v in pairs.items() if not same(row[c], v)]
+    first, end = ref["periods"][0].start, ref["periods"][-1].end
     loads = {team: daily_load(items, "A", team, first, end, as_of) for team in ref["teams"]}
     for row in got["DailyLoad"]:
         day = moment(row["Date"])
@@ -254,7 +254,7 @@ def _results(world):
     expected_checks = [tuple(None if v == "" else v for v in row)
                        for row in R.data_check_rows(ref["flags"], ref["fill"], ref["settings"])]
     assert [tuple(r.values()) for r in got["DataChecks"]] == expected_checks
-    pis = feature_predictability(ref["issues"], items, ref["settings"], ref["iterations"])
+    pis = feature_predictability(ref["issues"], items, ref["settings"])
     assert [r["PI"] for r in got["PIMetrics"]] == [p.pi for p in pis] and any(p.planned for p in pis)
     for p, row in zip(pis, got["PIMetrics"]):
         wrong += [("PIMetrics", p.pi, c, row[c], v) for c, v in (("FeaturesPlanned", p.planned), ("FeaturesDone", p.done),
@@ -270,12 +270,12 @@ def _anomalies(world):
     assert found == {key: set(ids) for key, ids in world["anomalies"].items()}
 
 
-@then("la feuille Charts a les 8 graphiques du Dashboard en SVG")
+@then("la feuille Charts a les 10 graphiques du Dashboard en SVG")
 def _charts(world):
     with zipfile.ZipFile(world["out"]) as package:
         names = package.namelist()
         drawing = package.read("xl/drawings/drawing1.xml").decode("utf-8")
-    assert sum(1 for n in names if n.endswith(".svg")) == len(D.CHARTS) + len(D.ITERATION_CHARTS)        # + the sheet IterationCharts
+    assert sum(1 for n in names if n.endswith(".svg")) == len(D.CHARTS) == 10
     assert all(f'name="{spec.name}"' in drawing for spec in D.CHARTS)
     assert [s["Item"] for s in sheets(world)["Run"]][:1] == ["Made by"]
 
@@ -333,7 +333,7 @@ def _through_proxy(world):
     assert {SEARCH, "/rest/api/3/changelog/bulkfetch"} <= paths and world["jira"].requests == []
 
 
-@then("Excel ouvre le fichier de résultats et ses 8 graphiques sont des images SVG")
+@then("Excel ouvre le fichier de résultats et ses 10 graphiques sont des images SVG")
 def _excel_opens(world):
     with com.excel_session() as app:
         app.DisplayAlerts = False

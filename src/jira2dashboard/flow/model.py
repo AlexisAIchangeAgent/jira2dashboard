@@ -130,7 +130,7 @@ def pi_sort_key(name: str) -> str:
 
 def ordered_pis(pis: dict) -> list[tuple]:
     """The PIs of the sheet PIs that have dates, (name, (start, end)), by Start, then by the natural order of their names (AL, 2026-11-25): the
-    order of PIMetrics (modFlowBuild.PiNames), so also the first PI that holds a date (ItemFlow.DonePI) and the PIs of an iteration."""
+    order of PIMetrics (modFlowBuild.PiKeys) and of the rows of Metrics, so also the first PI that holds a date (ItemFlow.DonePI)."""
     return sorted(pis.items(), key=lambda kv: (kv[1][0] is None, kv[1][0] or dt.datetime.min, pi_sort_key(kv[0]), kv[0]))
 
 
@@ -192,13 +192,19 @@ class Interval:
 
 @dataclass(frozen=True)
 class Iteration:
-    """An iteration or a PI. Half-open: start <= date < end."""
+    """A period of the metrics: a PI of the sheet PIs with good dates (AL, 2026-12-06: no more iterations). Half-open: start <= date < end."""
     name: str
     start: dt.datetime
     end: dt.datetime
 
     def contains(self, moment: dt.datetime | None) -> bool:
         return moment is not None and self.start <= moment < self.end
+
+
+def periods(pis: dict) -> list["Iteration"]:
+    """The periods of every metric (AL, 2026-12-06): the PIs whose dates are good (CheckSettings.pis), in the order of ordered_pis; [] when there
+    is none (the tables then have one row per team, every figure a gap: modFlowBuild.MetricPeriods)."""
+    return [Iteration(name, start, end) for name, (start, end) in ordered_pis(pis) if start is not None and end is not None]
 
 
 def days_between(start: dt.datetime, end: dt.datetime) -> float:

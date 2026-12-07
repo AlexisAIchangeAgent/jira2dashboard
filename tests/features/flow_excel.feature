@@ -3,13 +3,13 @@ Fonctionnalité: Le classeur livré extrait Jira et calcule les mêmes chiffres 
   Chemin réel sur le classeur à livrer (sans Python) : faux Jira, macro Extraire et calculer (extraction VBA, tables
   et formules Excel construites par le VBA depuis les feuilles FlowFormulas et ChartSpec, graphiques), puis
   comparaison cellule par cellule avec le calcul de référence en Python sur les mêmes données. Les paramètres (mode,
-  date de référence, projets, itérations) sont lus dans le classeur.
+  date de référence, PIs) sont lus dans le classeur ; chaque métrique est par PI.
 
   @excel
   Scénario: Mêmes résultats en mode A puis en mode B après changement du paramètre dans Config
     Soit un faux Jira avec 250 tickets générés avec les projets des paramètres
     Et le classeur à livrer dont la feuille Config pointe sur ce faux Jira avec FlowLoadMode "A"
-    Et les itérations de 14 jours depuis le "2026-06-01" jusqu'à la date de référence dans la feuille Iterations
+    Et les PIs du faux Jira sont dans la feuille PIs
     Quand j'exécute la macro Extraire et calculer du classeur
     Alors aucune cellule des feuilles de flux ne montre une erreur Excel
     Et la feuille StatusIntervals reproduit les intervalles de la référence Python
@@ -27,13 +27,13 @@ Fonctionnalité: Le classeur livré extrait Jira et calcule les mêmes chiffres 
     Alors la table DailyLoad reproduit la référence Python en mode "B"
     Et la table Metrics reproduit la référence Python en mode "B"
     Et la feuille ChartData reproduit les métriques de la référence Python en mode "B", avec #N/A pour « not computable »
-    Et la liste des tickets en cours à la fin des itérations reproduit la référence Python en mode "B"
+    Et la liste des tickets en cours à la fin des PIs reproduit la référence Python en mode "B"
 
   @excel
   Scénario: La date d'un changelog est trouvée par sa valeur, même sous une autre clé et dans un autre format
     Soit un faux Jira avec 60 tickets générés dont les dates de changelog sont sous la clé "createdAt" au format "iso"
     Et le classeur à livrer dont la feuille Config pointe sur ce faux Jira avec FlowLoadMode "A"
-    Et les itérations de 14 jours depuis le "2026-06-01" jusqu'à la date de référence dans la feuille Iterations
+    Et les PIs du faux Jira sont dans la feuille PIs
     Quand j'exécute la macro Extraire et calculer du classeur
     Alors aucune cellule des feuilles de flux ne montre une erreur Excel
     Et la feuille StatusIntervals reproduit les intervalles de la référence Python
@@ -44,7 +44,6 @@ Fonctionnalité: Le classeur livré extrait Jira et calcule les mêmes chiffres 
     Soit un faux Jira avec 150 tickets générés et les anomalies de données connues
     Et le classeur à livrer dont la feuille Config pointe sur ce faux Jira avec FlowLoadMode "A"
     Et les champs Jira des contrôles, la fenêtre du PI et un PI sans dates sont renseignés dans les feuilles Config et PIs
-    Et les itérations de 14 jours depuis le "2026-08-17" jusqu'à la date de référence dans la feuille Iterations
     Quand j'exécute la macro Extraire et calculer du classeur
     Alors aucune cellule des feuilles de flux ne montre une erreur Excel
     Et la table ItemFlow reproduit les calculs de la référence Python
@@ -69,7 +68,6 @@ Fonctionnalité: Le classeur livré extrait Jira et calcule les mêmes chiffres 
     Soit un faux Jira avec 150 tickets générés et les anomalies de données connues
     Et le classeur à livrer dont la feuille Config pointe sur ce faux Jira avec FlowLoadMode "A"
     Et les champs Jira des contrôles et la feuille PIs sont vides
-    Et les itérations de 14 jours depuis le "2026-08-17" jusqu'à la date de référence dans la feuille Iterations
     Quand j'exécute la macro Extraire et calculer du classeur
     Alors aucune cellule des feuilles de flux ne montre une erreur Excel
     Et la table FillRates reproduit les taux de remplissage de la référence Python
@@ -80,7 +78,7 @@ Fonctionnalité: Le classeur livré extrait Jira et calcule les mêmes chiffres 
   Scénario: Un second calcul avec moins de données remplace le premier sans rien laisser
     Soit un faux Jira avec 120 tickets générés avec les projets des paramètres
     Et le classeur à livrer dont la feuille Config pointe sur ce faux Jira avec FlowLoadMode "A"
-    Et les itérations de 14 jours depuis le "2026-08-17" jusqu'à la date de référence dans la feuille Iterations
+    Et les PIs du faux Jira sont dans la feuille PIs
     Et un premier calcul sur un faux Jira de 250 tickets a déjà rempli le classeur
     Quand j'exécute la macro Extraire et calculer du classeur
     Alors aucune cellule des feuilles de flux ne montre une erreur Excel
@@ -97,7 +95,7 @@ Fonctionnalité: Le classeur livré extrait Jira et calcule les mêmes chiffres 
   Scénario: Le bouton 1 extrait par tranches : la barre avance, Excel répond entre deux tranches, puis les boutons 2 et 3 donnent des résultats complets
     Soit un faux Jira lent avec 150 tickets générés avec les projets des paramètres
     Et le classeur à livrer dont la feuille Config pointe sur ce faux Jira avec FlowLoadMode "A"
-    Et les itérations de 14 jours depuis le "2026-08-17" jusqu'à la date de référence dans la feuille Iterations
+    Et les PIs du faux Jira sont dans la feuille PIs
     Quand je clique sur le bouton « 1. Extract from Jira » sans attendre la fin
     Alors la barre de progression avance sans reculer, le classeur répond entre deux tranches et l'extraction se termine
     Et la feuille Steps montre chaque étape avec son statut et son temps
@@ -114,7 +112,7 @@ Fonctionnalité: Le classeur livré extrait Jira et calcule les mêmes chiffres 
   Scénario: Une colonne qui n'a pas le type de son étiquette est signalée avec le code de son type, sans rien arrêter
     Soit un faux Jira avec 60 tickets générés avec les projets des paramètres
     Et le classeur à livrer dont la feuille Config pointe sur ce faux Jira avec FlowLoadMode "A"
-    Et les itérations de 14 jours depuis le "2026-06-01" jusqu'à la date de référence dans la feuille Iterations
+    Et les PIs du faux Jira sont dans la feuille PIs
     Quand j'exécute la macro Extraire et calculer du classeur
     Et je remplace la première date de création de la feuille Issues par un nombre de millisecondes
     Et je remplace la première date de la feuille Changelog par un nombre de millisecondes
@@ -124,18 +122,37 @@ Fonctionnalité: Le classeur livré extrait Jira et calcule les mêmes chiffres 
   Scénario: Annuler pendant l'extraction garde les résultats du calcul précédent
     Soit un faux Jira lent avec 150 tickets générés avec les projets des paramètres
     Et le classeur à livrer dont la feuille Config pointe sur ce faux Jira avec FlowLoadMode "A"
-    Et les itérations de 14 jours depuis le "2026-08-17" jusqu'à la date de référence dans la feuille Iterations
+    Et les PIs du faux Jira sont dans la feuille PIs
     Quand j'exécute la macro Extraire et calculer du classeur
     Et je clique sur le bouton « 1. Extract from Jira » sans attendre la fin
     Et j'annule dès que la barre a avancé
     Alors les résultats du premier calcul sont conservés et l'état dit « Cancelled »
 
   @excel
-  Scénario: L'état de l'extraction dit pourquoi les graphiques sont vides quand les itérations ne couvrent pas les tickets terminés
+  Scénario: L'état de l'extraction dit pourquoi les graphiques sont vides quand les PIs ne couvrent pas les tickets terminés
     Soit un faux Jira avec 120 tickets générés avec les projets des paramètres
     Et le classeur à livrer dont la feuille Config pointe sur ce faux Jira avec FlowLoadMode "A"
-    Et les itérations de 14 jours depuis le "2026-08-17" jusqu'à la date de référence dans la feuille Iterations
-    Et seule la première itération reste dans la feuille Iterations
+    Et les PIs du faux Jira sont dans la feuille PIs
+    Et seul le premier PI reste dans la feuille PIs
     Quand je clique sur le bouton « 1. Extract from Jira » sans attendre la fin
     Et j'attends la fin de l'extraction du bouton, puis je calcule et je dessine
-    Alors l'état du tableau de bord dit combien de tickets terminés sont hors des itérations
+    Alors l'état du tableau de bord dit combien de tickets terminés sont hors des PIs
+
+  @excel
+  Plan du Scénario: Des PIs absents ou mal saisis n'arrêtent ni l'extraction ni le calcul : les chiffres par PI sont des trous et l'état dit pourquoi
+    Soit un faux Jira avec 120 tickets générés avec les projets des paramètres
+    Et le classeur à livrer dont la feuille Config pointe sur ce faux Jira avec FlowLoadMode "A"
+    Et la feuille PIs <contenu>
+    Quand j'exécute la macro Extraire et calculer du classeur
+    Alors la feuille Issues a une ligne par ticket du faux Jira
+    Et aucune cellule des feuilles de flux ne montre une erreur Excel
+    Et la table Metrics a une seule ligne par équipe, pour le PI « (no PI in the sheet PIs) », et chacune de ses mesures est un trou
+    Et les champs de santé disent "<champ>"
+
+    Exemples:
+      | contenu                                                          | champ                                                                        |
+      | est vide                                                         | No PI with dates in PIs_from_user                                            |
+      | a la ligne "PI-1" avec Start "05/10/2026" et End "06/12/2026" en texte | PIs left out: 1 (PI-1: not a date such as 2026-10-05)                  |
+      | a la ligne "PI-1" avec Start "2026-10-05" et End "" en texte     | PIs left out: 1 (PI-1: one date only)                                        |
+      | a la ligne "PI-1" avec Start "2026-10-05" et End "2026-09-01" en texte | PIs left out: 1 (PI-1: End not after Start)                            |
+      | a "Name" pour en-tête de sa colonne PI                           | No PI read: the first row of PIs_from_user must hold PI, Start, End          |

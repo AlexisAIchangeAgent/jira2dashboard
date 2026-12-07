@@ -20,12 +20,13 @@ def test_two_changes_in_the_same_second_keep_the_order_of_jira_ids_as_numbers_no
     assert statuses == ["A", "B", "C"]
 
 
-def test_the_days_of_the_iterations_run_from_the_earliest_start_to_the_latest_end_in_any_order():
-    out_of_order = [Iteration("I2", dt.datetime(2026, 10, 19), dt.datetime(2026, 11, 9)),
-                    Iteration("I1", dt.datetime(2026, 10, 5), dt.datetime(2026, 10, 19))]
-    first, end = R.iteration_span(out_of_order)
+def test_the_days_of_the_pis_run_from_the_earliest_start_to_the_latest_end_in_any_order():
+    out_of_order = [Iteration("PI-2", dt.datetime(2026, 10, 19), dt.datetime(2026, 11, 9)),
+                    Iteration("PI-1", dt.datetime(2026, 10, 5), dt.datetime(2026, 10, 19))]
+    first, end = R.period_span(out_of_order)
     assert (first, end) == (dt.datetime(2026, 10, 5), dt.datetime(2026, 11, 9))
     assert len(R.days_of(first, end)) == 35                       # the sheet DailyLoad of the VBA holds the same 35 days
+    assert R.period_span([]) is None                              # no PI with dates: no day (AL, 2026-12-06: nothing stops)
 
 
 def test_an_absurd_date_is_not_a_date_instead_of_a_crash():

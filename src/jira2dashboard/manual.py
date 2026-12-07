@@ -15,7 +15,7 @@ from jira2dashboard.params.model import TYPED_AT_CLIENT
 MANUAL_SHEET = "Manual"
 HEADING, TEXT = "heading", "text"
 
-CONFIG, ITERATIONS, PIS = S.of("Config"), S.of("Iterations"), S.of("PIs")
+CONFIG, PIS = S.of("Config"), S.of("PIs")
 WORKFLOWS, TRANSITIONS = S.of("Workflows"), S.of("Transitions")
 CHARTS, METRICS, DATACHECKS, ITEMFLOW = S.of("Charts"), S.of("Metrics"), S.of("DataChecks"), S.of("ItemFlow")
 RECONCILIATION, METRIC_ITEMS, STATUS_RULES = S.of("Reconciliation"), S.of("MetricItems"), S.of("StatusRules")
@@ -31,7 +31,7 @@ def first_steps() -> list[str]:
     return [
         f"First time: do these steps in this order (details: sheet {S.of(MANUAL_SHEET)})",
         f"1. Sheet {CONFIG}: fill every value whose Mandatory is True. {', '.join(TYPED_AT_CLIENT)} are empty in a new workbook.",
-        f"2. {CONFIG}, Filter: the JQL of the tickets to read, such as project in (ABC, DEF). Sheets {ITERATIONS} and {PIS}: your calendar.",
+        f"2. {CONFIG}, Filter: the JQL of the tickets to read, such as project in (ABC, DEF). Sheet {PIS}: your PIs.",
         f'3. Click "{PROPOSE_CAPTION}" (or "{CONFIG_CAPTION}" to only read Jira), then check the yellow cells it wrote.',
         f"4. Sheet {WORKFLOWS}: type only what Jira cannot say (a status that waits, a Done status that is no delivery).",
         f'5. Click "{EXTRACT_CAPTION}" ("{CANCEL_CAPTION}" stops it), then "{COMPUTE_CAPTION}", then "{DRAW_CAPTION}". '
@@ -64,8 +64,8 @@ def manual(mandatory: tuple[str, ...]) -> list[tuple[str, str]]:
             "ApiToken stays in clear in the sheet: empty it before you send the workbook to anyone.",
             "Filter: the JQL of the extraction, alone: every ticket it returns is read. A ticket whose type is in FeatureTypes is a Feature of "
             "the team ART; any other ticket belongs to the team named by its project key.",
-            f"{ITERATIONS}: Iteration-label, Start, End (End excluded, UTC). {PIS}: PI, Start, End, one PI per row, any name (PI#01-2026, PI#4.1-2024); the charts show the PIs by Start.",
-            "A PI with no Start and no End is left out of the metrics (the status says PIs without dates); one date alone stops 2.",
+            f"{PIS}: PI, Start, End (End excluded, UTC), one PI per row, any name (PI#01-2026, PI#4.1-2024). Every metric is per PI, by Start.",
+            "A PI whose dates cannot be read is left out of the metrics, and the status says why. Nothing about the PIs stops a button.",
             f"{WORKFLOWS}: the exceptions to what Jira says (an empty cell takes Jira's value): Category = Wait for a status that waits (Jira has "
             "no such category), Removed for a Done status that is no delivery. The flow starts at the first status in progress after the "
             f"last To Do one; FeatureStartStatuses / TeamStartStatuses of {CONFIG} name others.",
@@ -81,8 +81,8 @@ def manual(mandatory: tuple[str, ...]) -> list[tuple[str, str]]:
             f"IsUserProjectAdmin = False: the workflows are not read (they need the project administrator right): the moves come from {TRANSITIONS}.",
         ]),
         (f'Button "{PROPOSE_CAPTION}"', [
-            f'It does what "{CONFIG_CAPTION}" does, then fills the EMPTY cells of {CONFIG} and {ITERATIONS} with what Jira says: the field ids, '
-            "the issue-type lists, BlocksLinkType, and the iterations made of the sprints of the scrum boards.",
+            f'It does what "{CONFIG_CAPTION}" does, then fills the EMPTY cells of {CONFIG} with what Jira says: the field ids, '
+            "the issue-type lists and BlocksLinkType.",
             "Each cell it writes is yellow, with the note 'To confirm' on the first of a row. What you typed never changes. PI dates have no "
             "API: type them.",
         ]),
@@ -95,27 +95,25 @@ def manual(mandatory: tuple[str, ...]) -> list[tuple[str, str]]:
         (f'Button "{COMPUTE_CAPTION}"', [
             f"It makes the status rules again ({STATUS_RULES}: Jira's, under the exceptions of {WORKFLOWS}), then every table and figure. It "
             f'never calls Jira and deletes the charts: then click "{DRAW_CAPTION}".',
-            f"Its status in {STATUS_CELL} adds a line for each thing to look at: No start status, No Wait status, Done outside the iterations, "
+            f"Its status in {STATUS_CELL} adds a line for each thing to look at: No start status, No Wait status, Done outside the PIs, "
             "Without a team, Not Features, Statuses not in Workflows, AsOf before the data, VelocityCheck gap, Reconciliation (controls to "
             "review), Cells in error.",
         ]),
         (f'Button "{DRAW_CAPTION}"', [
-            f"It draws the charts in {CHARTS} (cell B2: the team of the Flow Distribution chart) and {S.of('IterationCharts')}, without "
-            "calling Jira.",
+            f"It draws the charts in {CHARTS} (cell B2: the team of the Flow Distribution chart), without calling Jira.",
             "The note under a chart counts its gaps (not computable points) and gives their most frequent cause, read in the check tables.",
         ]),
         ("Which button after a change", [
             f'The connection, the proxy, Filter, a field id (...Field, WorkTypeField) or BlocksLinkType: '
             f'"{EXTRACT_CAPTION}", then the two others.',
-            f"{WORKFLOWS}, {TRANSITIONS}, {ITERATIONS}, {PIS}, AsOf, FeatureTypes or a mode: "
+            f"{WORKFLOWS}, {TRANSITIONS}, {PIS}, AsOf, FeatureTypes or a mode: "
             f'"{COMPUTE_CAPTION}", then "{DRAW_CAPTION}".',
         ]),
         ("What the figures mean", [
-            f'{METRICS}: one row per iteration and team. A figure that cannot be computed reads "not computable", never 0. The ART counts the '
+            f'{METRICS}: one row per PI and team. A figure that cannot be computed reads "not computable", never 0. The ART counts the '
             "Features (FeatureTypes); the other tickets count in the team of their project.",
             f"{S.of('PIMetrics')}: per PI, the Features engaged at its start, those released in it, and Feature Predictability (released / "
             "engaged; mode B also counts the added ones). Flow Predictability stays not computable: Jira does not hold the PI objectives.",
-            f"{S.of('IterationFeatures')}: per iteration, PI and team, the Features engaged, added, deferred, released and carried over.",
             f"{S.of('PIStatusTime')}: per PI, the share of the cycle time of the released Features spent in each status (the chart Cycle time by "
             "status).",
             f"{DATACHECKS}: the {len(CHECKS)} data checks {CHECKS[0].id}-{CHECKS[-1].id}, with Items and OK, KO or not computable. "
@@ -125,8 +123,8 @@ def manual(mandatory: tuple[str, ...]) -> list[tuple[str, str]]:
             f"1. After \"{COMPUTE_CAPTION}\", read the status in {STATUS_CELL} and the rows under it: they say what to look at first.",
             f"2. {RECONCILIATION}: {len(CONTROLS)} controls with Expected, Found and Result. OK = right, REVIEW = look at it, INFO = a point of "
             "attention. Below the table, the parameters in force (FeatureTypes, the start statuses, the Wait statuses, AsOf, the dates of the "
-            "iterations): compare them with Jira. On the right, the ticket types counted and the statuses no rule knows.",
-            "3. One check table per metric, one row per iteration and team. Gap must be 0 (else tell the support). Reason says why a point is "
+            "PIs): compare them with Jira. On the right, the ticket types counted and the statuses no rule knows.",
+            "3. One check table per metric, one row per PI and team. Gap must be 0 (else tell the support). Reason says why a point is "
             "not computable; Cause is the same without the counts.",
             f"{S.of('VelocityCheck')}: why the Velocity differs from Jira's count of the changes into an end status (created done, closed then "
             "reopened).",
@@ -134,16 +132,16 @@ def manual(mandatory: tuple[str, ...]) -> list[tuple[str, str]]:
             "status, back to the backlog after the start (a To Do status then done: or declare it Wait), reopened.",
             f"{S.of('FlowEfficiencyCheck')}: the active and wait days, the Wait statuses declared. {S.of('FlowLoadCheck')}: the days measured, the "
             f"start statuses, the load at the end. {S.of('FlowDistCheck')}: the done items per work type, Unmapped.",
-            f"4. {METRIC_ITEMS}: the tickets behind each figure, four lists side by side. Done in an iteration (filter Iteration and Team: the rows "
+            f"4. {METRIC_ITEMS}: the tickets behind each figure, four lists side by side. Done in a PI (filter PI and Team: the rows "
             "are the Velocity; with FlowTimeCounted, WhyNotInFlowTime, the active, wait and unclassified days, the work type).",
-            "Then the done tickets that no figure counts, with the reason; those done within 24 hours of an iteration boundary; those in process "
-            "at the end of each iteration (the Flow Load at the end).",
-            f"5. To compare with Jira: take an iteration and a team in {METRIC_ITEMS}, then search Jira for status CHANGED TO \"<end status>\" "
+            "Then the done tickets that no figure counts, with the reason; those done within 24 hours of a PI boundary; those in process "
+            "at the end of each PI (the Flow Load at the end).",
+            f"5. To compare with Jira: take a PI and a team in {METRIC_ITEMS}, then search Jira for status CHANGED TO \"<end status>\" "
             f'DURING (\"<start>\", \"<end>\"). VelocityCheck explains the differences. Dates are UTC; '
-            "the End of an iteration is excluded.",
+            "the End of a PI is excluded.",
             f"6. Most \"not computable\" come from {STATUS_RULES}: no status with IsStart = 1, or none in the category Wait. Correct it in "
             f'{WORKFLOWS} or {CONFIG}, then click "{COMPUTE_CAPTION}" and "{DRAW_CAPTION}": no new extraction.',
-            f"7. {ITEMFLOW}: one row per ticket, with Account (every ticket is in one account), DoneIteration and WhyNotInFlowTime.",
+            f"7. {ITEMFLOW}: one row per ticket, with Account (every ticket is in one account), DonePI and WhyNotInFlowTime.",
         ]),
         ("When something stops", [
             'A status that starts with "Stopped" gives the error and its code (J2D-...): give the code to the support. '

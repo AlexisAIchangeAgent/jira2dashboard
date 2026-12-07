@@ -7,8 +7,10 @@ Option Explicit
 '                                 Flow Efficiency or Flow Load (AL, 2026-11-22: "flow metrics are still not computable")
 '   No Wait status                no status of StatusRules is Wait: Flow Efficiency is not computable
 '   FeatureTypes matches no ticket  tickets read and none of a type of FeatureTypes (a type named otherwise in Jira): the ART has nothing to count
-'   Done outside the iterations   tickets whose DoneUtc falls in no iteration of the sheet Iterations (no metric counts them)
-'   PIs without dates             PIs of the sheet PIs with no Start and no End: left out of the metrics (AL, 2026-11-25)
+'   No PI read                    the first row of the sheet PIs lacks PI, Start or End: no PI is read (AL, 2026-12-06: never a stop)
+'   No PI with dates              no PI of good dates: every figure per PI is a gap
+'   Done outside the PIs          tickets whose DoneUtc falls in no PI of good dates (no metric counts them)
+'   PIs left out                  rows of the sheet PIs whose dates cannot be read, with why (modFlowBuild.PiProblem): left out of the metrics
 '   Statuses not in Workflows     statuses of the history that the sheet Workflows lacks (category Unclassified: the Flow
 '                                 Efficiency is not computable and the Done of the ticket is not known)
 ' Started in the second of the backlog entry   tickets without a StartUtc that entered a start status in the same second as their last
@@ -40,9 +42,9 @@ Public Function HealthFields(ByVal wb As Object) As String
     Set kinds = KindsWithTickets(wb)
     Set starts = CreateObject("Scripting.Dictionary")
     ruled = RuleFacts(wb, starts, waitFound)
-    found = found & NoStartStatus(kinds, starts, ruled) & NoWaitStatus(kinds, waitFound, ruled) & NoFeature(wb) & OutsideIterations(wb) & _
-            PisWithoutDates(wb) & UnclassifiedStatuses(wb) & UnknownStatuses(wb) & EmptyFields(wb) & SameSecondStarts(wb) & AsOfBeforeData(wb) & _
-            VelocityCheckGap(wb) & ReconciliationFindings(wb) & CellsInError(wb)
+    found = found & NoStartStatus(kinds, starts, ruled) & NoWaitStatus(kinds, waitFound, ruled) & NoFeature(wb) & NoPiRead(wb) & _
+            NoDatedPi(wb) & OutsidePis(wb) & PisLeftOut(wb) & UnclassifiedStatuses(wb) & UnknownStatuses(wb) & EmptyFields(wb) & _
+            SameSecondStarts(wb) & AsOfBeforeData(wb) & VelocityCheckGap(wb) & ReconciliationFindings(wb) & CellsInError(wb)
     LogEnd "health"
     HealthFields = found
     Exit Function
@@ -86,10 +88,10 @@ Private Function IsDoneDate(ByVal v As Variant) As Boolean
     IsDoneDate = IsNumeric(v)
 End Function
 
-Private Function InAnIteration(ByVal serial As Double, ByVal starts As Collection, ByVal ends As Collection) As Boolean
+Private Function InAPeriod(ByVal serial As Double, ByVal starts As Collection, ByVal ends As Collection) As Boolean
     Dim k As Long
     For k = 1 To starts.Count
-        If serial >= starts(k) And serial < ends(k) Then InAnIteration = True: Exit Function
+        If serial >= starts(k) And serial < ends(k) Then InAPeriod = True: Exit Function
     Next k
 End Function
 
@@ -292,46 +294,68 @@ Private Function NoFeature(ByVal wb As Object) As String
                 "): type the name of the Feature type of Jira in " & SheetName("Config")
 End Function
 
-Private Function OutsideIterations(ByVal wb As Object) As String
-    Dim done As Variant, starts As New Collection, ends As New Collection, row As Variant, s As Variant, e As Variant
-    Dim r As Long, nDone As Long, nOut As Long
-    If Not SheetExists(wb, "Iterations") Then Exit Function
+Private Function NoPiRead(ByVal wb As Object) As String
+    ' The first row of the sheet PIs lacks PI, Start or End: no PI is read (modFlowBuild.ReadPis), so every figure per PI is a gap. An empty first
+    ' row says nothing here: NoDatedPi says it. Python: flow/health.no_pi_read.
+    Dim found As String
+    If Not SheetExists(wb, "PIs") Then Exit Function
+    If PisHeaderRight(wb.Worksheets(SheetName("PIs")), found) Or Len(found) = 0 Then Exit Function
+    Cov "HLT72"
+    NoPiRead = " | No PI read: the first row of " & SheetName("PIs") & " must hold PI, Start, End (found: " & found & ")"
+End Function
+
+Private Function NoDatedPi(ByVal wb As Object) As String
+    ' No PI of good dates while the first row is right (NoPiRead says it otherwise): every figure per PI is a gap, nothing stops (AL, 2026-12-06).
+    ' Python: flow/health.no_dated_pi.
+    If Not SheetExists(wb, "PIs") Then Exit Function
+    If Len(NoPiRead(wb)) > 0 Then Exit Function
+    If ReadPis(wb.Worksheets(SheetName("PIs")), New Collection).Count > 0 Then Exit Function
+    Cov "HLT73"
+    NoDatedPi = " | No PI with dates in " & SheetName("PIs") & ": every figure per PI is a gap; type each PI with its Start and End"
+End Function
+
+Private Function OutsidePis(ByVal wb As Object) As String
+    ' The done tickets that no PI of good dates holds (no metric counts them); nothing without such a PI (NoDatedPi says it). Python:
+    ' flow/health.outside_pis.
+    Dim done As Variant, starts As New Collection, ends As New Collection, q As Variant, r As Long, nDone As Long, nOut As Long
+    If Not SheetExists(wb, "PIs") Then Exit Function
+    For Each q In ReadPis(wb.Worksheets(SheetName("PIs")), New Collection)
+        starts.Add q(1): ends.Add q(2)
+    Next q
+    If starts.Count = 0 Then Exit Function
     done = ColumnValues(TableOf(wb, "ItemFlow"), "DoneUtc")
     If IsEmpty(done) Then Exit Function
-    For Each row In ReadTable(wb.Worksheets(SheetName("Iterations")))
-        s = SerialOf(row("Start")): e = SerialOf(row("End"))
-        If Not IsEmpty(s) And Not IsEmpty(e) Then starts.Add s: ends.Add e
-    Next row
     For r = 1 To UBound(done, 1)
         If IsDoneDate(done(r, 1)) Then
             nDone = nDone + 1
-            If Not InAnIteration(CDbl(done(r, 1)), starts, ends) Then nOut = nOut + 1
+            If Not InAPeriod(CDbl(done(r, 1)), starts, ends) Then nOut = nOut + 1
         End If
     Next r
     If nOut > 0 Then
         Cov "HLT03"
-        OutsideIterations = " | Done outside the iterations: " & nOut & " of " & nDone & " done tickets (no metric counts them): " & _
-                            "add iterations to " & SheetName("Iterations")
+        OutsidePis = " | Done outside the PIs: " & nOut & " of " & nDone & " done tickets (no metric counts them): " & "add PIs to " & SheetName("PIs")
     End If
 End Function
 
-Private Function PisWithoutDates(ByVal wb As Object) As String
-    ' The PIs of the sheet PIs with no Start and no End (modParams.PiWithoutDates), each once, in the order of the sheet: the metrics leave them out.
-    Dim row As Variant, seen As Object, names As String, n As Long, name As String
+Private Function PisLeftOut(ByVal wb As Object) As String
+    ' The rows of the sheet PIs left out of the metrics with why (modFlowBuild.ReadPis), each once, in the order of the sheet. Python:
+    ' flow/health.pis_left_out.
+    Dim leftOut As New Collection, q As Variant, seen As Object, names As String, n As Long, item As String
     If Not SheetExists(wb, "PIs") Then Exit Function
+    ReadPis wb.Worksheets(SheetName("PIs")), leftOut
     Set seen = CreateObject("Scripting.Dictionary")
-    For Each row In ReadTable(wb.Worksheets(SheetName("PIs")))
-        name = TrimWhite(CStr(row("PI") & ""))
-        If Len(name) > 0 And PiWithoutDates(row("Start"), row("End")) And Not seen.Exists(name) Then
-            seen(name) = True
+    For Each q In leftOut
+        item = CStr(q(0)) & ": " & CStr(q(1))
+        If Not seen.Exists(item) Then
+            seen(item) = True
             n = n + 1
-            If n <= MAX_NAMES Then names = names & IIf(Len(names) > 0, ", ", "") & name
+            If n <= MAX_NAMES Then names = names & IIf(Len(names) > 0, ", ", "") & item
         End If
-    Next row
+    Next q
     If n > 0 Then
         Cov "HLT70"
-        PisWithoutDates = " | PIs without dates: " & n & " (" & names & IIf(n > MAX_NAMES, ", ...", "") & _
-                          "): left out of the metrics, type their Start and End in " & SheetName("PIs")
+        PisLeftOut = " | PIs left out: " & n & " (" & names & IIf(n > MAX_NAMES, ", ...", "") & _
+                     "): type whole days such as 2026-10-05 as Start and End in " & SheetName("PIs")
     End If
 End Function
 
@@ -481,7 +505,7 @@ Private Function CellsInError(ByVal wb As Object) As String
     ' Table.Column x n, for the first columns of the flow tables that hold an Excel error (the charts' own #N/A are gaps on purpose
     ' and are not read here). A column with an error is a formula that fails on the data.
     Dim name As Variant, lo As Object, col As Object, n As Double, found As String, columns As Long, shown As Long
-    For Each name In Array("StatusIntervals", "ItemFlow", "DailyLoad", "Metrics", "IterationFeatures", "PIMetrics", "PIStatusTime", "VelocityCheck", "FlowTimeCheck", "FlowEfficiencyCheck", "FlowLoadCheck", "FlowDistCheck", "PIIntervals", "DataChecks", "FillRates", "IssueLinks")
+    For Each name In Array("StatusIntervals", "ItemFlow", "DailyLoad", "Metrics", "PIMetrics", "PIStatusTime", "VelocityCheck", "FlowTimeCheck", "FlowEfficiencyCheck", "FlowLoadCheck", "FlowDistCheck", "PIIntervals", "DataChecks", "FillRates", "IssueLinks")
         Set lo = TableOf(wb, CStr(name))
         If Not lo Is Nothing Then
             If Not lo.DataBodyRange Is Nothing Then

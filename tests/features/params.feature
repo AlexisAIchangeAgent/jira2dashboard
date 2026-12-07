@@ -71,7 +71,6 @@ Fonctionnalité: Paramètres écrits dans le classeur
     Exemples:
       | feuille      | fichier          |
       | Config       | config.md        |
-      | Iterations      | iterations.md       |
       | PIs          | pis.md           |
       | Workflows    | workflows.md     |
       | Transitions  | transitions.md   |

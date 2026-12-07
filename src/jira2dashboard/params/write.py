@@ -11,16 +11,13 @@ XL_VALIDATE_LIST, XL_VALIDATE_DATE, XL_VALID_ALERT_STOP, XL_BETWEEN = 3, 4, 1, 1
 XL_SPINNER = 9
 
 
-# Iterations and PIs are typed at the client: an Example column (D, next to Iteration-label | Start | End) shows the form of each
+# The PIs are typed at the client: an Example column (D, next to PI | Start | End) shows the form of each
 # value. The readers (VBA ReadTable, standalone params_book) find columns by name and skip a row with no first cell,
 # so these notes are never read as data.
 EXAMPLES = {
-    "Iterations": ("Iteration-label: PI#01-2026 It1 (the name of one iteration, the label of the charts)",
-                   "Start: 2026-10-05 (a date, included)",
-                   "End: 2026-10-26 (a date, excluded: 3 weeks later, the day the next iteration starts)"),
     "PIs": ("PI: PI#01-2026 (the value of the PI field of Jira)",
             "Start: 2026-10-05 (a date, included)",
-            "End: 2027-02-08 (a date, excluded: a PI of 18 weeks holds 6 iterations of 3 weeks)"),
+            "End: 2027-02-08 (a date, excluded: the day the next PI starts)"),
 }
 
 
@@ -55,7 +52,7 @@ def _headers(ws) -> list[str]:
 def write_controls(wb) -> None:
     """The controls of params/controls.py on the parameter sheets of the delivered workbook (AL, 2026-11-29): a check box in the cell of each
     yes/no parameter, a drop-down list for the closed lists, a date validation and three arrows for AsOf, a date validation on the Start and
-    End of Iterations and PIs. The rows are found by their parameter name and the columns by their header, as the readers find them."""
+    End of PIs. The rows are found by their parameter name and the columns by their header, as the readers find them."""
     separator = wb.Application.International[XL_LIST_SEPARATOR - 1]
     ws = wb.Worksheets(S.of("Config"))
     headers = _headers(ws)

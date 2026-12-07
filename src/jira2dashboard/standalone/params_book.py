@@ -1,11 +1,12 @@
 """The parameters of a filled workbook, read as a file (no Excel): what the Python extraction needs.
 
-The sheets Config, Projects, Iterations, PIs, Workflows and Transitions are read by header name, so a workbook built
+The sheets Config, PIs, Workflows and Transitions are read by header name, so a workbook built
 before a column was added still works (Config without Example or Mandatory, as the VBA accepts). Cells are brought to
 the form of params/*.md: text trimmed like a pasted value, dates as ISO text (a date typed in Excel is a serial
 number), the Workflows numbers as whole numbers. Then the rules shared with params/*.md are applied
 (params.model.shape_problems), and those of the VBA for Config: defaults for an empty value, the mandatory values
-(error 608 of the VBA), a readable AsOf (604), at least one iteration (703).
+(error 608 of the VBA), a readable AsOf (604). Nothing about the PIs stops a run (AL, 2026-12-06): a PI whose dates cannot be read is
+left out of the metrics and a health field says why (CheckSettings.left_out_pis).
 """
 import datetime as dt
 import re
@@ -15,14 +16,14 @@ from pathlib import Path
 from jira2dashboard import sheet_names as S
 from jira2dashboard.flow.checks import FIELD_PARAMETERS, CheckSettings, Moves
 from jira2dashboard.flow.jira_workflows import JiraWorkflows
-from jira2dashboard.flow.model import Iteration, Rules
+from jira2dashboard.flow.model import Iteration, Rules, periods
 from jira2dashboard.params.model import (CONFIG_PARAMETERS, SPECS, ParamSheet, ParamsError, _parse_moment,
                                          shape_problems)
 from jira2dashboard.standalone.xlsx_read import read_sheets
 
-SHEETS = ("Config", "Iterations", "PIs", "Workflows", "Transitions")
+SHEETS = ("Config", "PIs", "Workflows", "Transitions")
 OPTIONAL = {("Config", "Example"), ("Config", "Mandatory"), ("Config", "Description")}
-DATE_COLUMNS = {("Iterations", "Start"), ("Iterations", "End"), ("PIs", "Start"), ("PIs", "End")}
+DATE_COLUMNS = {("PIs", "Start"), ("PIs", "End")}
 EPOCH = dt.datetime(1899, 12, 30)
 WHITE = " \t\r\n "                                # what the VBA TrimWhite removes around a pasted value
 YES = ("yes", "oui", "true", "vrai", "1")             # modParams.IsYes
@@ -80,6 +81,8 @@ def _cell(spec, column: str, value, parameter: str | None):
 def sheet_from_grid(spec, grid: list[list], problems: list[str]) -> ParamSheet:
     """The rows of a sheet as a ParamSheet with the columns of `spec`, found by header name."""
     header = [text(h) for h in (grid[0] if grid else [])]
+    if spec.name == "PIs" and not all(column in header for column in spec.columns):
+        return ParamSheet(spec.name, tuple(h or "" for h in header), ())       # no PI read: the health field names the headers found (AL, 2026-12-06)
     positions = []
     for column in spec.columns:
         if column in header:
@@ -180,7 +183,7 @@ class RunSettings:
     as_of: dt.datetime | None          # None = AsOf empty and no moment kept: the extraction takes the clock of Jira (AL, 2026-11-29)
     mode: str                          # FlowLoadMode, A or B
     predictability_mode: str           # PredictabilityMode, A or B (Feature Predictability: the commitment only, or also the added)
-    iterations: list[Iteration]
+    periods: list[Iteration]           # the PIs of good dates, in their order (model.periods): the period of every metric
     rules: Rules
     moves: Moves
     checks: CheckSettings
@@ -201,7 +204,7 @@ def moment_text(moment: dt.datetime) -> str:
 
 
 def run_settings(sheets: list[ParamSheet], required: tuple[str, ...] | None = None, kept: str | None = None) -> RunSettings:
-    """What a run needs. Raises ParamsError with the message of the VBA when a mandatory value or an iteration is missing. `required`: the
+    """What a run needs. Raises ParamsError with the message of the VBA when a mandatory value is missing. `required`: the
     mandatory parameters to check (default every one: the extraction); compute checks those of the metrics only (modActions.COMPUTE_PARAMETERS).
     An empty AsOf takes `kept`, the moment the extraction used (J2D_AsOfUsed); without it `as_of` is None: the extraction takes the clock of Jira."""
     by_name = {s.name: s for s in sheets}
@@ -209,11 +212,8 @@ def run_settings(sheets: list[ParamSheet], required: tuple[str, ...] | None = No
     missing = [name for name in missing_mandatory(config) if required is None or name in required]
     if missing:
         raise ParamsError(f"Fill these values of the sheet {S.of('Config')} first (Mandatory = True): {', '.join(missing)}", "J2D-CFG-002")
-    iterations = [Iteration(name, _parse_moment(start), _parse_moment(end)) for name, start, end in by_name["Iterations"].rows]
-    if not iterations:
-        raise ParamsError(f"Sheet {S.of('Iterations')} has no iteration: type the iterations (Iteration-label | Start | End) to compute",
-                          "J2D-CFG-012")
     values = config_values(config)
+    checks = CheckSettings.from_params(sheets)
     as_of = _parse_moment(values["AsOf"] or kept or "")
     connection = Connection(
         base_url=values["BaseUrl"], email=values["Email"], token=values["ApiToken"],
@@ -224,6 +224,6 @@ def run_settings(sheets: list[ParamSheet], required: tuple[str, ...] | None = No
         sheets=sheets, connection=connection, filter=values["Filter"], work_type_field=values["WorkTypeField"],
         fields={name: values[name] for name in FIELD_PARAMETERS}, blocks_link_type=values["BlocksLinkType"],
         as_of=as_of, mode=values["FlowLoadMode"].strip().upper(),
-        predictability_mode=values["PredictabilityMode"].strip().upper(), iterations=iterations,
-        rules=Rules.from_params(sheets), moves=Moves.from_params(sheets), checks=CheckSettings.from_params(sheets),
+        predictability_mode=values["PredictabilityMode"].strip().upper(), periods=periods(checks.pis),
+        rules=Rules.from_params(sheets), moves=Moves.from_params(sheets), checks=checks,
         project_admin=is_yes(values["IsUserProjectAdmin"]))

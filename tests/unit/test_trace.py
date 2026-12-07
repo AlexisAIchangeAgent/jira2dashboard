@@ -1,21 +1,20 @@
-"""The trace of a ticket (flow/trace.py): in which iteration and PI it was done, in which account of the population it sits, why it is not in
-the Flow Time, how far its end is from an iteration boundary (AL, 2026-11-18: "c'est de la comptabilité", every ticket in exactly one account).
+"""The trace of a ticket (flow/trace.py): in which PI it was done, in which account of the population it sits, why it is not in the Flow Time,
+how far its end is from a PI boundary (AL, 2026-11-18: "c'est de la comptabilité", every ticket in exactly one account; 2026-12-06: per PI).
 
-Every expected figure is typed by hand from the small tickets below (iterations I1 = 05-01 .. 05-11 and I2 = 05-11 .. 05-21, End excluded; PI P1 =
-05-01 .. 06-01), with the Feature workflow of params/workflows.md (Nouveau, En analyse = start, ..., Terminé = end, Annulé = removed).
+Every expected figure is typed by hand from the small tickets below (the periods, PIs of good dates: I1 = 05-01 .. 05-11 and I2 = 05-11 .. 05-21,
+End excluded), with the Feature workflow of params/workflows.md (Nouveau, En analyse = start, ..., Terminé = end, Annulé = removed).
 """
 import datetime as dt
 
 import pytest
 
 from jira2dashboard.flow.itemflow import item_flow
-from jira2dashboard.flow.model import Change, FlowIssue, Iteration, Rules, StatusRule
+from jira2dashboard.flow.model import Change, FlowIssue, Iteration, Rules, StatusRule, periods
 from jira2dashboard.flow.trace import (ACCOUNT_COUNTED, ACCOUNT_OPEN, ACCOUNT_OUTSIDE, ACCOUNT_REMOVED, ACCOUNTS, MetricItems,
                                        Trace, metric_items, trace)
 
 I1 = Iteration("I1", dt.datetime(2025, 5, 1), dt.datetime(2025, 5, 11))
 I2 = Iteration("I2", dt.datetime(2025, 5, 11), dt.datetime(2025, 5, 21))
-PIS = {"P1": (dt.datetime(2025, 5, 1), dt.datetime(2025, 6, 1)), "P2": (None, None)}          # a PI of the sheet without dates matches nothing
 RULES = Rules.from_params()
 AS_OF = dt.datetime(2025, 12, 1)
 
@@ -35,7 +34,7 @@ def ticket(key, moves, team="ART"):
 
 
 def traced(item):
-    return trace(item, [I1, I2], PIS)
+    return trace(item, [I1, I2])
 
 
 def test_the_accounts_are_four_and_named_once():
@@ -43,44 +42,52 @@ def test_the_accounts_are_four_and_named_once():
     assert len(set(ACCOUNTS)) == 4
 
 
-def test_a_ticket_done_in_an_iteration_is_counted_with_its_iteration_and_pi():
+def test_a_ticket_done_in_a_pi_is_counted_with_its_pi():
     got = traced(ticket("A-1", [("2025-05-02T00:00", "En analyse"), ("2025-05-06T12:00", "Terminé")]))
-    assert got == Trace("I1", day("2025-05-01"), day("2025-05-11"), "P1", ACCOUNT_COUNTED, "", 4.5 * 24)
+    assert got == Trace("I1", day("2025-05-01"), day("2025-05-11"), ACCOUNT_COUNTED, "", 4.5 * 24)
     # nearest boundary: the start of I1 (05-01) is 5.5 days away, the end of I1 and the start of I2 (05-11) are 4.5 days away
 
 
-def test_the_end_of_an_iteration_is_excluded_and_the_next_one_starts_there():
+def test_the_end_of_a_pi_is_excluded_and_the_next_one_starts_there():
     got = traced(ticket("A-2", [("2025-05-02T00:00", "En analyse"), ("2025-05-11T00:00", "Terminé")]))
-    assert (got.done_iteration, got.account, got.boundary_hours) == ("I2", ACCOUNT_COUNTED, 0.0)
+    assert (got.done_pi, got.account, got.boundary_hours) == ("I2", ACCOUNT_COUNTED, 0.0)
 
 
-def test_a_ticket_done_after_every_iteration_is_in_the_account_outside_and_has_no_iteration():
+def test_a_ticket_done_after_every_pi_is_in_the_account_outside_and_has_no_pi():
     got = traced(ticket("A-3", [("2025-05-02T00:00", "En analyse"), ("2025-05-25T00:00", "Terminé")]))
-    assert (got.done_iteration, got.start, got.end, got.done_pi, got.account) == ("", None, None, "P1", ACCOUNT_OUTSIDE)    # in the PI, not in an iteration
+    assert (got.done_pi, got.start, got.end, got.account) == ("", None, None, ACCOUNT_OUTSIDE)
     assert got.boundary_hours == 4 * 24                                                  # 05-25 is 4 days after the end of I2 (05-21)
 
 
 def test_the_pi_of_a_done_ticket_is_the_first_by_start_that_holds_it():
-    """AL, 2026-11-25: the PIs come by Start (the order of PIMetrics, whose first window holding DoneUtc is ItemFlow.DonePI), not by the sheet."""
+    """AL, 2026-11-25: the PIs come by Start (model.periods, the order of Metrics, whose first window holding DoneUtc is ItemFlow.DonePI), not by
+    the sheet: two PIs that overlap give the first by Start."""
     item = ticket("A-9", [("2025-05-02T00:00", "En analyse"), ("2025-05-06T12:00", "Terminé")])
     overlapping = {"Wide": (day("2025-05-03"), day("2025-07-01")), "Early": (day("2025-04-01"), day("2025-06-01"))}
-    assert trace(item, [I1, I2], overlapping).done_pi == "Early"
+    assert [p.name for p in periods(overlapping)] == ["Early", "Wide"]
+    assert trace(item, periods(overlapping)).done_pi == "Early"
+
+
+def test_without_a_pi_of_good_dates_a_done_ticket_is_outside_and_has_no_boundary():
+    """AL, 2026-12-06: no PI with dates stops nothing; every done ticket is then done outside the PIs, and ItemFlow.BoundaryHours is empty."""
+    got = trace(ticket("A-5", [("2025-05-02T00:00", "En analyse"), ("2025-05-06T00:00", "Terminé")]), [])
+    assert got == Trace("", None, None, ACCOUNT_OUTSIDE, "", None)
 
 
 def test_a_ticket_done_before_every_pi_has_no_pi():
     got = traced(ticket("A-4", [("2025-03-02T00:00", "En analyse"), ("2025-03-05T00:00", "Terminé")]))
-    assert (got.done_iteration, got.done_pi, got.account) == ("", "", ACCOUNT_OUTSIDE)
+    assert (got.done_pi, got.account) == ("", ACCOUNT_OUTSIDE)
 
 
 def test_a_ticket_of_a_team_project_is_counted_like_a_feature():
     got = traced(ticket("S-1", [("2025-05-02T00:00", "En analyse"), ("2025-05-06T00:00", "Terminé")], team="TTT"))
-    assert (got.done_iteration, got.account) == ("I1", ACCOUNT_COUNTED)
+    assert (got.done_pi, got.account) == ("I1", ACCOUNT_COUNTED)
 
 
 def test_open_removed_and_never_started_tickets():
-    assert traced(ticket("O-1", [("2025-05-02T00:00", "En analyse")])) == Trace("", None, None, "", ACCOUNT_OPEN, "", None)
+    assert traced(ticket("O-1", [("2025-05-02T00:00", "En analyse")])) == Trace("", None, None, ACCOUNT_OPEN, "", None)
     removed = traced(ticket("R-1", [("2025-05-02T00:00", "En analyse"), ("2025-05-03T00:00", "Annulé")]))
-    assert (removed.account, removed.done_iteration, removed.boundary_hours) == (ACCOUNT_REMOVED, "", None)
+    assert (removed.account, removed.done_pi, removed.boundary_hours) == (ACCOUNT_REMOVED, "", None)
 
 
 def test_why_a_done_ticket_is_not_in_the_flow_time():
@@ -123,7 +130,7 @@ def test_the_four_accounts_make_a_partition_of_any_population():
 # --- the lists behind the figures (sheet MetricItems) --------------------------------------------------------------------------------
 
 def lists(*items):
-    return metric_items(list(items), [I1, I2], PIS)
+    return metric_items(list(items), [I1, I2])
 
 
 def population():
@@ -137,7 +144,7 @@ def population():
             ticket("O-1", [("2025-05-02T00:00", "En analyse")])]
 
 
-def test_the_list_behind_the_velocity_has_one_line_per_ticket_done_in_an_iteration_with_the_flow_time_verdict():
+def test_the_list_behind_the_velocity_has_one_line_per_ticket_done_in_a_pi_with_the_flow_time_verdict():
     got = lists(*population()).done
     s1, e1, s2, e2 = day("2025-05-01"), day("2025-05-11"), day("2025-05-11"), day("2025-05-21")
     # ActiveDays: the days in an Active status from StartUtc to DoneUtc (En analyse, En développement); W-2 was 1 day in Terminé between (not active)
@@ -181,7 +188,7 @@ def test_the_position_of_a_column_of_a_list_follows_the_widths_of_the_blocks_bef
     from jira2dashboard.flow import reconciliation as R
     widths = [len(b) for b in F.METRICITEMS_BLOCKS]
     assert widths == [14, 6, 5, 6]
-    assert F.metricitems_column(3, "Iteration") == 29 and F.metricitems_cell(3, "Iteration") == "MetricItems_from_excel!$AC$3#"
+    assert F.metricitems_column(3, "PI") == 29 and F.metricitems_cell(3, "PI") == "MetricItems_from_excel!$AC$3#"
     assert F.RECONCILIATION_FORMULAS[R.FLOW_LOAD_LIST][1] == '=IF(MetricItems_from_excel!$AC$3="",0,ROWS(MetricItems_from_excel!$AC$3#))'
     assert [text != "" for _name, text in F.METRICITEMS_AT_END] == [True] + [False] * 5     # one spill from the first column
     assert [F.metricitems_column(0, "Key"), F.metricitems_column(1, "Key"), F.metricitems_column(2, "Key")] == [5, 16, 23]
@@ -189,7 +196,7 @@ def test_the_position_of_a_column_of_a_list_follows_the_widths_of_the_blocks_bef
     assert F.RECONCILIATION_FORMULAS[R.CUTOFF][1] == '=COUNTIF(MetricItems_from_excel!$W$3#,"?*")'        # the Key of the cut-off list
 
 
-def test_the_first_list_is_sorted_by_the_start_of_the_iteration_before_the_team():
+def test_the_first_list_is_sorted_by_the_start_of_the_pi_before_the_team():
     late_a = ticket("Z-1", [("2025-05-12T00:00", "En analyse"), ("2025-05-13T00:00", "Terminé")], team="AAA")      # I2, a team that sorts first
     early_z = ticket("Z-2", [("2025-05-02T00:00", "En analyse"), ("2025-05-03T00:00", "Terminé")], team="ZZZ")     # I1, a team that sorts last
     assert [(r[0], r[3], r[4]) for r in lists(late_a, early_z).done] == [("I1", "ZZZ", "Z-2"), ("I2", "AAA", "Z-1")]

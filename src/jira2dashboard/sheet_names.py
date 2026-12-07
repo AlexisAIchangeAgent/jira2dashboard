@@ -2,7 +2,7 @@
 
 | Suffix        | What the sheet is                                                                           |
 |---------------|---------------------------------------------------------------------------------------------|
-| `_from_user`  | typed by the person: the parameters (Config, Iterations, PIs, Workflows...)                  |
+| `_from_user`  | typed by the person: the parameters (Config, PIs, Workflows, Transitions)                    |
 | `_from_Jira`  | filled with what the Jira API answered: the tickets, their status history, the links, the   |
 |               | proposals of "Read the Jira configuration"                                                  |
 | `_from_excel` | calculated or drawn by Excel formulas and macros (the flow metrics, the charts), or written  |
@@ -18,11 +18,11 @@ FROM_EXCEL = "_from_excel"
 
 SUFFIX = {"user": FROM_USER, "jira": FROM_JIRA, "excel": FROM_EXCEL}
 
-USER = ("Config", "Iterations", "PIs", "Workflows", "Transitions")
+USER = ("Config", "PIs", "Workflows", "Transitions")
 JIRA = ("Issues", "StatusIntervals", "IssueLinks", "JiraIssueTypes", "JiraStatuses", "JiraWorkflows", "JiraTransitions",
-        "JiraFields", "JiraProjectWorkflows", "JiraProjectFields", "JiraFieldUsage", "JiraSprints", "JiraLinkTypes", "JiraStatusCatalog", "Changelog", "PIIntervals")
+        "JiraFields", "JiraProjectWorkflows", "JiraProjectFields", "JiraFieldUsage", "JiraLinkTypes", "JiraStatusCatalog", "Changelog", "PIIntervals")
 EXCEL = ("Dashboard", "Charts", "Manual", "ErrorCodes", "Steps", "StatusRules", "ItemFlow", "DailyLoad", "Metrics", "PIMetrics",
-         "PIStatusTime", "VelocityCheck", "FlowTimeCheck", "FlowEfficiencyCheck", "FlowLoadCheck", "FlowDistCheck", "MetricItems", "Reconciliation", "IterationFeatures", "IterationCharts", "DataChecks", "FillRates", "Controls", "ChartData", "FlowFormulas", "ChartSpec", "ChecksSpec", "RawTypesSpec",
+         "PIStatusTime", "VelocityCheck", "FlowTimeCheck", "FlowEfficiencyCheck", "FlowLoadCheck", "FlowDistCheck", "MetricItems", "Reconciliation", "DataChecks", "FillRates", "Controls", "ChartData", "FlowFormulas", "ChartSpec", "ChecksSpec", "RawTypesSpec",
          "Run", "Errors")                  # Run and Errors: the sheets of the Python path only
 
 

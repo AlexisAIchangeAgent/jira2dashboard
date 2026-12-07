@@ -1,15 +1,14 @@
-"""The Example column written next to Iteration-label | Start | End (sheets Iterations and PIs): pure checks, no Excel."""
+"""The Example column written next to PI | Start | End (sheet PIs): pure checks, no Excel."""
 import datetime as dt
 import re
 
 from jira2dashboard.params.write import EXAMPLES
 
 
-def test_iterations_and_pis_have_one_example_per_column():
-    assert set(EXAMPLES) == {"Iterations", "PIs"}
+def test_the_pis_have_one_example_per_column():
+    assert set(EXAMPLES) == {"PIs"}
     assert all(len(lines) == 3 for lines in EXAMPLES.values())
-    for lines, labels in ((EXAMPLES["Iterations"], ("Iteration-label:", "Start:", "End:")), (EXAMPLES["PIs"], ("PI:", "Start:", "End:"))):
-        assert all(line.startswith(label) for line, label in zip(lines, labels))
+    assert all(line.startswith(label) for line, label in zip(EXAMPLES["PIs"], ("PI:", "Start:", "End:")))
 
 
 def test_the_example_dates_are_real_dates_and_the_end_follows_the_start():

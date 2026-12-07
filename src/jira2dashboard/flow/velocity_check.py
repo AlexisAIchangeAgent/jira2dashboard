@@ -38,7 +38,7 @@ class VelocityCheck:
         return velocity_reason(self.velocity, self.created_done, self.reopened_later)
 
 
-NO_ITEM = "no item done in the iteration"
+NO_ITEM = "no item done in the PI"
 CREATED_DONE = " created in an end status (no status change in the changelog)"
 REOPENED = " closed then reopened (a change into an end status that is not a delivery)"
 

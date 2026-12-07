@@ -1,7 +1,7 @@
 """Extract Jira and compute the flow metrics with Python only, without the VBA: writes jira2dashboard.xlsx.
 
-1. Reads the parameter sheets of the filled workbook (Config, Projects, Iterations, PIs, Workflows, Transitions) as a
-   file, without Excel: save the workbook in Excel first. The mandatory values of Config must be filled.
+1. Reads the parameter sheets of the filled workbook (Config, PIs, Workflows, Transitions) as a file, without Excel: save
+   the workbook in Excel first. The mandatory values of Config must be filled; nothing about the PIs stops it.
 2. Finds the proxy (ProxyServer, or the Windows settings when it is empty), then reads Jira with WinHTTP, as the VBA
    does: the search of the projects (and Filter), page after page, then the changelogs.
 3. Computes the data and the results with the Python reference: Issues, StatusIntervals, IssueLinks, ItemFlow,
@@ -38,7 +38,8 @@ from jira2dashboard.params.model import ParamsError
 from jira2dashboard.paths import RELEASE_DIR
 from jira2dashboard.standalone import jira_api as J
 from jira2dashboard.standalone import results as R
-from jira2dashboard.standalone.charts_svg import chart_pictures, iteration_chart_pictures
+from jira2dashboard.flow.metric_checks import NO_PERIOD
+from jira2dashboard.standalone.charts_svg import chart_pictures
 from jira2dashboard.standalone.http_winhttp import JiraClient, WinHttp, took
 from jira2dashboard.standalone import check as C
 from jira2dashboard.standalone import recompute
@@ -74,7 +75,7 @@ examples:
 
 COMPUTE_DOC = """Compute the flow metrics again from a filled workbook, without Jira: writes jira2dashboard-compute.xlsx (step F, the PC of development).
 
-1. Reads the parameter sheets of the workbook as they are now (Config, Projects, Iterations, PIs, Workflows, Transitions) and what the
+1. Reads the parameter sheets of the workbook as they are now (Config, PIs, Workflows, Transitions) and what the
    extraction left in it: the sheets Issues_from_Jira, Changelog_from_Jira, IssueLinks_from_Jira and the Jira sheets (JiraStatusCatalog, JiraIssueTypes, JiraWorkflows,
    JiraTransitions). The workbook is an .xlsm whose button 1. Extract from Jira ran and that was saved, or the .xlsx of run.ps1 extract.
 2. Makes the status rules and the status intervals again (never from StatusIntervals or StatusRules: a corrected sheet Workflows_from_user takes
@@ -220,8 +221,8 @@ def log_health(issues, results, settings, verdicts: list[str], rows=()) -> list[
     a WARN with its code for a setting that matches nothing (a status Jira does not know, a field empty in every ticket). `rows`: the rows of Issues."""
     config = config_values(next(sheet for sheet in settings.sheets if sheet.name == "Config"))
     filled = H.fields_filled(config, ISSUES, rows)
-    fields = health_fields(issues, results.items, settings.rules, list(settings.iterations), settings.as_of, results.velocity_check, verdicts,
-                           config["FeatureTypes"], settings.checks.undated_pis, filled)
+    fields = health_fields(issues, results.items, settings.rules, list(settings.periods), settings.as_of, results.velocity_check, verdicts,
+                           config["FeatureTypes"], settings.checks.left_out_pis, filled, settings.checks.pis_header)
     for field in fields:
         log.info("health%s", field)
         if field.startswith(H.UNKNOWN_STATUSES):
@@ -263,7 +264,7 @@ def run(args, formatter: Scrubbed, collected: Collected, sleep=time.sleep, detec
     base = J.check_base_url(c.base_url)
     jql = J.extraction_jql(settings.filter)
     fields = J.search_fields(settings.work_type_field, settings.fields)
-    log.info("END parameters: %d iterations, AsOf %s, FlowLoadMode %s%s", len(settings.iterations), as_of_shown(settings.as_of),
+    log.info("END parameters: %d PIs with dates, AsOf %s, FlowLoadMode %s%s", len(settings.periods), as_of_shown(settings.as_of),
              settings.mode, took(started))
     step = time.monotonic()
     proxy = choose_proxy(c.proxy_server, c.proxy_bypass, base, detect)
@@ -327,7 +328,7 @@ def compute(args, collected: Collected) -> Path:
     if settings.as_of is None:
         raise ParamsError(f"{S.of('Config')}: AsOf is empty and the workbook keeps no moment of an extraction: run 1. Extract from Jira (it takes "
                           "the clock of Jira), or type AsOf, a UTC date and time such as 2026-11-03 18:00", "J2D-CFG-004")
-    log.info("END parameters: %d iterations, AsOf %s, FlowLoadMode %s%s", len(settings.iterations), settings.as_of, settings.mode, took(started))
+    log.info("END parameters: %d PIs with dates, AsOf %s, FlowLoadMode %s%s", len(settings.periods), settings.as_of, settings.mode, took(started))
     step = time.monotonic()
     log.info("BEGIN sheets of the extraction")
     held = recompute.read_workbook(workbook)
@@ -379,20 +380,19 @@ def finish(args, started: float, settings, extract, catalog: dict[str, str], inf
                     ", ".join(unknown))
     types = log_column_types(extract, intervals)
     results = R.compute(extract.flow, settings)
-    first, end = R.iteration_span(settings.iterations)
-    pictures = chart_pictures(results.metrics, results.teams, [p.name for p in settings.iterations], results.loads,
-                              R.days_of(first, end), args.team, results.predictability, results.status_time,
-                              {"FlowTimeCheck": [r.cause for r in results.flow_time_check],
-                               "FlowEfficiencyCheck": [r.cause for r in results.flow_efficiency_check],
-                               "FlowLoadCheck": [r.reason for r in results.flow_load_check]})
-    feature_pictures = iteration_chart_pictures(results.iteration_features, [p.name for p in settings.iterations])
-    log.info("END results: %d items, %d metrics rows, %d charts%s", len(results.items), len(results.metrics),
-             len(pictures) + len(feature_pictures), took(step))
+    span = R.period_span(settings.periods)
+    no_period = [NO_PERIOD] * len(results.teams) if not settings.periods else None      # the Cause of the one row per team (formulas.dated)
+    pictures = chart_pictures(results.metrics, results.teams, [p.name for p in settings.periods] or [D.NO_PI], results.loads,
+                              R.days_of(*span) if span else [], args.team, results.predictability, results.status_time,
+                              {"FlowTimeCheck": no_period or [r.cause for r in results.flow_time_check],
+                               "FlowEfficiencyCheck": no_period or [r.cause for r in results.flow_efficiency_check],
+                               "FlowLoadCheck": no_period or [r.reason for r in results.flow_load_check]})
+    log.info("END results: %d items, %d metrics rows, %d charts%s", len(results.items), len(results.metrics), len(pictures), took(step))
     reconciliation = R.reconciliation_rows(results, extract.flow, settings)
     health = log_health(extract.flow, results, settings, [row[-1] for row in reconciliation], extract.rows)
     run_rows = [
         *source, ("AsOf (UTC)", settings.as_of), ("FlowLoadMode", settings.mode), ("PredictabilityMode", settings.predictability_mode),
-        ("Iterations", f"{len(settings.iterations)}: {settings.iterations[0].name} to {settings.iterations[-1].name}"),
+        ("PIs with dates", f"{len(settings.periods)}: {settings.periods[0].name} to {settings.periods[-1].name}" if settings.periods else "0"),
         ("Issues", len(extract.rows)), ("Changelog items", extract.changelog_items),
         ("Status intervals", len(intervals)), ("Blocking links", len(extract.links)),
         ("Column types", raw_types.status_field(types).removeprefix(" | Column types: ") or "every column has the type of its label"),
@@ -415,14 +415,11 @@ def finish(args, started: float, settings, extract, catalog: dict[str, str], inf
         Sheet(S.of("FlowDistCheck"), R.FLOW_DISTRIBUTION_CHECK, R.flowdistributioncheck_rows(results, settings)),
         Sheet(S.of("MetricItems"), *R.metricitems_sheet(results, settings)),
         Sheet(S.of("Reconciliation"), R.RECONCILIATION, reconciliation),
-        Sheet(S.of("IterationFeatures"), R.ITERATION_FEATURES, R.iterationfeatures_rows(results)),
-        Sheet(S.of("IterationCharts"), rows=[("The Features of the ART iteration by iteration, drawn by Python (SVG pictures).",)],
-              pictures=feature_pictures, pictures_per_row=D.CHARTS_PER_ROW),
         Sheet(S.of("DataChecks"), R.DATA_CHECKS, R.data_check_rows(results.flags, results.fill, settings.checks)),
         Sheet(S.of("FillRates"), R.FILL_RATES, R.fillrates_rows(results.fill)),
         Sheet(S.of("ItemFlow"), R.ITEMFLOW, R.itemflow_rows(results, extract.rows, R.with_jira_workflow(extract.flow, settings),
-                                                                  settings.iterations, settings.checks.pis)),
-        Sheet(S.of("DailyLoad"), R.DAILY_LOAD, R.dailyload_rows(results, first, end)),
+                                                                  settings.periods)),
+        Sheet(S.of("DailyLoad"), R.DAILY_LOAD, R.dailyload_rows(results, span)),
         Sheet(S.of("Issues"), ISSUES, extract.rows),
         Sheet(S.of("StatusIntervals"), INTERVALS_RAW, intervals),
         Sheet(S.of("PIIntervals"), PIINTERVALS_RAW, R.piinterval_rows(extract.flow)),

@@ -31,7 +31,7 @@ def sheet(sheets, name):
 
 def test_real_parameters_load_in_the_order_of_the_workbook_sheets():
     sheets = model.load_all()
-    assert [s.name for s in sheets] == ["Config", "Iterations", "PIs", "Workflows", "Transitions"]
+    assert [s.name for s in sheets] == ["Config", "PIs", "Workflows", "Transitions"]
 
 
 def test_real_parameters_have_the_documented_sizes():
@@ -150,29 +150,51 @@ def test_data_check_parameters_have_defaults_and_are_checked(params_copy):
         model.load_all(params_copy)
 
 
-def test_pis_are_empty_in_the_repo_and_checked_like_iterations(params_copy):
-    assert sheet(model.load_all(), "PIs").rows == ()
+def test_pis_are_empty_in_the_repo_and_never_refused(params_copy):
+    """AL, 2026-12-06: nothing about the PIs stops a button, so the sheet PIs has no rule that refuses a row: a row is left out of the metrics
+    (read_pis) and the health field "PIs left out" says why."""
+    pis = sheet(model.load_all(), "PIs")
+    assert pis.header == model.PI_COLUMNS == ("PI", "Start", "End") and pis.rows == ()
     path = params_copy / "pis.md"
-    rows = ["| PI#01-2026 | 2026-01-05 | 2026-03-30 |", "| PI#01-2026 | 2026-04-01 | tomorrow |",
-            "| PI#02-2026 | 2026-06-01 | 2026-05-01 |"]
-    path.write_text(path.read_text(encoding="utf-8") + "\n".join(rows) + "\n", encoding="utf-8")
-    with pytest.raises(ParamsError) as err:
-        model.load_all(params_copy)
-    text = str(err.value)
-    assert "pi 'PI#01-2026' listed twice" in text and "PIs_from_user row 2: Start and End must be dates" in text
-    assert "PIs_from_user row 3: Start must be before End" in text
+    rows = ["| PI#01-2026 | 2026-01-05 | 2026-03-30 |", "| PI#01-2026 | 2026-04-01 | tomorrow |", "| PI#02-2026 | 2026-06-01 | 2026-05-01 |",
+            "| PI#11-2027 |  |  |"]
+    path.write_text(path.read_text(encoding="utf-8") + "".join(row + chr(10) for row in rows), encoding="utf-8")
+    assert len(sheet(model.load_all(params_copy), "PIs").rows) == 4
 
 
-def test_a_pi_without_dates_is_left_out_not_refused_but_one_date_alone_is(params_copy):
-    """AL, 2026-11-25 (v0.18.2 stopped with J2D-CFG-013): a PI typed without Start and End (Rovo saw it in Jira, not its dates) must not stop the
-    metrics of the other PIs; it is left out of them and told by the health field "PIs without dates". One date without the other is a typo."""
-    path = params_copy / "pis.md"
-    base = path.read_text(encoding="utf-8")
-    path.write_text(base + "| PI#10-2026 | 2026-09-24 | 2027-01-20 |\n| PI#11-2027 |  |  |\n", encoding="utf-8")
-    assert sheet(model.load_all(params_copy), "PIs").rows == (("PI#10-2026", "2026-09-24", "2027-01-20"), ("PI#11-2027", None, None))
-    path.write_text(base + "| PI#11-2027 | 2026-09-24 |  |\n", encoding="utf-8")
-    with pytest.raises(ParamsError, match="PIs_from_user row 1: Start and End must be dates"):
-        model.load_all(params_copy)
+@pytest.mark.parametrize("start, end, why", [
+    ("2026-10-05", "2027-02-08", ""),
+    ("2026-10-05T00:00:00", "2027-02-08 00:00", ""),                     # a time of midnight is a whole day
+    (None, None, "no dates"), (" ", "", "no dates"),
+    ("05/10/2026", "08/02/2027", "not a date such as 2026-10-05"),       # a French date pasted as text
+    ("2026-10-05", "soon", "not a date such as 2026-10-05"),
+    ("2026-10-05", None, "one date only"), (None, "2027-02-08", "one date only"),
+    ("2126-10-05", "2127-02-08", "outside 2000 to 2099"), ("1999-10-05", "2027-02-08", "outside 2000 to 2099"),
+    ("2026-10-05 08:00", "2027-02-08", "a time of day"),
+    ("2027-02-08", "2026-10-05", "End not after Start"), ("2026-10-05", "2026-10-05", "End not after Start"),
+])
+def test_why_a_pi_row_is_left_out(start, end, why):
+    assert model.pi_problem(start, end) == why
+
+
+def test_the_vba_says_the_same_reasons_as_python():
+    import re
+    from jira2dashboard.paths import VBA_DIR
+    text = (VBA_DIR / "modFlowBuild.bas").read_text(encoding="ascii")
+    vba = dict(re.findall(r'Private Const (PI_[A-Z_]+) As String = "([^"]*)"', text))
+    assert vba == {name: getattr(model, name) for name in ("PI_NO_DATES", "PI_NOT_A_DATE", "PI_ONE_DATE", "PI_OUT_OF_RANGE", "PI_TIME",
+                                                           "PI_REVERSED", "PI_TWICE")}
+
+
+def test_the_pis_read_are_those_of_good_dates_and_the_others_are_left_out_with_why_in_the_order_of_the_sheet():
+    import datetime as dt
+    rows = (("PI#01-2026", "2026-01-05", "2026-03-30"), ("pi#01-2026", "2026-04-01", "2026-06-01"),      # the same name, case ignored (MATCH)
+            ("PI#02-2026", "2026-06-01", "2026-05-01"), (None, "2026-06-01", "2026-09-01"), ("  ", None, None),   # no name: not read
+            ("PI#11-2027", None, None), (" PI#03-2026 ", "2026-06-01", "2026-09-01"))
+    dated, left_out = model.read_pis(rows)
+    assert dated == {"PI#01-2026": (dt.datetime(2026, 1, 5), dt.datetime(2026, 3, 30)), "PI#03-2026": (dt.datetime(2026, 6, 1), dt.datetime(2026, 9, 1))}
+    assert left_out == (("pi#01-2026", "listed twice"), ("PI#02-2026", "End not after Start"), ("PI#11-2027", "no dates"))
+    assert model.read_pis(()) == ({}, ())
 
 
 def test_flow_parameters_default_to_mode_a_and_no_fixed_as_of_date():
@@ -207,51 +229,9 @@ def test_as_of_accepts_a_date_or_a_date_and_time(params_copy, moment):
     assert config["AsOf"] == moment
 
 
-# --- Iterations: the iterations, empty in the repo -----------------------------------------------------
-
-def test_iterations_are_empty_in_the_repo_because_the_calendar_is_the_clients():
-    iterations = sheet(model.load_all(), "Iterations")
-    assert iterations.header == ("Iteration-label", "Start", "End") and iterations.rows == ()
-
-
-def test_iteration_rows_are_checked(params_copy):
-    path = params_copy / "iterations.md"
-    path.write_text(path.read_text(encoding="utf-8") + "| I1 | 2026-10-05 | 2026-10-19 |\n| I1 | 2026-10-19 | soon |\n"
-                    "| I3 | 2026-11-02 | 2026-10-26 |\n|  | 2026-11-02 | 2026-11-16 |\n", encoding="utf-8")
-    with pytest.raises(ParamsError) as err:
-        model.load_all(params_copy)
-    text = str(err.value)
-    assert "iteration 'I1' listed twice" in text and "Iterations_from_user row 2: Start and End must be dates" in text
-    assert "Iterations_from_user row 3: Start must be before End" in text and "Iterations_from_user row 4: Iteration-label needs a name" in text
-
-
-def test_two_iterations_whose_labels_differ_only_by_case_are_one_name_twice(params_copy):
-    """Excel looks the labels up without case (SUMIFS, XLOOKUP, COUNTIFS): It1 and IT1 would mix their rows, the VBA refuses them (error 714)."""
-    path = params_copy / "iterations.md"
-    path.write_text(path.read_text(encoding="utf-8") + "| It1 | 2026-10-05 | 2026-10-19 |\n| IT1 | 2026-10-19 | 2026-11-02 |\n", encoding="utf-8")
-    with pytest.raises(ParamsError) as err:
-        model.load_all(params_copy)
-    assert "iteration 'It1' listed twice" in str(err.value)
-
-
-def test_iteration_dates_are_from_2000_to_2099(params_copy):
-    path = params_copy / "iterations.md"
-    path.write_text(path.read_text(encoding="utf-8") + "| I1 | 2126-10-05 | 2126-10-19 |\n", encoding="utf-8")
-    with pytest.raises(ParamsError) as err:
-        model.load_all(params_copy)
-    assert "Iterations_from_user row 1: Start and End must be dates from 2000 to 2099" in str(err.value)
-
-
 def test_a_moment_may_end_with_z_but_an_offset_is_refused():
     assert model._parse_moment("2026-11-03T18:00:00Z") == model._parse_moment("2026-11-03 18:00:00")
     assert model._parse_moment("2026-11-03T18:00:00+01:00") is None and model._parse_moment("2026-11-03T18:00:00.000Z") is None
-
-
-def test_valid_iteration_rows_are_accepted(params_copy):
-    path = params_copy / "iterations.md"
-    path.write_text(path.read_text(encoding="utf-8") + "| I1 | 2026-10-05 | 2026-10-19 |\n| I2 | 2026-10-19 | 2026-11-02 |\n",
-                    encoding="utf-8")
-    assert len(sheet(model.load_all(params_copy), "Iterations").rows) == 2
 
 
 def test_an_api_token_in_the_repo_is_refused(params_copy):

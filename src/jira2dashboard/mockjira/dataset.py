@@ -217,11 +217,11 @@ class Dataset:
 @dataclass(frozen=True)
 class Scenario:
     """A named case of the fake Jira (mockjira/scenarios.py): its issues, and what a client would type in the workbook for it
-    (the PIs, the iterations; the parameter sheets are in dataset.sheets)."""
+    (the PIs; the parameter sheets are in dataset.sheets)."""
     name: str
     dataset: Dataset
     pis: tuple                         # flow.model.Iteration, in order
-    iterations: tuple                  # flow.model.Iteration, in order
+    iterations: tuple                  # flow.model.Iteration, in order: the calendar the data of the scenario is laid on (no sheet)
     port: int = 8099                   # the port of its own fake Jira instance (the generic one keeps 8099)
 
 

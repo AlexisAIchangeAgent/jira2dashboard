@@ -6,7 +6,7 @@ Plays the whole scenario against the fake Jira, from one command: fake Jira, fil
 Runs, in this order, the scripts of this folder (the output of each one is in the log of this run):
   1. stop-mock.ps1           stops a fake Jira that these scripts started earlier on the port
   2. run.ps1 build           only when the workbook is missing (default out\release\jira2dashboard.xlsm)
-  3. run.ps1 mock-workbook   the copy out\manual_test\jira2dashboard4manualtest.xlsm, Config, Iterations and PIs filled
+  3. run.ps1 mock-workbook   the copy out\manual_test\jira2dashboard4manualtest.xlsm, Config and PIs filled
                              for the fake Jira (the workbook given is never changed)
   4. start-mock.ps1 -Hidden  the fake Jira with the known data anomalies, no window
   5. run.ps1 extract         the Python path, no macro: Jira -> out\manual_test\jira2dashboard.xlsx (values and charts)

@@ -39,8 +39,7 @@ def test_the_sheets_come_back_in_the_form_of_the_md_files(tmp_path):
     config = {row[0]: row[1] for row in named(sheets, "Config").rows}
     assert (config["BaseUrl"], config["Email"], config["ApiToken"], config["AsOf"]) == (
         URL, MOCK_EMAIL, MOCK_TOKEN, "2026-11-03 18:00")
-    assert named(sheets, "Iterations").rows[0] == ("I1", "2026-06-01", "2026-06-15")       # dates typed in Excel: serials
-    assert named(sheets, "PIs").rows == (("PI#01-2026", "2026-06-01", "2026-12-31"), ("PI#02-2026", "2026-06-01", "2026-12-31"))
+    assert named(sheets, "PIs").rows == (("PI#01-2026", "2026-06-01", "2026-08-31"), ("PI#02-2026", "2026-08-31", "2026-12-31"))   # serials
     md = {s.name: s for s in load_all()}
     assert config["Filter"] == "project in (TTT, AAA, EEE, FFFF, TTTT, SSSS, SSS, TETET, CCCC)"     # what the fake Jira holds
     for name in ("Workflows", "Transitions"):
@@ -52,7 +51,7 @@ def test_the_settings_of_a_run(tmp_path):
     c = settings.connection
     assert (c.base_url, c.email, c.token, c.proxy_server, c.windows_auth, c.timeout_s, c.max_retries) == (
         URL, MOCK_EMAIL, MOCK_TOKEN, "", True, 60, 4)
-    assert settings.as_of == AS_OF and settings.mode == "A" and settings.iterations == M.iterations()
+    assert settings.as_of == AS_OF and settings.mode == "A" and settings.periods == M.PIS
     assert settings.fields["StoryPointsField"] == "customfield_10016" and settings.blocks_link_type == "Blocks"
     assert settings.rules.rule("Team", "En analyse").category == ACTIVE
     assert settings.checks.ready(next(c for c in CHECKS if c.id == "DC18"))
@@ -150,11 +149,17 @@ def test_a_missing_sheet_or_column_is_named(tmp_path):
     assert "Sheet Transitions_from_user: no column From in its first row" in str(error.value)
 
 
-def test_no_iteration_stops_the_run(tmp_path):
-    def empty(sheets):
-        replace(sheets, "Iterations", Sheet(S.of("Iterations"), ("Iteration-label", "Start", "End"), []))
-    with pytest.raises(ParamsError, match="Sheet Iterations_from_user has no iteration"):
-        P.run_settings(P.read_params(book(tmp_path, change=empty)))
+def test_nothing_about_the_pis_stops_the_run(tmp_path):
+    """AL, 2026-12-06: an empty sheet PIs, a PI whose dates cannot be read or a wrong first row: the run goes on, with no period (every figure
+    per PI is a gap) or without the PI left out; the health fields say it."""
+    def sheet_of(rows, header=("PI", "Start", "End")):
+        return lambda sheets: replace(sheets, "PIs", Sheet(S.of("PIs"), header, rows))
+    empty = P.run_settings(P.read_params(book(tmp_path, change=sheet_of([]))))
+    assert (empty.periods, empty.checks.pis, empty.checks.left_out_pis) == ([], {}, ())
+    typo = P.run_settings(P.read_params(book(tmp_path, change=sheet_of([("PI-1", "05/10/2026", "2027-02-08"), ("PI-2", "2026-10-05", "2027-02-08")]))))
+    assert [p.name for p in typo.periods] == ["PI-2"] and typo.checks.left_out_pis == (("PI-1", "not a date such as 2026-10-05"),)
+    header = P.run_settings(P.read_params(book(tmp_path, change=sheet_of([("PI-2", "2026-10-05", "2027-02-08")], ("Name", "Start", "End")))))
+    assert header.periods == [] and header.checks.pis_header == ("Name", "Start", "End")
 
 
 def test_a_cell_is_read_like_a_pasted_value():
@@ -163,7 +168,7 @@ def test_a_cell_is_read_like_a_pasted_value():
     assert P.serial_to_iso(46329.75) == "2026-11-03 18:00:00" and P.serial_to_iso(46174) == "2026-06-01"
 
 
-def test_dates_of_iterations_and_pis_that_end_with_z_are_read_as_naive_utc():
+def test_dates_of_pis_that_end_with_z_are_read_as_naive_utc():
     """The check accepts a final Z (as the VBA): the run must read it as the check does, never as an aware datetime (a TypeError later)."""
     from jira2dashboard.flow.checks import CheckSettings
     from jira2dashboard.params.model import ParamSheet
@@ -172,13 +177,13 @@ def test_dates_of_iterations_and_pis_that_end_with_z_are_read_as_naive_utc():
     assert pis == {"PI#01-2026": (dt.datetime(2026, 10, 5), dt.datetime(2026, 12, 1))} and pis["PI#01-2026"][0].tzinfo is None
 
 
-def test_an_iteration_that_ends_with_z_is_read_by_the_run_as_naive_utc(tmp_path):
+def test_a_pi_that_ends_with_z_is_read_by_the_run_as_naive_utc(tmp_path):
     def change(sheets):
-        it = named(sheets, "Iterations")
-        replace(sheets, "Iterations", Sheet(it.name, it.header, [("I1", "2026-10-05T00:00:00Z", "2026-10-19Z")]))
+        pis = named(sheets, "PIs")
+        replace(sheets, "PIs", Sheet(pis.name, pis.header, [("PI-1", "2026-10-05T00:00:00Z", "2026-10-19Z")]))
     settings = P.run_settings(P.read_params(book(tmp_path, change=change)))
-    assert [(i.start, i.end) for i in settings.iterations] == [(dt.datetime(2026, 10, 5), dt.datetime(2026, 10, 19))]
-    assert settings.iterations[0].start.tzinfo is None
+    assert [(i.start, i.end) for i in settings.periods] == [(dt.datetime(2026, 10, 5), dt.datetime(2026, 10, 19))]
+    assert settings.periods[0].start.tzinfo is None
 
 
 def test_a_number_that_is_no_date_from_2000_to_2099_stays_a_number_for_the_checks():

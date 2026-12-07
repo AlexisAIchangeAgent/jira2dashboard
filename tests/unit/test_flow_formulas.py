@@ -71,7 +71,7 @@ def test_no_status_name_and_no_mapping_is_written_in_a_formula():
 
 
 def test_the_only_names_used_are_the_control_cells():
-    names = {"AsOfUtc", "cfg_FlowLoadMode", "cfg_TransitionsLast", "cfg_PIsLast"}
+    names = {"AsOfUtc", "cfg_FlowLoadMode", "cfg_TransitionsLast"}
     pattern = re.compile(r"\b(AsOfUtc|cfg_\w+)\b")
     used = {m for _k, formula in ALL for m in pattern.findall(formula)}
     assert used == names
@@ -107,7 +107,7 @@ def test_dates_are_compared_with_a_half_second_margin():
 
 
 def test_flow_predictability_is_always_not_computable():
-    assert dict(f.METRICS_COLUMNS)["FlowPredictability"] == '="not computable"'
+    assert dict(f.METRICS_COLUMNS)["FlowPredictability"] == '=IF(ISNUMBER([@PIStart]),"not computable","not computable")'
 
 
 CUT_COLUMN = re.compile(r"INDEX\(\w+!\$[A-Z]+:\$[A-Z]+")        # INDEX(Sheet!$A:$A, n) is how a range is cut at its last row
@@ -157,3 +157,14 @@ def test_an_empty_as_of_falls_back_on_the_moment_the_extraction_kept():
     assert f.AS_OF_USED == "J2D_AsOfUsed"
     assert f.AS_OF_CELL.startswith('=LET(v0,INDEX(Config_from_user!$B:$B,MATCH("AsOf",Config_from_user!$A:$A,0)),v,IF(v0="",J2D_AsOfUsed,v0),')
     assert 'IF(t="",NA(),' in f.AS_OF_CELL
+
+
+def test_dc18_and_its_ready_read_the_pis_of_good_dates_only_never_the_raw_sheet():
+    """AL, 2026-12-06: nothing about the PIs stops a button, so a row whose dates cannot be read reaches the formulas. DC18 reads its window in the
+    keys of Metrics (values written by the VBA from the PIs of good dates, as checks.pi_window reads CheckSettings.pis): the raw sheet would judge a
+    French 05/10/2026, an End before its Start or 20261005 that the Python reference leaves out."""
+    from jira2dashboard.flow import check_formulas as C
+    texts = [formula for _name, formula in f.ITEMFLOW_COLUMNS] + [formula for _name, formula in C.DATACHECKS_COLUMNS]
+    assert not [t for t in texts if "PIs_from_user" in t]
+    assert "MATCH([@PI],Metrics[PI],0)" in C.FLAGS["DC18"] and C.PIS_READY in C.FLAGS["DC18"]
+    assert C.PIS_READY in C.DATACHECKS_COLUMNS[0][1]                      # Ready: the same rule

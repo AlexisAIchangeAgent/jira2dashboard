@@ -53,7 +53,6 @@ TYPED_AT_CLIENT = ("BaseUrl", "Email", "ApiToken", "Filter")
 
 SPECS = (
     SheetSpec("Config", "config.md", ("Parameter", "Value", "Example", "Mandatory", "Description")),
-    SheetSpec("Iterations", "iterations.md", ("Iteration-label", "Start", "End")),
     SheetSpec("PIs", "pis.md", ("PI", "Start", "End")),
     SheetSpec("Workflows", "workflows.md",
               ("Workflow", "Status", "Category", "IsEnd", "IsFree"),
@@ -218,42 +217,49 @@ def _parse_moment(text: str):
         return None
 
 
-def pi_without_dates(start, end) -> bool:
-    """A row of the sheet PIs whose Start and End are both empty (AL, 2026-11-25: v0.18.2 stopped with J2D-CFG-013): the PI is left out of the
-    metrics, as a PI the sheet lacks, and the health field "PIs without dates" names it. One date without the other is still refused."""
-    return not str(start or "").strip() and not str(end or "").strip()
+# Why a row of the sheet PIs is left out of the metrics (AL, 2026-12-06: nothing about the PIs ever stops a button). The same texts as
+# modParams.PiProblem: the health field "PIs left out" shows them.
+PI_NO_DATES, PI_NOT_A_DATE, PI_ONE_DATE = "no dates", "not a date such as 2026-10-05", "one date only"
+PI_OUT_OF_RANGE, PI_TIME, PI_REVERSED, PI_TWICE = "outside 2000 to 2099", "a time of day", "End not after Start", "listed twice"
+PI_COLUMNS = ("PI", "Start", "End")
 
 
-def _check_iterations(sheet: ParamSheet, problems: list[str], column: str = "Iteration-label") -> None:
-    """Iterations (column Iteration-label) and PIs (column PI): a name, two dates, Start before End, no name twice (case ignored, as Excel
-    compares: the VBA refuses It1 and IT1 with error 714). A PI with a name and no date at all is left out of the metrics, not refused
-    (pi_without_dates)."""
-    seen: Counter = Counter()                                  # by the name without case: Excel looks the names up so (SUMIFS, MATCH, COUNTIFS)
-    spelling: dict = {}
-    label = S.of(sheet.name)
-    noun = column.lower() if column == "PI" else "iteration"
-    for number, rec in _records(sheet):
-        where = f"{label} row {number}"
-        key = (rec[column] or "").upper()
-        spelling.setdefault(key, rec[column])
-        if column == "PI" and rec[column] and pi_without_dates(rec["Start"], rec["End"]):
-            seen[key] += 1
+def pi_problem(start, end) -> str:
+    """"" when the Start and End of a PI row are whole days from 2000 to 2099 (a date, or ISO text 2026-10-05) with Start before End; else why
+    the PI is left out, the first that applies: no dates, a text that is no date (a French 05/10/2026 pasted as text), one date only, outside
+    2000 to 2099, a time of day, End not after Start."""
+    s, e = str(start or "").strip(), str(end or "").strip()
+    if not s and not e:
+        return PI_NO_DATES
+    first, last = _parse_moment(s), _parse_moment(e)
+    if (s and first is None) or (e and last is None):
+        return PI_NOT_A_DATE
+    if first is None or last is None:
+        return PI_ONE_DATE
+    if not (2000 <= first.year <= 2099 and 2000 <= last.year <= 2099):
+        return PI_OUT_OF_RANGE
+    if first.time() != dt.time() or last.time() != dt.time():
+        return PI_TIME
+    return PI_REVERSED if first >= last else ""
+
+
+def read_pis(rows) -> tuple[dict, tuple[tuple[str, str], ...]]:
+    """The rows (PI, Start, End) of the sheet PIs: the PIs whose dates are good, name -> (start, end), and those left out with the reason, in the
+    order of the sheet. A row without a name is not read (as the VBA ReadTable); a name already read (case ignored, as MATCH) is left out."""
+    dated: dict = {}
+    left_out: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for name, start, end in rows:
+        name = (name or "").strip()
+        if not name:
             continue
-        start, end = _parse_moment(rec["Start"] or ""), _parse_moment(rec["End"] or "")
-        if not rec[column]:
-            problems.append(f"{where}: {column} needs a name")
-        if start is None or end is None:
-            problems.append(f"{where}: Start and End must be dates such as 2026-10-05, got {rec['Start']!r} and {rec['End']!r}")
-        elif not (2000 <= start.year <= 2099 and 2000 <= end.year <= 2099):
-            problems.append(f"{where}: Start and End must be dates from 2000 to 2099, got {rec['Start']!r} and {rec['End']!r}")
-        elif start.time() != dt.time() or end.time() != dt.time():
-            problems.append(f"{where}: Start and End are whole days (no time): the daily load and the PI window count days")
-        elif start >= end:
-            problems.append(f"{where}: Start must be before End")
-        seen[key] += 1
-    for key, count in seen.items():
-        if count > 1:
-            problems.append(f"{label}: {noun} {spelling[key]!r} listed twice")
+        why = PI_TWICE if name.upper() in seen else pi_problem(start, end)
+        seen.add(name.upper())
+        if why:
+            left_out.append((name, why))
+        else:
+            dated[name] = (_parse_moment(str(start).strip()), _parse_moment(str(end).strip()))
+    return dated, tuple(left_out)
 
 
 def mandatory_parameters(config: ParamSheet) -> tuple[str, ...]:
@@ -274,14 +280,10 @@ def load_all(params_dir: Path = PARAMS_DIR) -> list[ParamSheet]:
 
 
 def shape_problems(sheets: dict[str, "ParamSheet | None"]) -> list[str]:
-    """The rules of Iterations, PIs, Workflows and Transitions, the same for params/*.md and for the sheets of a
-    filled workbook (the Python extraction reads those). Config has its own rules on each side: the repo keeps the
-    client values empty, the workbook holds them."""
+    """The rules of Workflows and Transitions, the same for params/*.md and for the sheets of a filled workbook (the Python extraction reads
+    those). Config has its own rules on each side: the repo keeps the client values empty, the workbook holds them. The sheet PIs has none: a
+    PI row is left out, never refused (read_pis)."""
     problems: list[str] = []
-    if sheets.get("Iterations"):
-        _check_iterations(sheets["Iterations"], problems)
-    if sheets.get("PIs"):
-        _check_iterations(sheets["PIs"], problems, "PI")
     if sheets.get("Workflows"):
         _check_workflows(sheets["Workflows"], problems)
     if sheets.get("Transitions") and sheets.get("Workflows"):

@@ -203,7 +203,7 @@ def test_the_mock_jira_command_and_the_workbook_fill_know_the_scenario():
     scenario_ = get("art-metrics")
     book = {sheet.name.split("_")[0]: sheet for sheet in M.params_book("http://x", scenario=scenario_)}
     assert [row[0] for row in book["PIs"].rows] == list(PIS)
-    assert len(book["Iterations"].rows) == 24 and book["Iterations"].rows[0][0] == "IT-1-1"
+    assert "Iterations" not in book                                          # AL, 2026-12-06: every metric is per PI
     assert [row[1] for row in book["Workflows"].rows if row[0] == "Feature"] == ["ready4PI", "ready2test", "ready2deploy"]       # the exceptions only
     config = {row[0]: row[1] for row in book["Config"].rows}
     assert config["AsOf"] == "2026-05-20 00:00" and config["PIField"] == scenario_.dataset.fields.pi
@@ -225,8 +225,7 @@ def test_the_scenario_has_its_own_workflows_and_calendar_and_nothing_else(scenar
     jira = {s.name: s for s in scenario.dataset.jira_sheets}
     assert {r[0] for r in jira["Workflows"].rows} == {"Feature"} and {r[0] for r in jira["Transitions"].rows} == {"Feature"}
     assert [(r[0], r[1], r[2]) for r in book["PIs"].rows] == [(n, a[:10], b[:10]) for n, (a, b) in PIS.items()]
-    assert [r[0] for r in book["Iterations"].rows] == list(ITERATION_STARTS) and len(book["Iterations"].rows) == 24
-    assert shape_problems({name: book[name] for name in ("Iterations", "PIs", "Workflows", "Transitions")}) == []
+    assert shape_problems({name: book[name] for name in ("PIs", "Workflows", "Transitions")}) == []
 
 
 def test_the_scenario_has_one_project_its_three_sub_tasks_are_the_team_ttt(scenario):

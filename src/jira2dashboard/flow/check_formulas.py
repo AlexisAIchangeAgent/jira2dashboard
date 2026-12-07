@@ -6,7 +6,7 @@ Jira field is 0 for everybody while the id of that field is empty in Config (`_r
 "not computable". Lists of types and field ids are read from Config, never written here.
 """
 from jira2dashboard.flow.checks import FILL_FIELDS, PER_ISSUE
-from jira2dashboard.flow.refs import HALF, IF_, IS, PIS_LAST, SI, bounded, row_index
+from jira2dashboard.flow.refs import HALF, IF_, IS, SI, bounded, row_index
 
 # the raw fields of Issues copied into ItemFlow (an empty cell stays "")
 RAW_FIELDS = ("Parent", "StatusCategory", "ResolvedUtc", "FixVersions", "StoryPoints", "PI", "BV", "TeamValue",
@@ -29,8 +29,9 @@ def in_list(value: str, name: str) -> str:
 
 
 def _ready(*needs: str) -> str:
-    """True when every field id (Config parameter) is filled in; "PIs" = the sheet PIs has rows."""
-    parts = ["COUNTA(PIs_from_user!$A:$A)>1" if n == "PIs" else f'{cfg(n)}<>""' for n in needs]
+    """True when every field id (Config parameter) is filled in; "PIs" = a PI of good dates (the keys of Metrics, written by the VBA: AL,
+    2026-12-06, the same PIs as CheckSettings.pis)."""
+    parts = [PIS_READY if n == "PIs" else f'{cfg(n)}<>""' for n in needs]
     return parts[0] if len(parts) == 1 else "AND(" + ",".join(parts) + ")"
 
 
@@ -65,19 +66,13 @@ HELPERS = (
                        f'({IF_}[IsSubTask]=1)*({IF_}[ParentType]<>"")))),0),0)'),
 )
 
-_PI_START = f'INDEX(PIs_from_user!$B:$B,MATCH([@PI],PIs_from_user!$A:$A,0))'
-_PI_END = f'INDEX(PIs_from_user!$C:$C,MATCH([@PI],PIs_from_user!$A:$A,0))'
-
-
-def _date(cell: str) -> str:
-    # an empty cell is no date (AL, 2026-11-25: a PI of the sheet without dates is left out, so DC18 never judges its Features): an error, which the
-    # IFERROR of DC18 turns into "no flag", never the day 0 that would put every sprint outside the PI
-    return f"LET(v,{cell},IF(ISNUMBER(v),IF(v>0,v,NA()),DATEVALUE(LEFT(TRIM(v),10))))"
-
-
-_PI_WINDOW = (f"LET(s,{_date(_PI_START)},e,{_date(_PI_END)},"
-              f'COUNTIFS({IF_}[Parent],[@Key],{IF_}[SprintStart],"<"&(s-{HALF}))+'
-              f'COUNTIFS({IF_}[Parent],[@Key],{IF_}[SprintEnd],">"&(e+{HALF})))')
+# The window of the PI of a Feature: its dates in the keys of Metrics, which the VBA writes as values from the PIs of good dates only (modFlowBuild.
+# ReadPis: a PI whose dates cannot be read is not there, so DC18 never judges its Features, as checks.pi_window); MATCH ignores case. Not found, or
+# no date (the row NO_PI): no window, no flag, never the day 0 that would put every sprint outside the PI.
+PIS_READY = "COUNT(Metrics[PIStart])>0"
+_PI_WINDOW = ("LET(rw,MATCH([@PI],Metrics[PI],0),s,INDEX(Metrics[PIStart],rw),e,INDEX(Metrics[PIEnd],rw),"
+              f'IF(AND(ISNUMBER(s),ISNUMBER(e)),COUNTIFS({IF_}[Parent],[@Key],{IF_}[SprintStart],"<"&(s-{HALF}))+'
+              f'COUNTIFS({IF_}[Parent],[@Key],{IF_}[SprintEnd],">"&(e+{HALF})),0))')
 
 FLAGS = {
     "DC01": _flag('AND([@Workflow]="Team",[@IsParentType]=1,[@Parent]="")'),
@@ -97,7 +92,7 @@ FLAGS = {
     "DC15": _flag('AND([@Workflow]="Team",[@StatusCategory]="indeterminate",[@SprintCount]=0)', "SprintField"),
     "DC16": _flag("[@SprintCount]>=3", "SprintField"),
     "DC17": _flag('AND([@IsFeature]=1,[@PI]="")', "PIField"),
-    "DC18": _flag(f"AND([@IsFeature]=1,[@PI]<>\"\",COUNTIFS({bounded("PIs", "A", PIS_LAST)},[@PI])>0,IFERROR({_PI_WINDOW},0)>0)",
+    "DC18": _flag(f"AND([@IsFeature]=1,[@PI]<>\"\",IFERROR({_PI_WINDOW},0)>0)",
                   "PIField", "SprintField", "PIs"),
     "DC19": _flag('AND([@IsFeature]=1,[@CurrentCategory]<>"Backlog",[@CurrentCategory]<>"Removed",'
                   'OR([@TargetStart]="",[@TargetEnd]=""))', "TargetStartField", "TargetEndField"),
@@ -157,7 +152,7 @@ DATACHECKS_KEYS = ("Id", "Title", "Severity", "Need1", "Need2", "Need3", "Source
 
 
 def _need_ok(cell: str) -> str:
-    return f'IF({cell}="",TRUE,IF({cell}="PIs",COUNTA(PIs_from_user!$A:$A)>1,TRIM(INDEX(Config_from_user!$B:$B,MATCH({cell},Config_from_user!$A:$A,0)))<>""))'
+    return f'IF({cell}="",TRUE,IF({cell}="PIs",{PIS_READY},TRIM(INDEX(Config_from_user!$B:$B,MATCH({cell},Config_from_user!$A:$A,0)))<>""))'
 
 
 DATACHECKS_COLUMNS = (

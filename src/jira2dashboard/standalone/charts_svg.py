@@ -9,7 +9,6 @@ import math
 from xml.sax.saxutils import escape
 
 from jira2dashboard.flow import dashboard_spec as D
-from jira2dashboard.flow.iteration_features import IterationFeatures
 from jira2dashboard.flow.metrics import BUCKETS, PIPredictability, TeamIterationMetrics
 from jira2dashboard.flow.model import NOT_COMPUTABLE
 from jira2dashboard.flow.pi_status_time import PIStatusTime
@@ -155,11 +154,11 @@ def _number(value) -> float | None:
     return None if value == NOT_COMPUTABLE or value is None else float(value)
 
 
-def distribution(metrics: list[TeamIterationMetrics], iterations: list[str], team: str) -> dict[str, list[float | None]]:
-    """The share of each work type among the items done in each iteration: one team, or all teams weighted by velocity."""
+def distribution(metrics: list[TeamIterationMetrics], periods: list[str], team: str) -> dict[str, list[float | None]]:
+    """The share of each work type among the items done in each PI: one team, or all teams weighted by velocity."""
     out = {bucket: [] for bucket in BUCKETS}
-    for iteration in iterations:
-        rows = [m for m in metrics if m.iteration == iteration and (team == D.ALL_TEAMS or m.team == team)]
+    for period in periods:
+        rows = [m for m in metrics if m.iteration == period and (team == D.ALL_TEAMS or m.team == team)]
         done = sum(m.velocity for m in rows)
         for bucket in BUCKETS:
             if not done:
@@ -169,26 +168,12 @@ def distribution(metrics: list[TeamIterationMetrics], iterations: list[str], tea
     return out
 
 
-def iteration_chart_pictures(rows: list[IterationFeatures], iterations: list[str]) -> list[Picture]:
-    """The charts of dashboard_spec.ITERATION_CHARTS: the Features per iteration, a series for the ART then one per team of the
-    Features, as the workbook (a point adds the rows of the PIs that hold the iteration). Counts: a gap would be a mistake."""
-    teams = list(dict.fromkeys(r.team for r in rows))
-    column = {"Engaged": "engaged", "Added": "added", "Deferred": "deferred", "Released": "released", "CarryOver": "carry_over"}
-    pictures = []
-    for spec in D.ITERATION_CHARTS:
-        series = {team: [float(sum(getattr(r, column[spec.column]) for r in rows if r.iteration == it and r.team == team))
-                         for it in iterations] for team in teams}
-        svg = draw(spec.title, iterations, series, KINDS[spec.chart_type], False, None, "")
-        pictures.append(Picture(spec.name, spec.title, svg, WIDTH, HEIGHT))
-    return pictures
-
-
-def chart_pictures(metrics: list[TeamIterationMetrics], teams: list[str], iterations: list[str],
+def chart_pictures(metrics: list[TeamIterationMetrics], teams: list[str], periods: list[str],
                    loads: dict[str, dict[dt.datetime, int]], days: list[dt.datetime],
                    team: str = D.ALL_TEAMS, predictability: list[PIPredictability] = (),
                    status_time: list[PIStatusTime] = (), causes: dict[str, list[str]] | None = None) -> list[Picture]:
-    """The charts of dashboard_spec.CHARTS, in its order. `predictability`: Feature Predictability per PI (one row, a gap,
-    when there is no PI, as in the workbook)."""
+    """The charts of dashboard_spec.CHARTS, in its order. `periods`: the names of the PIs of good dates (the rows of Metrics; [NO_PI] when
+    there is none, every point a gap, as the workbook). `predictability`: Feature Predictability per PI (one row, a gap, when there is no PI)."""
     by_key = {(m.iteration, m.team): m for m in metrics}
     attribute = {"Velocity": "velocity", "FlowTimeMedian": "flow_time_median", "FlowTimeP85": "flow_time_p85",
                  "FlowLoadAverage": "flow_load_average", "FlowEfficiency": "flow_efficiency",
@@ -207,13 +192,13 @@ def chart_pictures(metrics: list[TeamIterationMetrics], teams: list[str], iterat
             categories = [p.pi for p in predictability] or [D.NO_PI]
             series = {name: [_number(p.ratio) for p in predictability] or [None] for name in D.series_names(spec)}
         elif spec.series == D.BUCKET_SERIES:
-            categories = iterations
-            series = distribution(metrics, iterations, team)
+            categories = periods
+            series = distribution(metrics, periods, team)
             title = title.replace("team of the selector", team)
         else:
-            categories = iterations
+            categories = periods
             series = {t: [_number(getattr(by_key[(p, t)], attribute[spec.column])) if (p, t) in by_key else None
-                          for p in iterations] for t in teams}
+                          for p in periods] for t in teams}
         svg = draw(title, categories, series, KINDS[spec.chart_type], spec.axis_format == "0%", spec.band,
                    gaps_note(series, spec.reason, spec.zeros, (causes or {}).get(spec.causes[0]) if spec.causes else None,
                              spec.causes[0] if spec.causes else ""), spec.labels)
