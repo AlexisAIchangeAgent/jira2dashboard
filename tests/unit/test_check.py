@@ -53,6 +53,29 @@ def test_the_lists_of_metricitems_are_compared_as_sets_of_rows_whatever_their_or
     assert (got.only_excel, len(got.only_python)) == ([], 1) and "C-3" in got.only_python[0]
 
 
+def test_two_rows_of_a_list_whose_numbers_differ_within_the_tolerance_are_the_same_row():
+    """The manual test, 2026-12-08: a WaitDays of 8.203125 days was 8.20313 in the workbook and 8.20312 in Python as a text of 6 digits (a
+    difference of 1e-11), so 3 rows were on one side only. The rows left on one side are paired within TOLERANCE, as the cells of a table."""
+    width = F.metricitems_column(0, F.METRICITEMS_BLOCKS[0][-1][0])
+    names = [""] * width
+    for name, _formula in F.METRICITEMS_BLOCKS[0]:
+        names[F.metricitems_column(0, name) - 1] = name
+    def row(key, value):
+        cells = [None] * width
+        cells[F.metricitems_column(0, "Key") - 1] = key
+        cells[width - 1] = value
+        return cells
+    excel = [names, row("A-1", 8.203125000004), row("B-2", 1.0)]
+    python = [names, row("A-1", 8.203124999996), row("B-2", 1.0)]
+    assert f"{excel[1][-1]:.6g}" != f"{python[1][-1]:.6g}"                     # the texts differ: the case of the manual test
+    got = C.compare_lists(excel, python)
+    assert got.ok and got.rows == 2, (got.only_excel, got.only_python)
+    got = C.compare_lists(excel, [names, row("A-1", 8.21), row("B-2", 1.0)])    # beyond the tolerance: still on one side each
+    assert (len(got.only_excel), len(got.only_python), got.rows) == (1, 1, 1)
+    got = C.compare_lists([names, row("A-1", 1.0)], [names, row("A-2", 1.0)])  # a text that differs: never paired
+    assert (len(got.only_excel), len(got.only_python)) == (1, 1)
+
+
 def test_a_missing_sheet_and_dailyload_are_said_and_the_summary_names_what_to_look_at():
     checks = C.check({"Reconciliation": EXCEL}, {"Reconciliation": PYTHON})
     by_table = {c.table: c for c in checks}

@@ -12,7 +12,8 @@ Part of CLAUDE.md (section Architecture), moved here on 2026-11-29 to keep CLAUD
   **`compute --check`** (an .xlsm saved by Excel only: an .xlsx of extract holds Python's own values, argparse refuses it): `standalone/check.py`
   joins each result table of the workbook and of the computed xlsx on its keys (`TABLE_KEYS`; a table ends at its first row with no key, the
   parameters in force sit under Reconciliation), compares the columns both hold (numbers within 1e-5, a date half a second; TRUE is no 1), the
-  MetricItems lists as sets of rows, writes `<out>.check.html` and `INFO check | n tables, n cells, n differ, n rows on one side only`, a
+  MetricItems lists as sets of rows (texts of 6 digits; the rows left on one side are then paired within 1e-5: 8.203125 read 8.20313 and
+  8.20312, a false J2D-FLOW-012 of the manual test, 2026-12-08), writes `<out>.check.html` and `INFO check | n tables, n cells, n differ, n rows on one side only`, a
   `WARN J2D-FLOW-012` when something differs; DailyLoad is not compared (the Python path stops at AsOf). The Excel step "compute --check sur une
   copie enregistrée" (SaveCopyAs, then in process) found 0 of 29 941 cells different on the generated data with anomalies, 0 of 7 028 on art-metrics
   (20 tables, StatusRules of RefreshRules and StatusIntervals included). Every table of `formulas.TABLES` and StatusRules is in `check.TABLE_KEYS` or

@@ -3,7 +3,7 @@
 The workbook is an .xlsm saved by Excel after its buttons ran (the formulas' last values are kept in the file); `compute` makes the results again
 from its raw sheets and writes them as values; this module reads both files, joins the rows of each result table on its keys and compares every
 cell of the columns both hold: numbers within TOLERANCE (a date is a number of days: half a second is about 6e-6), texts exactly, an empty cell =
-the empty text. The lists of MetricItems are compared as sets of rows, block by block. A known difference of the Python path (DailyLoad stops at
+the empty text. The lists of MetricItems are compared as sets of rows, block by block; the rows left on one side are paired within TOLERANCE. A known difference of the Python path (DailyLoad stops at
 AsOf) is not compared and says so. Pure but for the file reads; the page is plain HTML (no script, no font from outside).
 """
 import html
@@ -114,19 +114,34 @@ def compare_table(table: str, keys: tuple[str, ...], excel: list[list], python: 
     return result
 
 
-def _blocks(grid: list[list], header_row: int) -> list[set[tuple]]:
-    """The lists of MetricItems as sets of rows, from the row of the column names (the workbook has a title row above it, the Python path does not)."""
+def _blocks(grid: list[list], header_row: int) -> list[dict[tuple, tuple]]:
+    """The lists of MetricItems as sets of rows, from the row of the column names (the workbook has a title row above it, the Python path does not):
+    {the row as texts: the row as read}."""
     out = []
     for block in range(len(F.METRICITEMS_BLOCKS)):
         first = F.metricitems_column(block, F.METRICITEMS_BLOCKS[block][0][0]) - 1
         width = len(F.METRICITEMS_BLOCKS[block])
-        rows = set()
+        rows = {}
         for row in grid[header_row + 1:]:
-            values = tuple(_text(_cell(row, first + i)) for i in range(width))
+            cells = tuple(_cell(row, first + i) for i in range(width))
+            values = tuple(_text(v) for v in cells)
             if any(v != "" for v in values):
-                rows.add(values)
+                rows[values] = cells
         out.append(rows)
     return out
+
+
+def _unpaired(excel: dict[tuple, tuple], python: dict[tuple, tuple]) -> tuple[list[tuple], list[tuple]]:
+    """The rows on one side only, once a row of each side whose cells are all the `same` (a number within TOLERANCE: its text of 6 digits can
+    differ, 8.203125 read 8.20313 and 8.20312, the manual test of 2026-12-08) is paired with each other."""
+    left = sorted(set(excel) - set(python))
+    right = sorted(set(python) - set(excel))
+    for a in list(left):
+        b = next((b for b in right if all(same(x, y) for x, y in zip(excel[a], python[b]))), None)
+        if b is not None:
+            left.remove(a)
+            right.remove(b)
+    return left, right
 
 
 def _names_row(grid: list[list]) -> int:
@@ -139,10 +154,11 @@ def compare_lists(excel: list[list], python: list[list]) -> TableCheck:
     result = TableCheck(LISTS)
     for block, (a, b) in enumerate(zip(_blocks(excel, _names_row(excel)), _blocks(python, _names_row(python)))):
         name = F.METRICITEMS_TITLES[block].split(":")[0]
-        result.rows += len(a & b)
-        result.cells += len(a | b)
-        result.only_excel += [f"{name}: {' | '.join(r)}" for r in sorted(a - b)]
-        result.only_python += [f"{name}: {' | '.join(r)}" for r in sorted(b - a)]
+        only_excel, only_python = _unpaired(a, b)
+        result.rows += len(a.keys() & b.keys()) + len(set(a) - set(b)) - len(only_excel)
+        result.cells += len(a.keys() | b.keys()) - (len(set(a) - set(b)) - len(only_excel))
+        result.only_excel += [f"{name}: {' | '.join(r)}" for r in only_excel]
+        result.only_python += [f"{name}: {' | '.join(r)}" for r in only_python]
     return result
 
 
