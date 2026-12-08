@@ -54,7 +54,8 @@ scripts it runs are faked by functions named like their full path), its `J2D-SCR
 
 A release holds the workbook only (AL, 2026-11-12: no zip of the code); the "Source code" archives that GitHub adds to every
 release (they cannot be removed) leave out the `export-ignore` paths of `.gitattributes` (CLAUDE.md, `archive/`,
-`.claude/`, `.venv/`); `tests/unit/test_release_contents.py` pins the list. `-Publish` is outward-facing: ask AL first.
+`.claude/`, `.venv/`); `tests/unit/test_release_contents.py` pins the list. `-Publish` is outward-facing: ask AL first
+(AL's own "fais une release vX.Y.Z" is the yes for that number: run the checklist, dry run included, and publish without asking again).
 Releases: the version is `vX.Y.Z` only (`v0.0.0-dryrun` is refused) and the number is AL's choice. The dry run
 (`release.ps1 -Version v0.0.0`) needs a clean tree, builds with Excel and leaves `out\release\<version>`: delete it afterwards
 (only that dry-run folder: a real release keeps its `out\release\<version>`, whose `notes.md` holds the SHA-256 and MD5). The release body
@@ -338,6 +339,11 @@ then `mermaid.parse`), and check every `](#anchor)` link against the headings.
 - The scenario "Annuler pendant l'extraction" is the usual victim of the Excel crash (open defect): rerun it alone with `-k annuler` (30 s) before suspecting a change; green twice = noise.
 - 1. Extract from Jira fills the EMPTY field ids of Config from the fake Jira (AL, 2026-12-07): a scenario that leaves them empty gets them filled; its
   reference takes them from the dataset (`jira_field_ids` in `test_flow_excel.py`), never back from the workbook. To keep a field empty, refuse `GET field`.
+  The fake Jira names its work type field "Work type" and the rule looks for "Work type category" or "TypeCategorie" (`modPropose`, `config_from_jira`):
+  after an extraction WorkTypeField stays empty (7 of 8 field ids), as expected.
+- **The click path without a person:** `app.Run("..modActions.BtnExtract")`, then poll `modActions.ProgressSnapshot` (the text after `|`) until it starts with
+  `Extracted`/`Stopped`, retrying a `com_error` (Excel busy); then `BtnComputeMetrics`, `BtnDrawCharts`. `ExtractAndCompute` (synchronous) writes no button status.
+  Use a fake Jira on another port (`MockJira(ds, port=8100, ...)`) and a scratch copy, never AL's manual-test copy.
 - **Where the time of an Excel test goes:** the first line of `out\inter\logs\excel-test_<test>.log` is `# test | result | time`; `run.ps1 test-excel ... --durations=0` adds setup and teardown
   (that is how the 5.3 s teardown showed). cProfile tells nothing here (the main thread waits in COM; `select` is the fake Jira's thread): time the steps with `date +%s` or the VBA log `END ... | n s` lines.
 - **Excel never leaves while the caller holds `app`** (it always does inside `with excel_session()`), and needs about 3 s to leave even without a reference: `com.EXIT_GRACE_S = 0.5` ends
@@ -383,6 +389,7 @@ then `mermaid.parse`), and check every `](#anchor)` link against the headings.
   "compute --check sur une copie enregistrée" does it.
 - **`test-excel` by groups** (the whole run was killed once for memory, leaving an orphan `EXCEL.EXE`: stop it by PID): `tests/steps/test_build_workbook.py` (2 min),
   `test_macro_check.py` + `test_manual_test.py` (2 min), `test_params.py` + `test_standalone.py` (2 min), `test_flow_excel.py` (2 min with `-n 4`, 5 min without; foreground, `timeout 595`).
+  The other modules in one command: `test-excel -q -k "not pipeline" --ignore=tests/steps/test_flow_excel.py` (28 tests on 2026-12-08); a hand list misses some.
   **`-n 4` (pytest-xdist) is for the flow module only** (2026-11-19, 5 runs in 5 green, 130 s against 290 s): each worker builds and opens its own workbook `out\inter\flow_gwN\` (`WORKER` in `test_flow_excel.py`),
   so the VBA log and the files of a scenario are never shared; the other modules share workbook paths, never give them `-n`. `com.start_excel` tries again on "Server execution failed" (several Excel starting together).
   `-k` matches function AND module names: `-k scenario` ran all 26 tests of `test_flow_excel.py` (5 min); the two chart scenarios are
