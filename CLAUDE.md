@@ -145,6 +145,7 @@ before changing it, and update it in the same change.** The rules below are thos
   a code is never reused or renumbered (a retired one keeps its row). Never pass a token, URL, JQL or Jira answer to `modLog`.
 - **Two paths, one rule each:** the VBA extraction and the Python path (`standalone/`) map Jira the same way (`mapping` = `modExtract`/`modFlow`);
   keep them in step when an extraction rule changes (agent `parity-checker`).
+  A one-decimal figure compared with Excel: round to 9 decimals first on both sides (`ROUND(ROUND(x,9),1)` = `Decimal(repr(round(x, 9)))` half up).
 - **The real workbook is the proof:** `-Run` and `manual-test` use `out\release`: run `build` after a VBA change. The manual (`manual.py`) has
   pinned limits (420 characters a line, 10 500 in all).
 
@@ -165,12 +166,14 @@ then `mermaid.parse`), and check every `](#anchor)` link against the headings.
    `DeleteDerived` and `BuildAll` of `modFlowBuild`.
 3. Python path: `standalone/results.py` (+ its `Sheet(...)` in `__main__`) and `charts_svg.chart_pictures` (a new SERIES branch goes BEFORE the PI-axis one); its keys in `standalone/check.TABLE_KEYS` (compute --check).
 4. Pinned numbers: `test_run_vba_tests_pure` (markers, `FLB` range), `T_FlowBuild` ("N charts"), `test_blueprint` (`[CHARTS_SHEET] * n`), `test_dashboard_spec`
-   (the chart list), `chart_blocks` / `_series` / the "== N" check of `tests/steps/test_flow_excel.py`, "N charts" in README, `manual.py`,
-   `tests/art_report.py` (the figure count).
+   (the chart list), `chart_blocks` / `_series` / the two `len(D.CHARTS) == N` of `tests/steps/test_flow_excel.py`, "N charts" in README, `manual.py`,
+   `tests/art_report.py` (the figure count), "N graphiques" of `standalone.feature` and `test_standalone`, the notes (`sheets-and-build`, `python-path`).
 5. Then `build` before `manual-test -Run`, `vba-reviewer` before `vba-tests`, and the generic `flow_excel.feature` compares the new table with the
    reference cell by cell (check that its data holds real figures, not only gaps).
 6. **A column of `ItemFlow` reads only columns defined BEFORE it** (`test_flow_formulas` enforces it: `Team` read `[@IsFeature]`, defined later; use `check_formulas.in_list`
    inline). A formula typed in ONE cell of a table column fills the whole column: write per-row formulas (the `Reconciliation` Expected/Found) BEFORE `CreateTable`.
+7. A new `ChartSpec` plan column that holds a formula: add its index to the guards that read `chart_rows` (the R1C1 names of `test_dashboard_spec`,
+   the allowed functions of `test_blueprint`), or a `LET(r,...)` there stops every build unseen.
 
 ## Adding a data check
 
@@ -253,7 +256,8 @@ then `mermaid.parse`), and check every `](#anchor)` link against the headings.
 - Excel formula traps: a formula typed in one cell of a table column fills the whole column (write key columns as values
   before creating the table); a structured reference to a column whose name contains `_` is refused; compare dates with a
   half-second margin; a blank result is `""`, never `0`. A date of the sheet PIs may be text (typed or pasted as ISO text): a formula
-  that reads it takes text too (`DATEVALUE`, as `formulas._pi_date` and DC18's `_date`).
+  that reads it takes text too (`DATEVALUE`, as `formulas._pi_date` and DC18's `_date`). A stacked area chart (type 76) draws `#N/A` as 0,
+  not as a gap: stop its rows instead of writing `NA()`.
 - Mind the COM traps (section 7 of the deleted handoff, see above): positional arguments only, `put_en_us` for number formats,
   leading apostrophe on text written to cells (`as_cell` / `SafeCell`), read `.Value2`, `Comment.Text` is a call in pywin32 (`.Text()`), activate a chart's sheet and its ChartObject before export (else an empty PNG).
 - **Git.** Repo `AlexisAIchangeAgent/jira2dashboard` (public), branch `main`. `.gitattributes` disables line-ending
@@ -276,7 +280,7 @@ The detail (Excel crashes, COM, Git Bash, PowerShell, pytest, timings, how to lo
 - **Test groups one after the other** (the harness kills background shells when memory runs low), in the foreground with `timeout 595`:
   flow `test-excel tests/steps/test_flow_excel.py -n 4 -q -k "not pipeline"`, then `test-excel -q -k "not pipeline" --ignore=tests/steps/test_flow_excel.py`.
 - **Edit scripts:** a `.py` in the scratchpad (`assert s.count(old) == 1`, `newline="\n"`, raw strings), never a Bash heredoc of
-  French text or VBA; a line with a Windows path: the Edit tool.
+  French text or VBA, nor a heredoc piped to `python -` (it can open a REPL that waits forever); a line with a Windows path: the Edit tool.
 - **Git Bash:** start each command with `cd /c/dev/jira2dashboard`; `MSYS_NO_PATHCONV=1` before a Windows program with `/switch` arguments;
   `python -` with `import jira2dashboard` needs `PYTHONPATH=src`.
 
