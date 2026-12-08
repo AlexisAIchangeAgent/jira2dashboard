@@ -148,11 +148,12 @@ Fonctionnalité: Le classeur livré extrait Jira et calcule les mêmes chiffres 
     Et aucune cellule des feuilles de flux ne montre une erreur Excel
     Et la table Metrics a une seule ligne par équipe, pour le PI « (no PI in the sheet PIs) », et chacune de ses mesures est un trou
     Et les champs de santé disent "<champ>"
+    # PI#01-2026 et PI#02-2026 : les PIs des Features du faux Jira, ajoutés sans dates par l'extraction (AL, 2026-12-07)
 
     Exemples:
       | contenu                                                          | champ                                                                        |
       | est vide                                                         | No PI with dates in PIs_from_user                                            |
-      | a la ligne "PI-1" avec Start "05/10/2026" et End "06/12/2026" en texte | PIs left out: 1 (PI-1: not a date such as 2026-10-05)                  |
-      | a la ligne "PI-1" avec Start "2026-10-05" et End "" en texte     | PIs left out: 1 (PI-1: one date only)                                        |
-      | a la ligne "PI-1" avec Start "2026-10-05" et End "2026-09-01" en texte | PIs left out: 1 (PI-1: End not after Start)                            |
+      | a la ligne "PI-1" avec Start "05/10/2026" et End "06/12/2026" en texte | PIs left out: 3 (PI-1: not a date such as 2026-10-05, PI#01-2026: no dates, PI#02-2026: no dates)                  |
+      | a la ligne "PI-1" avec Start "2026-10-05" et End "" en texte     | PIs left out: 3 (PI-1: one date only, PI#01-2026: no dates, PI#02-2026: no dates)                                        |
+      | a la ligne "PI-1" avec Start "2026-10-05" et End "2026-09-01" en texte | PIs left out: 3 (PI-1: End not after Start, PI#01-2026: no dates, PI#02-2026: no dates)                            |
       | a "Name" pour en-tête de sa colonne PI                           | No PI read: the first row of PIs_from_user must hold PI, Start, End          |

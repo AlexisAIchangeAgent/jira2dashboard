@@ -9,10 +9,13 @@ Option Explicit
 '                     "blocks". Two of them, or none: nothing.
 ' And the roles of the issue types (TypeRoleProposals, AL 2026-12-07: the sheet IssueTypes replaces FeatureTypes and SubTaskTypes): every type
 ' of the projects of the tickets that the sheet lacks gets a row with a role (WriteTypeRoles, modExtract phase 5).
+' And the PIs of the Features (PiNameProposals, AL 2026-12-07: Jira has no PI object with dates): every PI a Feature carries or carried that the
+' sheet PIs lacks gets a row without dates (WritePiNames, modExtract phase 5); the person types Start and End.
 ' Every cell written is yellow with a note: the person sees what to check. This module makes no call to Jira: it decides from the lists that
 ' modJiraConfig read (ReadJiraFields, ReadLinkTypes, the rows of JiraIssueTypes).
 
 Public Const TO_CONFIRM_NOTE As String = "To confirm: proposed from Jira"
+Public Const PI_NOTE As String = "A PI of the Features of Jira: type its Start and End (UTC dates, End excluded)"
 
 Private Function FieldRules() As Variant
     ' parameter | how to find the field | text (the type first, the name when the type says nothing): "detail" = the custom type contains the text,
@@ -197,6 +200,55 @@ Public Function WriteTypeRoles(ByVal wsTypes As Object, ByVal proposals As Colle
         MarkToConfirm wsTypes.Cells(last + i, cRole), TO_CONFIRM_NOTE
     Next i
     WriteTypeRoles = proposals.Count
+End Function
+
+Public Function PiNameProposals(ByVal wsPis As Object, ByVal carried As Collection) As Collection
+    ' The names of carried (the PIs of the Features: FeaturePiNames) that the sheet PIs lacks (trimmed, case ignored), the first spelling of each,
+    ' in the natural order of the names (PiComesBefore). Nothing when the first row lacks PI, Start or End (no PI is read from the sheet: the
+    ' health field says so; PisHeaderRight). Python: standalone/config_from_jira.pi_names.
+    Dim out As New Collection, known As Object, c As Long, last As Long, r As Long, v As Variant, name As Variant, key As String, j As Long
+    Dim found As String, cols As Object
+    Set PiNameProposals = out
+    If Not PisHeaderRight(wsPis, found) Then Exit Function
+    Cov "PRP12"
+    Set cols = HeaderColumns(wsPis): c = cols("PI")
+    Set known = CreateObject("Scripting.Dictionary")
+    last = PisLastRow(wsPis, cols)
+    For r = 2 To last
+        v = wsPis.Cells(r, c).Value2                                      ' as ReadPis: a number in a date cell never raises
+        If Not IsError(v) Then known(UCase$(TrimWhite(CStr(v & "")))) = True
+    Next r
+    For Each name In carried
+        key = UCase$(TrimWhite(CStr(name & "")))
+        If Len(key) > 0 And Not known.Exists(key) Then
+            known(key) = True
+            For j = 1 To out.Count
+                If PiComesBefore(CStr(name), 0, CStr(out(j)), 0) Then Exit For
+            Next j
+            If j > out.Count Then out.Add CStr(name) Else Cov "PRP13": out.Add CStr(name), , j
+        End If
+    Next name
+End Function
+
+Public Function WritePiNames(ByVal wsPis As Object, ByVal names As Collection) As Long
+    ' The names added under the last row of the sheet (PisLastRow: a PI, a Start or an End), in one block; their Start and End stay empty, yellow,
+    ' the note on Start. Nothing when the first row lacks PI, Start or End. Returns how many.
+    Dim cPi As Long, cStart As Long, cEnd As Long, last As Long, data() As Variant, i As Long, found As String, cols As Object
+    If names.Count = 0 Then Exit Function
+    If Not PisHeaderRight(wsPis, found) Then Exit Function
+    Cov "PRP14"
+    Set cols = HeaderColumns(wsPis): cPi = cols("PI"): cStart = cols("Start"): cEnd = cols("End")
+    last = PisLastRow(wsPis, cols)
+    ReDim data(1 To names.Count, 1 To 1)
+    For i = 1 To names.Count
+        data(i, 1) = SafeCell(CStr(names(i)))
+    Next i
+    wsPis.Range(wsPis.Cells(last + 1, cPi), wsPis.Cells(last + names.Count, cPi)).Value = data
+    For i = 1 To names.Count
+        MarkToConfirm wsPis.Cells(last + i, cStart), PI_NOTE
+        wsPis.Cells(last + i, cEnd).Interior.Color = RGB(255, 242, 204)
+    Next i
+    WritePiNames = names.Count
 End Function
 
 Public Sub MarkToConfirm(ByVal cell As Object, ByVal note As String)

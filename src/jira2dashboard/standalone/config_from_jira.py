@@ -8,9 +8,14 @@ A value the person typed is never changed. The workbook paints each cell it writ
 The roles of the issue types (sheet IssueTypes, modPropose.TypeRoleProposals): every type of the projects of the tickets that the sheet lacks
 (case ignored) gets a row, with the role Sub-task when Jira says it is a sub-task, Feature at the highest hierarchy level read (1 or above),
 Team otherwise. A row already there keeps its role.
+The PIs of the Features (sheet PIs, modPropose.PiNameProposals, AL 2026-12-07: Jira has no PI object with dates): every PI that a Feature carries
+now or carried (its PI history) and that the sheet lacks (trimmed, case ignored) gets a row without dates, in the natural order of the names: the
+person types Start and End. A row already there is never changed.
 """
 from dataclasses import dataclass
 
+from jira2dashboard.flow.model import FlowIssue, pi_sort_key
+from jira2dashboard.flow.pi_history import pi_intervals
 from jira2dashboard.params.model import ParamSheet, role_key
 from jira2dashboard.standalone.jira_api import trim_white
 
@@ -140,6 +145,38 @@ def type_roles(sheet: ParamSheet | None, issue_types: list) -> list[tuple[str, s
 def with_types(sheets: list[ParamSheet], rows: list[tuple[str, str]]) -> list[ParamSheet]:
     """The sheets with `rows` added at the end of IssueTypes."""
     return [ParamSheet(s.name, s.header, s.rows + tuple(rows)) if s.name == "IssueTypes" and rows else s for s in sheets]
+
+
+def feature_pis(issues: list[FlowIssue], feature_types) -> list[str]:
+    """The PIs that the Features (type in feature_types, case-sensitive) carry now, then those of their PI history (the stretches of
+    PIIntervals), in the order of the tickets: modExtract.FeaturePiNames."""
+    features = [issue for issue in issues if issue.type in feature_types]
+    return [issue.pi for issue in features if issue.pi] + [i.pi for issue in features for i in pi_intervals(issue) if i.pi]
+
+
+def _pi_key(name) -> str:
+    return trim_white(str(name or "")).upper()
+
+
+def pi_names(sheet: ParamSheet | None, carried: list[str]) -> list[str]:
+    """The names of `carried` that the sheet PIs lacks (trimmed, case ignored), the first spelling of each, in the natural order of the names
+    (pi_sort_key, then the name). Nothing when the sheet lacks a column PI, Start or End (no PI is read from it: the health field says so)."""
+    if sheet is None or not all(column in sheet.header for column in ("PI", "Start", "End")):
+        return []
+    at = sheet.header.index("PI")
+    known, out = {_pi_key(row[at]) for row in sheet.rows}, {}
+    for name in carried:
+        key = _pi_key(name)
+        if key and key not in known and key not in out:
+            out[key] = name
+    return sorted(out.values(), key=lambda name: (pi_sort_key(name), name))
+
+
+def with_pis(sheets: list[ParamSheet], names: list[str]) -> list[ParamSheet]:
+    """The sheets with a row per name added at the end of PIs, its other cells empty."""
+    def row(sheet, name):
+        return tuple(name if column == "PI" else None for column in sheet.header)
+    return [ParamSheet(s.name, s.header, s.rows + tuple(row(s, n) for n in names)) if s.name == "PIs" and names else s for s in sheets]
 
 
 def applied(sheets: list[ParamSheet], found: list[Proposal]) -> list[ParamSheet]:

@@ -207,7 +207,7 @@ then `mermaid.parse`), and check every `](#anchor)` link against the headings.
   after a procedure is COMPILE_FAILED (`--bisect` then blames an early module): declarations go at the top. A test cell that held a date keeps the date format:
   a number written there later (20261120) makes `.Value` fail before the code under test runs; set `NumberFormat = "General"` first.
   `Format$(d, "hh:nn:ss")`: ":" is the time separator of Windows, "/" the date separator: write `"yyyy\-mm\-dd hh\:nn\:ss"` for a text read back.
-  `ReDim x(1 To n) As String` on a variable declared `As Variant` does not compile: declare `Dim x() As String`. `Str$(0.00005)` = "0.00005"
+  `ReDim x(1 To n) As String` on a variable declared `As Variant` does not compile: declare `Dim x() As String`. A variable named `typeOf` (a keyword) is COMPILE_FAILED. `Str$(0.00005)` = "0.00005"
   (no exponent; Python `format(.15g)` gives "5e-05"); `Val(CStr(x))` of a Double reads "46355,5" as 46355 on the French PC: test `VarType` instead.
 - **VBA speed traps** (measured on the dev machine, 2026-11-07: the full extraction of the fake Jira, 1 244 issues, went from
   245 s to 24 s). `TypeName(object)` costs about 0.3 ms: use `TypeOf x Is Collection` or an `On Error` probe, never in a loop

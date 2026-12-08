@@ -88,3 +88,31 @@ def test_a_row_already_there_keeps_its_role_case_ignored_and_a_type_comes_once()
     assert A.type_roles(kept, found) == [("Task", "Team")]
     assert A.with_types([kept], [("Task", "Team")])[0].rows == kept.rows + (("Task", "Team"),)
     assert A.with_types([kept], []) == [kept]
+
+
+# --- the PIs of the Features (AL, 2026-12-07) ---------------------------------------------------------------------------------------------
+
+def test_the_pis_the_sheet_lacks_come_once_in_the_natural_order_of_the_names_the_first_spelling_kept():
+    sheet = ParamSheet("PIs", ("PI", "Start", "End"), ((" pi#02-2026 ", "2026-01-05", "2026-03-02"), (None, None, None)))
+    carried = ["PI#10-2026", "PI#02-2026", "PI#3-2026", "pi#3-2026", " ", "", "PI#3-2026", "Alpha"]
+    assert A.pi_names(sheet, carried) == ["Alpha", "PI#3-2026", "PI#10-2026"]
+    assert A.pi_names(None, carried) == [] and A.pi_names(ParamSheet("PIs", ("Name", "Start", "End"), ()), carried) == []
+    assert A.pi_names(ParamSheet("PIs", ("PI", "Start"), ()), carried) == []           # no PI read: nothing added (params_book reads no row)
+
+
+def test_the_pis_come_at_the_end_of_the_sheet_pis_their_dates_empty():
+    pis, other = ParamSheet("PIs", ("PI", "Start", "End"), (("PI-1", "2026-01-05", "2026-03-02"),)), ParamSheet("Config", ("Parameter",), ())
+    assert A.with_pis([other, pis], ["PI-2"]) == [other, ParamSheet("PIs", pis.header, pis.rows + (("PI-2", None, None),))]
+    assert A.with_pis([pis], []) == [pis]
+
+
+def test_the_pis_of_the_features_now_and_in_their_history_never_those_of_the_others():
+    import datetime as dt
+    from jira2dashboard.flow.model import FlowIssue, PIChange
+    def issue(key, kind, pi, changes=()):
+        return FlowIssue(key=key, team="ART", type=kind, work_type=None, workflow="Feature", created=dt.datetime(2026, 1, 1), status="Done",
+                         pi=pi, pi_changes=changes)
+    feature = issue("F-1", "Feature", "PI-2", (PIChange("1", dt.datetime(2026, 2, 1), "PI-1", "PI-2"),))
+    story = issue("S-1", "Story", "PI-9")
+    assert A.feature_pis([feature, story], {"Feature"}) == ["PI-2", "PI-1", "PI-2"]
+    assert A.feature_pis([feature, story], {"feature"}) == []

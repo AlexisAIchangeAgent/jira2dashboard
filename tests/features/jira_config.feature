@@ -9,6 +9,9 @@ Fonctionnalité: « 1. Extract from Jira » prend dans Jira ce que la feuille Co
   FeatureTypes et SubTaskTypes de Config. L'extraction y ajoute les types de Jira qui manquent, avec un rôle proposé en jaune :
   Sub-task pour un sous-type de Jira, Feature au plus haut niveau de la hiérarchie, Team sinon (test_config_from_jira). Un rôle
   déjà là n'est jamais changé.
+  Jira n'a pas d'objet PI avec des dates : l'extraction ajoute à la feuille PIs les PIs que les Features portent ou ont portés et
+  qui lui manquent (casse ignorée), sans dates, en jaune avec une note ; la personne tape Start et End. Une ligne déjà là ne
+  change jamais ; le PI d'un ticket qui n'est pas une Feature n'est jamais ajouté (test_config_from_jira).
 
   @excel
   Scénario: L'extraction remplit les identifiants de champs vides et BlocksLinkType, en jaune, et écrit les workflows de Jira
@@ -27,6 +30,18 @@ Fonctionnalité: « 1. Extract from Jira » prend dans Jira ce que la feuille Co
     Et les feuilles JiraWorkflows et JiraTransitions disent quels projets utilisent chaque workflow
     Et le journal local dit combien de champs Jira a donnés et de cellules de Config il a remplies, sans jeton, adresse ni réponse de Jira
     Et la feuille IssueTypes garde ses rôles et ajoute les autres types des tickets, avec un rôle proposé, en jaune avec la note à confirmer
+    Et la feuille PIs reçoit les PIs des Features, sans dates, en jaune avec la note, dans l'ordre naturel des noms
+
+  @excel
+  Scénario: Un PI déjà tapé dans la feuille PIs n'est pas touché, les autres PIs des Features s'ajoutent dessous
+    Soit un faux Jira avec 120 tickets générés avec les projets des paramètres
+    Et le classeur à livrer dont la feuille Config pointe sur ce faux Jira avec FlowLoadMode "A"
+    Et la feuille PIs a le premier PI des Features, écrit en minuscules, avec ses dates
+    Quand je clique sur le bouton « 1. Extract from Jira » sans attendre la fin
+    Et j'attends la fin de l'extraction du bouton
+    Alors la feuille PIs garde la ligne tapée sans jaune
+    Et la feuille PIs reçoit les PIs des Features, sans dates, en jaune avec la note, dans l'ordre naturel des noms
+    Et l'état du tableau de bord dit combien de PIs des Features sont à dater
 
   @excel
   Scénario: Un rôle choisi dans IssueTypes compte au calcul suivant, et une nouvelle extraction le garde

@@ -247,6 +247,8 @@ Private Function ProposedField() As String
     If LastConfigProposals() > 0 Then ProposedField = " | " & SheetName("Config") & ": " & LastConfigProposals() & " cells from Jira, in yellow: to confirm"
     If LastTypeProposals() > 0 Then ProposedField = ProposedField & " | " & SheetName("IssueTypes") & ": " & LastTypeProposals() & _
                                                     " types from Jira, in yellow: to confirm"
+    If LastPiNames() > 0 Then ProposedField = ProposedField & " | " & SheetName("PIs") & ": " & LastPiNames() & _
+                                              " PIs of the Features, without dates: type Start and End"
 End Function
 
 Public Sub AbortExtraction()

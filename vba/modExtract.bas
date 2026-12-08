@@ -26,6 +26,7 @@ Private mTypeRows As Collection, mFlowRows As Collection, mMoveRows As Collectio
 Private mLastProposed As Long                                    ' the cells of Config the last extraction wrote (the status of the button says it)
 Private mTypeProposals As Collection                             ' the issue types the sheet IssueTypes lacks, with their role (TypeRoleProposals): phase 5
 Private mLastTypes As Long                                       ' the rows of IssueTypes the last extraction added (the status of the button says it)
+Private mLastPis As Long                                         ' the rows of PIs the last extraction added (the PIs of the Features, no dates)
 Public gRowBatch As Long                ' issues per step of phase 3 (0: ROW_BATCH); a test sets a small one
 Private Const ROW_BATCH As Long = 100   ' about 20 ms per batch on the development machine: a step stays short
 ' The mandatory parameters the extraction needs (AL, 2026-11-22: the other ones are checked by 2. Compute the metrics, so that a client can extract first
@@ -296,7 +297,7 @@ Public Sub ExtractJobStart(ByVal cfg As Object, ByVal jql As String, ByVal workT
     Set mKeys = Nothing: Set mIdToKey = Nothing: Set mRaw = New Collection: mNextChunk = 1: ResetDateKey
     Set mRows = Nothing: Set mLinks = Nothing: Set mChanges = Nothing: Set mMoved = Nothing: Set mIntervals = Nothing: Set mPiChanges = Nothing
     Set mRules = Nothing: Set mJiraFields = Nothing: Set mProposals = Nothing: Set mTypeRows = Nothing: Set mFlowRows = Nothing: Set mMoveRows = Nothing
-    mRowNext = 1: mWfNext = 0: mLastProposed = 0: mLastTypes = 0: Set mTypeProposals = Nothing
+    mRowNext = 1: mWfNext = 0: mLastProposed = 0: mLastTypes = 0: mLastPis = 0: Set mTypeProposals = Nothing
     mPhase = 1
 End Sub
 
@@ -414,6 +415,11 @@ End Function
 Public Function LastTypeProposals() As Long
     ' The rows of IssueTypes that the last extraction added from Jira (a role in yellow, to confirm): the status of the button names them.
     LastTypeProposals = mLastTypes
+End Function
+
+Public Function LastPiNames() As Long
+    ' The rows of PIs that the last extraction added (the PIs of the Features, without dates): the status of the button names them.
+    LastPiNames = mLastPis
 End Function
 
 Private Sub RowsInit()
@@ -745,6 +751,23 @@ Private Function PiRows() As Collection
     Set mPiChanges = Nothing
 End Function
 
+Private Function FeaturePiNames(ByVal stretches As Collection) As Collection
+    ' The PIs that the Features (type in mFeatures, with the roles proposed by this run) carry now (Issues), then those of their PI history (the
+    ' stretches of PIIntervals: Key, PI, ...), in the order of the tickets. Python: standalone/config_from_jira.feature_pis.
+    Dim out As New Collection, typeByKey As Object, row As Variant
+    Set typeByKey = CreateObject("Scripting.Dictionary")
+    For Each row In mRows
+        typeByKey(CStr(row(0))) = CStr(row(3) & "")
+        If mFeatures.Exists(CStr(row(3) & "")) And Len(CStr(row(12) & "")) > 0 Then out.Add CStr(row(12))
+    Next row
+    For Each row In stretches
+        If typeByKey.Exists(CStr(row(0))) Then
+            If mFeatures.Exists(typeByKey(CStr(row(0)))) And Len(CStr(row(1) & "")) > 0 Then Cov "MEX35": out.Add CStr(row(1))
+        End If
+    Next row
+    Set FeaturePiNames = out
+End Function
+
 Private Sub WriteRawSheets()
     ' The clearing of the old sheets and the writing of the new ones, without flicker and without a recalculation per change.
     Dim calcMode As Long, screen As Boolean, num As Long, desc As String
@@ -800,6 +823,17 @@ Private Sub WriteRawSheetsCore()
     LogBegin "raw sheets: PI intervals"
     Set piStretches = PiRows()                                              ' before mRows is freed: it holds the creation date and the PI
     LogEnd "raw sheets: PI intervals: " & piStretches.Count
+    If mClear And SheetExists(ThisWorkbook, "PIs") Then                    ' the PIs of the Features the sheet lacks, without dates (AL, 2026-12-07)
+        Dim piNames As Collection
+        Set piNames = PiNameProposals(ThisWorkbook.Worksheets(SheetName("PIs")), FeaturePiNames(piStretches))
+        LogLine "INFO", "PIs of the Features without a row of " & SheetName("PIs") & ": " & piNames.Count
+        If piNames.Count > 0 Then
+            Cov "MEX34"
+            LogBegin "PIs of the Features in " & SheetName("PIs") & ": " & piNames.Count
+            mLastPis = WritePiNames(ThisWorkbook.Worksheets(SheetName("PIs")), piNames)
+            LogEnd "PIs of the Features in " & SheetName("PIs")
+        End If
+    End If
     LogBegin "raw sheets: write Issues " & mRows.Count
     WriteTable mWsIssues, Array("Key", "Id", "Project", "Type", "WorkType", "CreatedUtc", "Status", "Parent", "StatusCategory", _
                                 "ResolvedUtc", "FixVersions", "StoryPoints", "PI", "BV", "TeamValue", "SprintState", _

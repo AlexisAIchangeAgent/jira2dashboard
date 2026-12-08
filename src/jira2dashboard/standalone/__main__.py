@@ -304,6 +304,7 @@ def run(args, formatter: Scrubbed, collected: Collected, sleep=time.sleep, detec
     sheets, settings = types_from_jira(sheets, settings, projects)
     extract = extracted(issues, pages, FieldIds(settings.work_type_field, settings.fields),
                         settings.blocks_link_type, client.user_fields(), settings.checks.feature_types, client.status_names)
+    sheets, settings = pis_from_jira(sheets, settings, extract)
     current = {row[6]: row[8] for row in extract.rows if row[6] and row[8]}            # the category Jira gives the current status of a ticket
     if settings.project_admin:
         info = read_workflows(client, keys, projects, failed)
@@ -353,6 +354,18 @@ def types_from_jira(sheets, settings, projects: list[dict]):
     if not rows:
         return sheets, settings
     sheets = A.with_types(sheets, rows)
+    return sheets, dataclasses.replace(run_settings(sheets), as_of=settings.as_of)
+
+
+def pis_from_jira(sheets, settings, extract):
+    """The PIs that the Features carry and the sheet PIs lacks, added without dates (modExtract.WriteRawSheetsCore: the same log line): the
+    status names them under PIs left out, the person types their dates."""
+    sheet = next((s for s in sheets if s.name == "PIs"), None)
+    names = A.pi_names(sheet, A.feature_pis(extract.flow, settings.checks.feature_types))
+    log.info("PIs of the Features without a row of %s: %d", S.of("PIs"), len(names))
+    if not names:
+        return sheets, settings
+    sheets = A.with_pis(sheets, names)
     return sheets, dataclasses.replace(run_settings(sheets), as_of=settings.as_of)
 
 

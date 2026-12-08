@@ -208,8 +208,10 @@ def _check_fields(world):
     for name, value in ids.items():
         set_config(world["wb"], name, value)
     put_pis(world["wb"], [(UNDATED_PI, None, None), (PI, *PI_WINDOW)])
+    world["typed_pis"] = (UNDATED_PI, PI)
+    added = tuple((name, "no dates") for name in pis_from_jira(world))      # the PIs of the Features that the sheet lacks: added by the extraction
     world["settings"] = dataclasses.replace(CheckSettings.from_params(), fields=ids | {}, pis={PI: PI_WINDOW},
-                                            left_out_pis=((UNDATED_PI, "no dates"),))
+                                            left_out_pis=((UNDATED_PI, "no dates"),) + added)
     world["periods"] = [Period(PI, *PI_WINDOW)]                       # the one PI of good dates: the rows of Metrics
 
 
@@ -670,8 +672,11 @@ def _undated_pi(world):
     assert flags and set(flags.values()) == {0}, flags
     assert [row["PI"] for row in table_dicts(wb, "PIMetrics")] == [PI, EARLIER_PI[0], UNDATED_PI]     # the dated PI, then by name
     health = wb.Application.Run(f"'{wb.Name}'!modHealth.HealthFields", wb)
-    assert (f" | PIs left out: 1 ({UNDATED_PI}: no dates): type whole days such as 2026-10-05 as Start and End in {S.of('PIs')}"
-            in health), health
+    left_out = world["settings"].left_out_pis
+    assert EARLIER_PI[0] in [name for name, _ in left_out], left_out          # a PI of the Features the sheet lacked: added without dates
+    assert f" | PIs left out: {len(left_out)} ({UNDATED_PI}: no dates, " in health, health
+    pis = [row["PI"] for row in sheet_rows(wb, "PIs")]
+    assert pis == [UNDATED_PI, PI] + pis_from_jira(world) and "PI#1-2026" not in pis, pis      # the PI of a story is never added
 
 
 @then("la table PIStatusTime reproduit la référence Python sur les données générées")
@@ -1422,12 +1427,62 @@ def types_from_jira(world) -> list[str]:
     return sorted({i.type for i in world["dataset"].issues if i.type.lower() not in known})
 
 
+def pis_from_jira(world) -> list[str]:
+    """The PIs that the Features of the dataset carry (types of the Role Feature in params/issuetypes.md) and that the sheet PIs (as the
+    scenario typed it: world["typed_pis"]) lacks: the rows the extraction adds, in their order (standalone/config_from_jira, the twin)."""
+    from jira2dashboard.params.model import ParamSheet
+    from jira2dashboard.standalone.config_from_jira import feature_pis, pi_names
+    features = {row[0] for row in param_rows("IssueTypes") if row[1] == "Feature"}
+    typed = tuple((name, None, None) for name in world.get("typed_pis", ()))
+    return pi_names(ParamSheet("PIs", ("PI", "Start", "End"), typed), feature_pis(to_flow_issues(world["dataset"]), features))
+
+
+def pis_status(world) -> str:
+    return f" | {S.of('PIs')}: {len(pis_from_jira(world))} PIs of the Features, without dates: type Start and End"
+
+
 @then("l'état du tableau de bord dit combien de cellules de Config viennent de Jira")
 def _status_counts_the_cells(world):
     n, types = len(filled_from_jira(world)), len(types_from_jira(world))
     assert n >= 6 and types >= 2, (n, types)
     assert (f" | {S.of('Config')}: {n} cells from Jira, in yellow: to confirm | {S.of('IssueTypes')}: {types} types from Jira, in yellow: "
-            "to confirm | Next: click ") in world["status"], world["status"]
+            f"to confirm{pis_status(world)} | Next: click ") in world["status"], world["status"]
+
+
+@then("l'état du tableau de bord dit combien de PIs des Features sont à dater")
+def _status_counts_the_pis(world):
+    assert pis_from_jira(world) and f"{pis_status(world)} | Next: click " in world["status"], world["status"]
+
+
+@given("la feuille PIs a le premier PI des Features, écrit en minuscules, avec ses dates")
+def _typed_pi(world):
+    first = pis_from_jira(world)[0].lower()
+    put_pis(world["wb"], [(first, dt.datetime(2026, 1, 5), dt.datetime(2026, 3, 2))])
+    world["typed_pis"] = (first,)
+
+
+@then("la feuille PIs garde la ligne tapée sans jaune")
+def _typed_pi_kept(world):
+    ws = world["wb"].Worksheets(S.of("PIs"))
+    assert ws.Cells(2, 1).Value == world["typed_pis"][0] and ws.Cells(2, 2).Value2 == com.to_excel_serial(dt.datetime(2026, 1, 5))
+    assert {ws.Cells(2, c).Interior.Color for c in (1, 2, 3)} != {YELLOW} and note_of(ws.Cells(2, 2)) is None
+
+
+@then("la feuille PIs reçoit les PIs des Features, sans dates, en jaune avec la note, dans l'ordre naturel des noms")
+def _pis_added(world):
+    """AL, 2026-12-07: Jira has no PI with dates. The rows under those typed: the PIs of the Features the sheet lacks, Start and End empty and
+    yellow, the note on Start; a PI that only tickets of other types carry is never added."""
+    from jira2dashboard.standalone.config_from_jira import feature_pis
+    ws, typed, expected = world["wb"].Worksheets(S.of("PIs")), len(world.get("typed_pis", ())), pis_from_jira(world)
+    assert expected, "no PI carried by the Features of the dataset"
+    got = [ws.Cells(2 + typed + n, 1).Value for n in range(len(expected) + 1)]
+    assert got == expected + [None], got
+    for n in range(len(expected)):
+        start, end = ws.Cells(2 + typed + n, 2), ws.Cells(2 + typed + n, 3)
+        assert (start.Value, end.Value, start.Interior.Color, end.Interior.Color) == (None, None, YELLOW, YELLOW), n
+        assert note_of(start) == "A PI of the Features of Jira: type its Start and End (UTC dates, End excluded)", n
+    others = set(feature_pis(to_flow_issues(world["dataset"]), {i.type for i in world["dataset"].issues} - {"Feature"})) - set(expected)
+    assert not others & set(got), others
 
 
 @then("les identifiants de champs vides sont ceux du faux Jira, en jaune avec la note à confirmer")

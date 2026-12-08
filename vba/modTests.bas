@@ -53,7 +53,7 @@ Private Function TestNames() As Variant
         "T_HttpNetworkAndCancel", "T_RetryExhausted", "T_ChangelogChunks", "T_IssueRows", "T_WriteTable", "T_StatusIntervals", "T_IntervalsUnreadableDate", "T_StatusChangesUnreadableDate", "T_ChangelogRows", "T_UserFieldIds", "T_DateShape", "T_ParseJiraDateEpoch", "T_DateKind", "T_IsPlausibleDate", "T_FindDateKey", "T_ChangelogDateKey", "T_SkippedDatesWarning", "T_SheetName", "T_ConfigProposals", "T_TeamNames", "T_ReadStatusCatalog", "T_ReadWorkflowRules", "T_ReadLinkTypes", "T_HealthFields", "T_StatusRules", "T_JiraWorkflowNames", "T_RefreshRules", "T_WorkflowExceptions", "T_NoFeature", "T_ReconciliationFindings", "T_CellKind", "T_FitsType", "T_ShapeOfCell", "T_TypeHints", "T_TypeProblems", "T_TypeEmptyTable", "T_TypeBlocks", "T_TypeFillLines", "T_WireTypes", _
         "T_StatusChanges", "T_RetryDelay", "T_SafeAccess", "T_FilesUtf8", "T_StringifyBadObject", _
         "T_TooManyPages", "T_BackgroundExport", "T_TextNotConverted", "T_ParamsTables", "T_ParamsOnWorkbook", _
-        "T_TrimWhite", "T_ConfigSheet", "T_RequireLogin", "T_MandatoryConfig", "T_Locked", "T_PiIntervals", "T_ProxyDetect", "T_ProxyScript", "T_FeatureTypesAndFilter", "T_TypeRoles", "T_StatusNames", "T_ParseMoment", "T_ParseHttpDate", "T_SpinAsOf", "T_ExtractFlowData", "T_ExtractJob", "T_ExtractCheckFields", "T_ExtractFillsConfig", "T_FlowBuild", "T_PiSortKey", "T_PiProblem", "T_BaseUrlHttps", "T_Log", "T_LogInputsAndTimes", "T_StatusParts", "T_ErrorCodes", "T_LogHintAndOpen", "T_StepsSheet", _
+        "T_TrimWhite", "T_ConfigSheet", "T_RequireLogin", "T_MandatoryConfig", "T_Locked", "T_PiIntervals", "T_ProxyDetect", "T_ProxyScript", "T_FeatureTypesAndFilter", "T_TypeRoles", "T_PiNames", "T_StatusNames", "T_ParseMoment", "T_ParseHttpDate", "T_SpinAsOf", "T_ExtractFlowData", "T_ExtractJob", "T_ExtractCheckFields", "T_ExtractFillsConfig", "T_FlowBuild", "T_PiSortKey", "T_PiProblem", "T_BaseUrlHttps", "T_Log", "T_LogInputsAndTimes", "T_StatusParts", "T_ErrorCodes", "T_LogHintAndOpen", "T_StepsSheet", _
         "T_JiraConfig", "T_AbortExtraction", "T_Utf8Oracle", "T_Utf8Invalid", "T_Base64Oracle")
 End Function
 
@@ -1359,7 +1359,7 @@ Public Sub T_ExtractFillsConfig()
     ' with it; both are written with the raw sheets, yellow with the note. A project administrator gets the workflows of Jira written with them too.
     Dim cfg As Object, base As String, wsI As Object, wsV As Object, wsL As Object, wsC As Object, st As Object, jql As String, ts As String
     Dim rS As Long, rB As Long, oldS As Variant, oldB As Variant, keys As New Collection, yellow As Long, jiraSheets As Variant, kept(0 To 2) As Variant
-    Dim addr(0 To 2) As String, i As Long, wsT As Object, typesEnd As Long
+    Dim addr(0 To 2) As String, i As Long, wsT As Object, typesEnd As Long, wsP As Object, pisEnd As Long, rP As Long, oldP As Variant
     Set cfg = TestConfig(): base = cfg("BaseUrl")
     yellow = RGB(255, 242, 204)
     jiraSheets = Array("JiraIssueTypes", "JiraWorkflows", "JiraTransitions")          ' T_FlowBuild reads them next: kept as they are
@@ -1371,21 +1371,29 @@ Public Sub T_ExtractFillsConfig()
     Set wsC = ThisWorkbook.Worksheets(SheetName("Config"))
     Set wsT = ThisWorkbook.Worksheets(SheetName("IssueTypes"))
     typesEnd = wsT.Cells(wsT.Rows.Count, 1).End(-4162).Row                 ' -4162 = xlUp: the rows of params\issuetypes.md
-    rS = FindRow(wsC, 1, "SprintField"): rB = FindRow(wsC, 1, "BlocksLinkType")
-    oldS = wsC.Cells(rS, 2).Value: oldB = wsC.Cells(rB, 2).Value
+    Set wsP = ThisWorkbook.Worksheets(SheetName("PIs"))
+    pisEnd = wsP.Cells(wsP.Rows.Count, 1).End(-4162).Row
+    rS = FindRow(wsC, 1, "SprintField"): rB = FindRow(wsC, 1, "BlocksLinkType"): rP = FindRow(wsC, 1, "PIField")
+    oldS = wsC.Cells(rS, 2).Value: oldB = wsC.Cells(rB, 2).Value: oldP = wsC.Cells(rP, 2).Value
     wsC.Cells(rS, 2).Value = "": wsC.Cells(rB, 2).Value = CStr(wsC.Cells(rB, 3).Value)        ' empty, and the delivered default
+    wsC.Cells(rP, 2).Value = ""
     Set st = FieldSettings(wsC)                                                                 ' as the button reads them
     ts = "T00:00:00.000+0000"
     jql = "project in (TTT)"
     keys.Add "TTT"
     FakeReset
-    FakeAdd "GET", base & "/rest/api/3/field", 200, J("[{'id':'customfield_7','name':'Sprint','custom':true,'schema':{'type':'array','custom':'com.pyxis.greenhopper.jira:gh-sprint'}}]")
+    FakeAdd "GET", base & "/rest/api/3/field", 200, J("[{'id':'customfield_7','name':'Sprint','custom':true,'schema':{'type':'array','custom':'com.pyxis.greenhopper.jira:gh-sprint'}}," & _
+        "{'id':'customfield_9','name':'PI','custom':true,'schema':{'type':'string'}}]")
     FakeAdd "GET", base & "/rest/api/3/issueLinkType", 200, J("{'issueLinkTypes':[{'id':'1','name':'Bloque','inward':'est bloque par','outward':'blocks'}]}")
-    FakeAdd "GET", JiraSearchUrl(base, jql, "", 100, ExtractFields("", CheckFields("", "", "", "", "customfield_7")), ""), 200, J( _
+    FakeAdd "GET", JiraSearchUrl(base, jql, "", 100, ExtractFields("", CheckFields("", "customfield_9", "", "", "customfield_7")), ""), 200, J( _
         "{'issues':[{'id':'10','key':'TTT-1','fields':{'project':{'key':'TTT'},'issuetype':{'name':'Feature'},'created':'2026-10-01" & ts & "'," & _
-        "'status':{'name':'Nouveau','statusCategory':{'key':'new'}},'customfield_7':[{'id':2,'state':'active','startDate':'2026-10-01" & ts & "','endDate':'2026-10-15" & ts & "'}]," & _
-        "'issuelinks':[{'type':{'name':'Bloque'},'outwardIssue':{'key':'TTT-2'}}]}}],'isLast':true}")
-    FakeAdd "POST", base & "/rest/api/3/changelog/bulkfetch", 200, J("{'issueChangeLogs':[]}")
+        "'status':{'name':'Nouveau','statusCategory':{'key':'new'}},'customfield_9':'PI#2-2026','customfield_7':[{'id':2,'state':'active','startDate':'2026-10-01" & ts & "','endDate':'2026-10-15" & ts & "'}]," & _
+        "'issuelinks':[{'type':{'name':'Bloque'},'outwardIssue':{'key':'TTT-2'}}]}}," & _
+        "{'id':'13','key':'TTT-3','fields':{'project':{'key':'TTT'},'issuetype':{'name':'Story'},'created':'2026-10-01" & ts & "'," & _
+        "'status':{'name':'Nouveau','statusCategory':{'key':'new'}},'customfield_9':'PI#9-2026'}}],'isLast':true}")
+    FakeAdd "POST", base & "/rest/api/3/changelog/bulkfetch", 200, J("{'issueChangeLogs':[{'issueId':'10','changeHistories':[" & _
+        "{'id':'1','created':'2026-10-02" & ts & "','items':[{'fieldId':'customfield_9','field':'PI','fieldtype':'custom','from':null," & _
+        "'fromString':'PI#1-2026','to':null,'toString':'PI#2-2026'}]}]}]}")
     FakeAdd "GET", ProjectSearchUrl(base, keys, 1, 0), 200, J("{'startAt':0,'isLast':true,'values':[{'id':'10100','key':'TTT','style':'classic'," & _
         "'issueTypes':[{'id':'10001','name':'Feature','subtask':false,'hierarchyLevel':1},{'id':'10006','name':'Enabler','subtask':false,'hierarchyLevel':1}," & _
         "{'id':'10007','name':'Sous-tache','subtask':true,'hierarchyLevel':-1}]}]}")
@@ -1397,16 +1405,25 @@ Public Sub T_ExtractFillsConfig()
     Check "extractconfig", "the default link type is replaced by the one Jira names", "BlocksLinkType", "Bloque", CStr(wsC.Cells(rB, 2).Value)
     Check "extractconfig", "the same run reads the sprint field and the links with them", "TTT-1", "active|TTT-1|TTT-2", _
           wsI.Range("P2").Value & "|" & wsL.Range("A2").Value & "|" & wsL.Range("B2").Value
-    Check "extractconfig", "the status of the button counts the cells", "2", 2, LastConfigProposals()
+    Check "extractconfig", "the status of the button counts the cells", "SprintField, PIField, BlocksLinkType", 3, LastConfigProposals()
     Check "extractconfig", "a project administrator: the workflows of Jira are written with the raw sheets", "JiraIssueTypes", "TTT|Feature|WF-A", _
           RowText(ThisWorkbook.Worksheets(SheetName("JiraIssueTypes")), 2, 3)
     Check "extractconfig", "the types IssueTypes lacks are added under its rows, the role yellow with the note; the status counts them", _
           "Enabler (level 1), Sous-tache (subtask)", "Enabler|Feature;Sous-tache|Sub-task|" & yellow & "|To confirm: proposed from Jira|2", _
           RowText(wsT, typesEnd + 1, 2) & ";" & RowText(wsT, typesEnd + 2, 2) & "|" & wsT.Cells(typesEnd + 2, 2).Interior.Color & "|" & _
           NoteText(wsT.Cells(typesEnd + 1, 2)) & "|" & LastTypeProposals()
+    Check "extractconfig", "the PIs of a Feature that PIs lacks (now and in its history, never the PI of a story) are added under its rows, " & _
+          "Start and End empty and yellow, the note on Start", "Feature PI#2-2026 (before: PI#1-2026), Story PI#9-2026", _
+          "PI#1-2026|||PI#2-2026|||" & yellow & "|" & yellow & "|" & PI_NOTE & "|2", _
+          RowText(wsP, pisEnd + 1, 3) & "|" & RowText(wsP, pisEnd + 2, 3) & "|" & wsP.Cells(pisEnd + 1, 2).Interior.Color & "|" & _
+          wsP.Cells(pisEnd + 2, 3).Interior.Color & "|" & NoteText(wsP.Cells(pisEnd + 1, 2)) & "|" & LastPiNames()
     With wsT.Range(wsT.Cells(typesEnd + 1, 1), wsT.Cells(typesEnd + 10, 2))          ' the values, the colour and the notes: the list validation stays
         .ClearContents: .Interior.ColorIndex = -4142: .ClearComments
     End With
+    With wsP.Range(wsP.Cells(pisEnd + 1, 1), wsP.Cells(pisEnd + 10, 3))               ' the date validation stays
+        .ClearContents: .Interior.ColorIndex = -4142: .ClearComments
+    End With
+    wsC.Cells(rP, 2).Value = oldP: wsC.Cells(rP, 2).Interior.ColorIndex = -4142: wsC.Cells(rP, 2).ClearComments
     wsC.Cells(rS, 2).Value = oldS: wsC.Cells(rB, 2).Value = oldB
     wsC.Range(wsC.Cells(rS, 2), wsC.Cells(rS, 2)).Interior.ColorIndex = -4142: wsC.Cells(rS, 2).ClearComments
     wsC.Range(wsC.Cells(rB, 2), wsC.Cells(rB, 2)).Interior.ColorIndex = -4142: wsC.Cells(rB, 2).ClearComments
@@ -1452,6 +1469,37 @@ Public Sub T_TypeRoles()
     CloseBook wb
     Set wb = Workbooks.Add
     Check "typeroles", "a workbook without the sheet IssueTypes: every type proposed", "Bug", 1, TypeRoleProposals(wb, rows).Count
+    CloseBook wb
+End Sub
+
+Public Sub T_PiNames()
+    ' The PIs of the Features (AL, 2026-12-07: Jira has no PI object with dates): those the sheet PIs lacks (trimmed, case ignored), once, the first
+    ' spelling, in the natural order of the names; written under the rows, Start and End empty and yellow, the note on Start. The same cases as
+    ' tests/unit/test_config_from_jira.py.
+    Dim wb As Object, ws As Object, carried As New Collection, got As Collection, n As Variant, s As String
+    Set wb = Workbooks.Add
+    PutRows wb, "PIs", Array(Array("PI", "Start", "End"), Array(" pi#02-2026 ", "2026-01-05", "2026-03-02"), Array("", "", ""), _
+                             Array("", "2027-01-04", "2027-03-01"))
+    Set ws = wb.Worksheets(SheetName("PIs"))
+    ws.Range("A3").Formula = "=NA()"                                                   ' an error cell is no PI, and raises nothing
+    For Each n In Array("PI#10-2026", "PI#02-2026", "PI#3-2026", "pi#3-2026", " ", "", "PI#3-2026", "Alpha")
+        carried.Add n
+    Next n
+    Set got = PiNameProposals(ws, carried)
+    For Each n In got
+        s = s & n & "|"
+    Next n
+    Check "pinames", "the PIs the sheet lacks: once, the first spelling, in the natural order of the names", "PI#10, PI#02, PI#3, pi#3, Alpha", _
+          "Alpha|PI#3-2026|PI#10-2026|", s
+    Check "pinames", "written under the last row that holds a PI or a date (row 4: dates without a name), Start and End empty and yellow, " & _
+          "the note on Start", "3 names", "3|Alpha|||PI#10-2026|" & RGB(255, 242, 204) & "|" & RGB(255, 242, 204) & "|" & PI_NOTE & "|no name|kept", _
+          WritePiNames(ws, got) & "|" & RowText(ws, 5, 3) & "|" & CStr(ws.Cells(7, 1).Value) & "|" & ws.Cells(7, 2).Interior.Color & "|" & _
+          ws.Cells(7, 3).Interior.Color & "|" & NoteText(ws.Cells(5, 2)) & "|" & IIf(IsEmpty(ws.Cells(4, 1).Value), "no name", "?") & "|" & _
+          IIf(ws.Cells(4, 2).Interior.Color = RGB(255, 242, 204), "yellow", "kept")
+    Check "pinames", "nothing to write: nothing written", "0", 0, WritePiNames(ws, New Collection)
+    ws.Range("A1").Value = "Pi"
+    Check "pinames", "a header the readers refuse (Pi, case kept): nothing proposed, nothing written", "Pi", "0|0", _
+          PiNameProposals(ws, carried).Count & "|" & WritePiNames(ws, got)
     CloseBook wb
 End Sub
 

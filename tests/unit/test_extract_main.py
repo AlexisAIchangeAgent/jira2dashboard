@@ -326,3 +326,25 @@ def test_a_role_typed_by_the_person_is_kept_and_counts(tmp_path, jira):
     assert roles["feature"] == "Team" and "Feature" not in roles
     assert "ART" not in {r["Team"] for r in result_rows(tmp_path, "ItemFlow")}
     assert 'health | FeatureTypes "" matches no ticket (types read: ' in log, log
+
+
+def test_the_pis_of_the_features_that_the_sheet_lacks_are_added_without_dates(tmp_path, jira, dataset):
+    """AL, 2026-12-07 (modExtract.WriteRawSheetsCore): the PIs that the Features carry now or carried, and that the sheet PIs lacks (case ignored),
+    come under its rows without dates, in the natural order of the names; a row typed by the person stays as it is. The status names them."""
+    from jira2dashboard import sheet_names as S
+    from jira2dashboard.flow.model import pi_sort_key
+    from jira2dashboard.mockjira.flow_adapter import to_flow_issues
+    from jira2dashboard.standalone.config_from_jira import feature_pis
+    carried = feature_pis(to_flow_issues(dataset), {"Feature"})
+    first = sorted(set(carried))[0]
+    book = tmp_path / "pis.xlsx"
+    sheets = [xlsx_write.Sheet(s.name, s.header, [(first.lower(), "2026-01-05", "2026-03-02")]) if s.name == S.of("PIs") else s
+              for s in M.params_book(jira.base_url, {"ProxyServer": "DIRECT", "MaxRetries": "1"})]
+    xlsx_write.write_xlsx(book, sheets)
+    code, log = run(tmp_path, book)
+    assert code == 0
+    rows = [(r["PI"], r.get("Start"), r.get("End")) for r in result_rows(tmp_path, "PIs")]
+    added = sorted({p.upper(): p for p in reversed(carried) if p.upper() != first.upper()}.values(), key=lambda p: (pi_sort_key(p), p))
+    assert rows[0] == (first.lower(), "2026-01-05", "2026-03-02") and rows[1:] == [(p, None, None) for p in added] and len(added) >= 1, rows
+    assert f"INFO PIs of the Features without a row of PIs_from_user: {len(added)}" in log, log
+    assert f"PIs left out: {len(added)} ({added[0]}: no dates" in log, log

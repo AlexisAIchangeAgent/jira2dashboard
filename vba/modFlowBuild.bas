@@ -339,10 +339,7 @@ Public Function ReadPis(ByVal wsPIs As Object, ByVal leftOut As Collection) As C
     If Not PisHeaderRight(wsPIs, found) Then Cov "FLB57": Exit Function
     Set seen = CreateObject("Scripting.Dictionary")
     Set cols = HeaderColumns(wsPIs)
-    For Each col In Array(cols("PI"), cols("Start"), cols("End"))
-        r = wsPIs.Cells(wsPIs.Rows.Count, CLng(col)).End(-4162).Row     ' -4162 = xlUp
-        If r > last Then last = r
-    Next col
+    last = PisLastRow(wsPIs, cols)
     For r = 2 To last
         nv = wsPIs.Cells(r, cols("PI")).Value2
         If IsError(nv) Then name = "" Else name = TrimWhite(CStr(nv & ""))
@@ -365,7 +362,17 @@ Private Function IsBlankCell(ByVal v As Variant) As Boolean
     If Not IsError(v) Then IsBlankCell = (Len(TrimWhite(CStr(v & ""))) = 0)
 End Function
 
-Private Function HeaderColumns(ByVal ws As Object) As Object
+Public Function PisLastRow(ByVal wsPIs As Object, ByVal cols As Object) As Long
+    ' The last row of the sheet PIs that holds a PI, a Start or an End (cols: HeaderColumns of a right header): ReadPis reads up to it,
+    ' modPropose.WritePiNames writes under it (a row of dates without a name is no place for a new PI).
+    Dim col As Variant, r As Long
+    For Each col In Array(cols("PI"), cols("Start"), cols("End"))
+        r = wsPIs.Cells(wsPIs.Rows.Count, CLng(col)).End(-4162).Row     ' -4162 = xlUp
+        If r > PisLastRow Then PisLastRow = r
+    Next col
+End Function
+
+Public Function HeaderColumns(ByVal ws As Object) As Object
     ' The headers of row 1, trimmed and case kept as the Python path reads them (params_book.sheet_from_grid) -> their column; the first one wins.
     Dim c As Long, v As Variant, heading As String, out As Object
     Set out = CreateObject("Scripting.Dictionary")

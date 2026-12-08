@@ -29,9 +29,9 @@ def first_steps() -> list[str]:
     return [
         f"First time: do these steps in this order (details: sheet {S.of(MANUAL_SHEET)})",
         f"1. Sheet {CONFIG}: fill every value whose Mandatory is True. {', '.join(TYPED_AT_CLIENT)} are empty in a new workbook.",
-        f"2. {CONFIG}, Filter: the JQL of the tickets to read, such as project in (ABC, DEF). Sheet {PIS}: your PIs.",
+        f"2. {CONFIG}, Filter: the JQL of the tickets to read, such as project in (ABC, DEF).",
         f'3. Click "{EXTRACT_CAPTION}" ("{CANCEL_CAPTION}" stops it). It fills from Jira the empty field ids of {CONFIG}: check the '
-        "yellow cells.",
+        f"yellow cells, and adds to {PIS} the PIs of the Features: type their Start and End.",
         f"4. Sheet {WORKFLOWS}: type only what Jira cannot say (a status that waits, a Done status that is no delivery).",
         f'5. Click "{COMPUTE_CAPTION}", then "{DRAW_CAPTION}". After a correction, click only these two: Jira is not read again.',
         f'6. Read the charts in the sheet {CHARTS}. To check a figure: sheet {S.of(MANUAL_SHEET)}, section "{CHECK_SECTION}".',
@@ -64,7 +64,8 @@ def manual(mandatory: tuple[str, ...]) -> list[tuple[str, str]]:
             f"{TYPES}: the Role of each issue type (a list). Feature = a Feature of the team ART; Team or Sub-task = a ticket of the team named "
             "by its project key. 1. Extract adds the types of Jira, the role proposed in yellow.",
             f"{PIS}: PI, Start, End (End excluded, UTC), one PI per row, any name (PI#01-2026, PI#4.1-2024). Every metric is per PI, by Start.",
-            "A PI whose dates cannot be read is left out of the metrics, and the status says why. Nothing about the PIs stops a button.",
+            "A PI whose dates cannot be read is left out of the metrics, and the status says why. Nothing about the PIs stops a button. "
+            "1. Extract adds the PIs the Features carry that the sheet lacks, without dates, in yellow.",
             f"{WORKFLOWS}: the exceptions to what Jira says (an empty cell takes Jira's value): Category = Wait for a status that waits (Jira has "
             "no such category), Removed for a Done status that is no delivery. The flow starts at the first status in progress after the "
             f"last To Do one; FeatureStartStatuses / TeamStartStatuses of {CONFIG} name others.",

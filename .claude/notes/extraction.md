@@ -77,6 +77,16 @@ Part of CLAUDE.md (section Architecture), moved here on 2026-11-29 to keep CLAUD
   `END Jira fields and link types: n fields, m cells of Config_from_user from Jira`. Python twin: `standalone/config_from_jira.py` (the same rules, the
   values only: no colour), called by `__main__.config_from_jira` right after the login. `BlocksLinkType` is Mandatory False since (empty = the two
   dependency checks not computable). `ParentRequiredTypes` and `PointsRequiredTypes` are not proposed. PI dates have no API.
+- **The PIs of the Features (AL, 2026-12-07: Jira has no PI object with dates, so the names only).** Phase 5, right after `PiRows` (it needs
+  `mRows`), workbook extraction only (`mClear`): `modExtract.FeaturePiNames` takes the PIs the Features carry now (Issues.PI) then those of their PI
+  history (the stretches of PIIntervals), a Feature being a type of `mFeatures` (the roles proposed by the same run included);
+  `modPropose.PiNameProposals` keeps those the sheet PIs lacks (trimmed, case ignored, an error cell is no PI, the first spelling) in the natural
+  order of the names (`PiComesBefore`); `WritePiNames` adds them under the last row of the column PI, Start and End empty and yellow, the note on
+  Start. No column PI: nothing. The PI of a ticket that is no Feature is never added (the anomalies: `PI#1-2026` on a story). An empty PIField reads
+  no PI, so it adds nothing. Log `INFO PIs of the Features without a row of PIs_from_user: n` (both paths); the status adds
+  `PIs_from_user: n PIs of the Features, without dates: type Start and End`; the health field `PIs left out` then names them (`no dates`) until
+  the person types the dates. Python twin: `config_from_jira.feature_pis` / `pi_names` / `with_pis`, called by `__main__.pis_from_jira` after
+  `extracted`. The undated rows change no figure: PIMetrics already showed a PI a Feature carries without dates (`FeaturePis`).
 - **The roles of the issue types (AL, 2026-12-07: the sheet `IssueTypes_from_user`, IssueType | Role, replaces FeatureTypes and SubTaskTypes).**
   In `RulesInit`, right after `ReadWorkflowRules` (project/search for every run, administrator or not), `modExtract.TypesFromJira` takes the types of
   `JiraIssueTypes` that the sheet lacks (case ignored; `modPropose.TypeRoleProposals`): Sub-task when Jira says subtask, Feature at the highest
