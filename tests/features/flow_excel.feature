@@ -20,6 +20,7 @@ Fonctionnalité: Le classeur livré extrait Jira et calcule les mêmes chiffres 
     Et chaque graphique a une série par équipe ou par type de travail avec les valeurs de ChartData
     Et le graphique Flow Time compte par tranche de 5 jours les Features de la référence Python, et sa note donne leur moyenne et leur médiane
     Et le graphique Flow Distribution suit l'équipe choisie dans la cellule B2
+    Et le graphique Cumulative Flow suit l'équipe choisie dans la cellule B2 : Done en bas, une bande par statut en cours, Backlog en haut, comme la référence Python
     Et les graphiques sont exportés en PNG
     Et la feuille Changelog a une ligne par changement du faux Jira, sans auteur
     Et chaque recherche du faux Jira a pour JQL le Filter de la feuille Config seul, trié par clé

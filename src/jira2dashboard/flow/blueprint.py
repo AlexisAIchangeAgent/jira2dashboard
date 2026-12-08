@@ -19,7 +19,7 @@ SHEET_CHECKS = "ChecksSpec"
 FORMULAS_HEADER = ("Table", "Column", "Formula")
 CHECKS_HEADER = C.DATACHECKS_KEYS
 CHARTS_HEADER = ("Name", "Title", "ChartType", "AxisFormat", "SeriesNames", "PointFormula", "NoteFormula",
-                 "AnchorRow", "AnchorColumn", "Rows", "Columns", "Axis", "Band", "Sheet", "Labels", "Bins")
+                 "AnchorRow", "AnchorColumn", "Rows", "Columns", "Axis", "Band", "Sheet", "Labels", "Bins", "Header")
 
 CONTROL_NAMES = ("AsOfUtc", "cfg_FlowLoadMode", "cfg_TransitionsLast", "cfg_PredictabilityMode",   # the control cells (sheet Controls, column B)
                  "cfg_FeatureTypes", "cfg_SubTaskTypes")
@@ -83,18 +83,19 @@ def check_rows() -> list[tuple[str, ...]]:
 
 
 def chart_rows() -> list[tuple]:
-    """One row per chart, in the order of dashboard_spec.CHARTS: the daily curve, whose block of ChartData is the longest (one row per day),
-    stays last."""
+    """One row per chart, in the order of dashboard_spec.CHARTS: the Cumulative Flow, whose block of ChartData is the longest (one row per
+    day), stays last."""
     return [_chart_row(index, spec, D.CHARTS_SHEET) for index, spec in enumerate(D.CHARTS)]
 
 
 def _chart_row(index: int, spec: D.ChartSpec, sheet: str) -> tuple:
     """{axis} is the cell of the row of the block in ChartData (a PI, a day, or the first day of a range of the histogram), {name} the header
-    cell of the series."""
+    cell of the series; for the Cumulative Flow {series} is the band (Done, Backlog, or a status in process: the name of its header cell)."""
     note = D.note_formula("{range}", spec.reason, spec.zeros, spec.causes)
-    if spec.axis == D.DAY_AXIS:
-        point = D.day_point("{axis}", "{name}")
-        series = ""
+    if spec.series == D.CFD_SERIES:
+        point = D.cfd_point("{axis}", "{name}", "{series}")          # one row per day; Done, the statuses in process, Backlog
+        series = ",".join(D.series_names(spec))
+        note = D.cfd_note()
     elif spec.axis == D.BIN_AXIS:
         point = D.bin_point("{axis}")                                # one series, the Features; {axis} = the first day of the range
         series = ",".join(D.series_names(spec))
@@ -114,7 +115,7 @@ def _chart_row(index: int, spec: D.ChartSpec, sheet: str) -> tuple:
     row, column = D.chart_anchor(index)
     return (spec.name, spec.title, spec.chart_type, spec.axis_format or "", series, point, note, row, column, D.ROWS_PER_CHART,
             D.COLUMNS_PER_CHART, spec.axis, D.band_text(spec), sheet, "yes" if spec.labels else "",   # text, not a Boolean ("Vrai" on a French PC)
-            D.bins_text(spec))
+            D.bins_text(spec), D.header_text(spec))
 
 
 def team_names(tickets: list[tuple[str, str]], feature_types: frozenset[str]) -> list[str]:

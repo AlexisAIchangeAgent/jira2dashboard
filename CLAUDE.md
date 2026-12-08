@@ -88,7 +88,7 @@ cleaned; `out\manual_test` holds the manual-test copy `jira2dashboard4manualtest
 never cleaned either; `out\inter` holds the rest (test workbooks, exports, `.coverage`, `.pytest_cache`, `logs`),
 emptied by `build` / `vba-tests` except the caches and `logs` (`src/jira2dashboard/clean.py`). Tests write to `INTER_DIR`, with one
 exception (AL, 2026-11-17): the chart PNG that the Excel scenarios export to be looked at go to `out\manual_test\charts\<scenario>\`
-(`paths.CHARTS_DIR`, `flow/sheets.export_charts_to_look_at`; `flow` = the 9 charts of `flow_excel.feature`, `art_metrics` = the
+(`paths.CHARTS_DIR`, `flow/sheets.export_charts_to_look_at`; `flow` = the 8 charts of `flow_excel.feature`, `art_metrics` = the
 scenario art-metrics), so `build` and `vba-tests` do not erase them. Each chart is exported twice: `<name>.png` and `<name>.svg` (Excel
 writes the SVG itself: `Chart.Export(path, "SVG")`, a vector, so a zoom stays sharp). Each run empties the folder first (no image of a
 removed chart) and writes AFTER the export `_exported.txt` (UTC time, commit, image list) and `index.html`, a dashboard of the SVG with a
@@ -159,7 +159,7 @@ then `mermaid.parse`), and check every `](#anchor)` link against the headings.
 ## Adding a derived table or a chart
 
 1. Python: the formulas (`flow/formulas.py`: `*_COLUMNS` + `TABLES`), the reference (`flow/<name>.py`) with a hand-typed oracle in `tests/art_oracle.py`,
-   the chart spec (`dashboard_spec.CHARTS`, before the daily curve), `blueprint.formula_rows` / `_chart_row`.
+   the chart spec (`dashboard_spec.CHARTS`, before the Cumulative Flow), `blueprint.formula_rows` / `_chart_row`.
 2. A new sheet name in the THREE lists (`sheet_names.EXCEL`, `modText.EXCEL_SHEETS`, `flow/sheets.error_cells`); with its suffix it fits the 31 characters of Excel
    (`_from_excel` takes 11: `test_sheet_names` fails otherwise, and the Python path stops at the write of its xlsx), then `modHealth` (cells in error),
    `DeleteDerived` and `BuildAll` of `modFlowBuild`.

@@ -14,6 +14,7 @@ Private Const XL_CALC_MANUAL As Long = -4135
 Private Const XL_CALC_AUTOMATIC As Long = -4105
 Private Const CHARTS_SHEET As String = "Charts"      ' the sheet of the charts, made at build (flow/dashboard_spec.CHARTS_SHEET)
 Private Const STATUSES_TOKEN As String = "{statuses}"   ' SeriesNames of the chart Cycle time by status: its series are StatusNames (dashboard_spec.STATUSES_TOKEN)
+Private Const BANDS_TOKEN As String = "{bands}"         ' SeriesNames of the Cumulative Flow: one series per status in process there (dashboard_spec.BANDS_TOKEN)
 Private Const NO_DEPTH As Long = 1000000                  ' flow/pi_status_time.NO_DEPTH: a status that no transition reaches comes last
 Private Const NO_STATUS As String = "(no status)"        ' the one status of the table PIStatusTime when the Feature workflow has no Active or Wait status (dashboard_spec.NO_STATUS)
 Private Const BAND_MARKER As Long = -4115            ' xlMarkerStyleDash, a long bar (flow/dashboard_spec.BAND_MARKER)
@@ -222,6 +223,71 @@ Private Function StatusBefore(ByVal a As String, ByVal b As String, ByVal depth 
     If da <> db Then StatusBefore = (da < db): Exit Function
     If first(a) <> first(b) Then StatusBefore = (first(a) < first(b)): Exit Function
     StatusBefore = (StrComp(a, b, vbBinaryCompare) <= 0)
+End Function
+
+Public Function CfdStatuses(ByVal wb As Object, ByVal teams As Collection, ByVal allTeams As String) As Collection
+    ' The bands of the Cumulative Flow (AL, 2026-12-08): Array(team, status) for All teams, then for each team of TeamNames (the first is the ART,
+    ' the Features). A team's statuses are those its tickets visited in a category in process (Active, Wait, Unclassified), in the order of the flow:
+    ' the earliest Seq at which one of its tickets visited it, then the name (binary). Two spellings that differ only by case are one status
+    ' (COUNTIFS ignores case), written as the first in that order. Reference: flow/cumulative_flow.band_statuses. It reads the raw sheets Issues
+    ' and StatusIntervals (the formulas of the build may not be calculated yet).
+    Cov "FLB67"
+    Dim out As New Collection, teamOf As Object, firstOf As Object, features As Object, wsI As Object, wsS As Object, lastI As Long, lastS As Long
+    Dim keys As Variant, kinds As Variant, projects As Variant, sKey As Variant, sStatus As Variant, sCat As Variant, sSeq As Variant
+    Dim t As Variant, k As Variant, r As Long, cat As String, key As String, status As String, seq As Long, order As Collection, i As Long
+    Set teamOf = CreateObject("Scripting.Dictionary")
+    Set firstOf = CreateObject("Scripting.Dictionary")               ' team -> (lower-case name -> Array(earliest Seq, name))
+    firstOf.Add allTeams, CreateObject("Scripting.Dictionary")
+    For Each t In teams
+        If Not firstOf.Exists(CStr(t)) Then firstOf.Add CStr(t), CreateObject("Scripting.Dictionary")
+    Next t
+    Set features = FeatureTypeSet(wb)                                 ' binary compare: case-sensitive, as FIND in IsFeature
+    Set wsI = wb.Worksheets(SheetName("Issues")): Set wsS = wb.Worksheets(SheetName("StatusIntervals"))
+    lastI = UsedRows(wsI): lastS = UsedRows(wsS)
+    If lastI >= 1 And lastS >= 1 Then
+        keys = IssueColumn(wsI, "Key", lastI): kinds = IssueColumn(wsI, "Type", lastI): projects = IssueColumn(wsI, "Project", lastI)
+        For r = 1 To lastI                                            ' the team of a ticket: the ART for a Feature, else its project (ItemFlow.Team)
+            If features.Exists(CStr(kinds(r, 1) & "")) Then teamOf(CStr(keys(r, 1))) = CStr(teams(1)) Else teamOf(CStr(keys(r, 1))) = TrimWhite(CStr(projects(r, 1) & ""))
+        Next r
+        sKey = IssueColumn(wsS, "Key", lastS): sStatus = IssueColumn(wsS, "Status", lastS): sCat = IssueColumn(wsS, "Category", lastS): sSeq = IssueColumn(wsS, "Seq", lastS)
+        For r = 1 To lastS
+            cat = CStr(sCat(r, 1) & ""): key = CStr(sKey(r, 1) & "")
+            If (cat = "Active" Or cat = "Wait" Or cat = "Unclassified") And teamOf.Exists(key) Then
+                status = CStr(sStatus(r, 1) & ""): seq = CLng(Val(CStr(sSeq(r, 1))))
+                KeepFirst firstOf(allTeams), status, seq
+                If firstOf.Exists(teamOf(key)) Then KeepFirst firstOf(teamOf(key)), status, seq
+            End If
+        Next r
+    End If
+    For Each t In firstOf.Keys                                        ' All teams, then the teams, in the order of TeamNames
+        Set order = New Collection
+        For Each k In firstOf(t).Keys                                 ' insertion sort on (earliest Seq, name): the order of Python's sorted
+            For i = 1 To order.Count
+                If SeenBefore(firstOf(t)(k), order(i)) Then Exit For
+            Next i
+            If i > order.Count Then order.Add firstOf(t)(k) Else order.Add firstOf(t)(k), , i
+        Next k
+        For i = 1 To order.Count
+            out.Add Array(CStr(t), CStr(order(i)(1)))
+        Next i
+    Next t
+    Set CfdStatuses = out
+End Function
+
+Private Sub KeepFirst(ByVal seen As Object, ByVal status As String, ByVal seq As Long)
+    ' A status of a team: the earliest (Seq, name) of its spellings, whatever their case.
+    Dim key As String
+    key = LCase$(status)
+    If Not seen.Exists(key) Then
+        seen(key) = Array(seq, status)
+    ElseIf SeenBefore(Array(seq, status), seen(key)) Then
+        Cov "FLB68": seen(key) = Array(seq, status)
+    End If
+End Sub
+
+Private Function SeenBefore(ByVal a As Variant, ByVal b As Variant) As Boolean
+    ' (Seq, name) a comes before b: the smaller Seq, then the name in binary order.
+    If a(0) <> b(0) Then SeenBefore = (a(0) < b(0)) Else SeenBefore = (StrComp(CStr(a(1)), CStr(b(1)), vbBinaryCompare) < 0)
 End Function
 
 Private Function FeatureDepths(ByVal wb As Object, ByVal features As Object) As Object
@@ -831,6 +897,28 @@ Private Function DaysOf(ByVal periods As Collection) As Long
     If last > first Then DaysOf = CLng(last - first)
 End Function
 
+Private Function DaysBeforeAsOf(ByVal wb As Object, ByVal periods As Collection) As Long
+    ' The days of DaysOf whose end (midnight of the next day) is not after AsOf: the rows of the Cumulative Flow. A stacked area does not leave a
+    ' gap for a #N/A, it falls to 0: so the block stops at the last day that has a snapshot (load.snapshot_days). All the days of DaysOf when no
+    ' AsOf can be read (the points then say #N/A).
+    Dim days As Long, asOf As Variant, ended As Double
+    days = DaysOf(periods)
+    asOf = AsOfOrEmpty(wb)
+    If days > 0 And Not IsEmpty(asOf) Then
+        ended = Int(CDbl(asOf) - FirstDayOf(periods) + 0.5 / 86400)
+        If ended < days Then Cov "FLB69": days = IIf(ended < 0, 0, CLng(ended))
+    End If
+    DaysBeforeAsOf = days
+End Function
+
+Private Function AsOfOrEmpty(ByVal wb As Object) As Variant
+    ' The AsOf of the metrics (modParams.AsOfFromConfig), or Empty when there is none (error 604): never raises.
+    AsOfOrEmpty = Empty
+    On Error Resume Next
+    AsOfOrEmpty = AsOfFromConfig(wb.Worksheets(SheetName("Config")))
+    Err.Clear
+End Function
+
 Private Sub WriteDailyKeys(ByVal ws As Object, ByVal periods As Collection, ByVal teams As Collection)
     ' Date | Team, one row per day and team. Values, not formulas: a formula typed in a table column fills the whole column.
     Cov "FLB19"
@@ -963,7 +1051,8 @@ End Function
 Private Sub BuildCharts(ByVal wb As Object, ByVal spec As Object, ByVal teams As Collection, ByVal periods As Collection, _
                         ByVal pis As Collection, ByVal statuses As Collection)
     Cov "FLB21"
-    Dim data As Object, dash As Object, row As Variant, index As Long, stride As Long
+    Dim data As Object, dash As Object, row As Variant, index As Long, stride As Long, cfd As Collection, bands As Long, wide As Long
+    Dim cfdTeams As String, cfdStatusList As String, listColumn As Long
     Set dash = wb.Worksheets(SheetName(CHARTS_SHEET))               ' a sheet of their own: on the Dashboard they hid its cells
     Set data = AddSheet(wb, "ChartData")
     stride = IIf(pis.Count > periods.Count, pis.Count, periods.Count)     ' a block: one row per period of Metrics or PI of PIMetrics
@@ -974,10 +1063,16 @@ Private Sub BuildCharts(ByVal wb As Object, ByVal spec As Object, ByVal teams As
         End If
     Next row
     LogBegin "flow sheets: charts: selector | " & teams.Count & " teams, " & periods.Count & " periods, " & pis.Count & " PIs"
-    WriteSelectorList wb, dash, data, spec, teams, statuses
+    Set cfd = CfdStatuses(wb, teams, SettingOf(spec, "Dashboard", "AllTeams"))
+    bands = CfdBands(cfd)
+    wide = statuses.Count
+    If bands + 2 > wide Then Cov "FLB70": wide = bands + 2           ' the Cumulative Flow: Done, the statuses in process, Backlog
+    listColumn = SelectorColumn(teams.Count, wide)
+    WriteSelectorList wb, dash, data, spec, teams, listColumn
+    WriteCfdLists data, listColumn + 2, cfd, cfdTeams, cfdStatusList
     LogEnd "flow sheets: charts: selector"
     For Each row In ReadTable(wb.Worksheets(SheetName("ChartSpec")))
-        BuildChart dash, data, row, 1 + index * (stride + 4), teams, periods, pis, statuses
+        BuildChart dash, data, row, 1 + index * (stride + 4), teams, periods, pis, statuses, bands, cfdTeams, cfdStatusList
         index = index + 1
     Next row
 End Sub
@@ -1093,14 +1188,50 @@ Private Function DigitRun(ByVal digits As String) As String
     DigitRun = Chr$(1) & Format$(Len(digits), "0000") & digits
 End Function
 
+Private Function CfdBands(ByVal cfd As Collection) As Long
+    ' The most statuses of one team in the lists of CfdStatuses: the series of the Cumulative Flow between Done and Backlog.
+    Dim i As Long, n As Long
+    For i = 1 To cfd.Count
+        If i = 1 Then
+            n = 1
+        ElseIf cfd(i)(0) = cfd(i - 1)(0) Then
+            n = n + 1
+        Else
+            n = 1
+        End If
+        If n > CfdBands Then CfdBands = n
+    Next i
+End Function
+
+Private Sub WriteCfdLists(ByVal data As Object, ByVal column As Long, ByVal cfd As Collection, ByRef teamsRange As String, ByRef statusesRange As String)
+    ' Team | Status, the lists of CfdStatuses, from row 2 of ChartData; the name of each band of the Cumulative Flow reads them for the team of
+    ' the selector (dashboard_spec.cfd_header). Their absolute addresses go back in teamsRange and statusesRange (one empty row without a list).
+    Cov "FLB71"
+    Dim i As Long, last As Long, rows() As Variant
+    data.Cells(1, column).Value = "Teams of the Cumulative Flow"
+    data.Cells(1, column + 1).Value = "Statuses in process"
+    last = 1 + cfd.Count
+    If cfd.Count > 0 Then
+        ReDim rows(1 To cfd.Count, 1 To 2)
+        For i = 1 To cfd.Count
+            rows(i, 1) = AsText(CStr(cfd(i)(0))): rows(i, 2) = AsText(CStr(cfd(i)(1)))
+        Next i
+        data.Range(data.Cells(2, column), data.Cells(last, column + 1)).Value = rows
+    Else
+        Cov "FLB72": last = 2
+    End If
+    teamsRange = SheetName("ChartData") & "!" & data.Range(data.Cells(2, column), data.Cells(last, column)).Address
+    statusesRange = SheetName("ChartData") & "!" & data.Range(data.Cells(2, column + 1), data.Cells(last, column + 1)).Address
+End Sub
+
 Private Sub WriteSelectorList(ByVal wb As Object, ByVal dash As Object, ByVal data As Object, ByVal spec As Object, _
-                              ByVal teams As Collection, ByVal statuses As Collection)
-    ' The team of the Distribution chart is picked from a list: All teams, then the teams.
+                              ByVal teams As Collection, ByVal listColumn As Long)
+    ' The team of the Distribution and Cumulative Flow charts is picked from a list: All teams, then the teams. The list is in the column
+    ' listColumn of ChartData, right of the widest chart block (one column per team, work type or status; SelectorColumn).
     Cov "FLB22"
-    Dim i As Long, cell As Object, allTeams As String, found As Boolean, listColumn As Long
+    Dim i As Long, cell As Object, allTeams As String, found As Boolean
     allTeams = SettingOf(spec, "Dashboard", "AllTeams")
     Set cell = dash.Range(SettingOf(spec, "Dashboard", "SelectorCell"))
-    listColumn = SelectorColumn(teams.Count, statuses.Count)      ' right of the widest chart block (one column per team, work type or status)
     data.Cells(1, listColumn).Value = "Teams for the selector"
     data.Cells(2, listColumn).Value = AsText(allTeams)
     found = (CStr(cell.Value) = allTeams)
@@ -1114,18 +1245,26 @@ Private Sub WriteSelectorList(ByVal wb As Object, ByVal dash As Object, ByVal da
 End Sub
 
 Private Sub BuildChart(ByVal dash As Object, ByVal data As Object, ByVal row As Variant, ByVal top As Long, _
-                       ByVal teams As Collection, ByVal periods As Collection, ByVal pis As Collection, ByVal statuses As Collection)
+                       ByVal teams As Collection, ByVal periods As Collection, ByVal pis As Collection, ByVal statuses As Collection, _
+                       ByVal bands As Long, ByVal cfdTeams As String, ByVal cfdStatusList As String)
     Cov "FLB24"
     Dim names() As String, count As Long, i As Long, j As Long, first As Long, last As Long, point As String
     Dim area As Object, shape As Object, ch As Object, s As Object, rng As Object
     Dim rowsCount As Long, firstDay As Double, days As Long, band() As String, isDay As Boolean, axis() As Variant
-    Dim isPi As Boolean, stage As String, num As Long, desc As String, isBin As Boolean, bins() As String
+    Dim isPi As Boolean, stage As String, num As Long, desc As String, isBin As Boolean, bins() As String, isCfd As Boolean, parts() As String
     On Error GoTo Failed                                     ' only to say where: the error goes on, and the step stays open in the log
     stage = "plan"
     If CStr(row("SeriesNames")) = STATUSES_TOKEN Then
         Cov "FLB45"                                          ' one series per Active / Wait status of the Feature workflow (StatusNames)
         ReDim names(0 To statuses.Count - 1)
         For i = 1 To statuses.Count: names(i - 1) = statuses(i): Next i
+    ElseIf InStr(CStr(row("SeriesNames")), BANDS_TOKEN) > 0 Then
+        Cov "FLB73"                                          ' the Cumulative Flow: Done, one band per status in process of the widest team, Backlog
+        isCfd = True
+        parts = Split(CStr(row("SeriesNames")), ",")
+        ReDim names(0 To bands + 1)
+        names(0) = parts(0): names(bands + 1) = parts(2)
+        For i = 1 To bands: names(i) = BANDS_TOKEN: Next i
     ElseIf Len(CStr(row("SeriesNames"))) > 0 Then
         names = Split(CStr(row("SeriesNames")), ",")
     Else
@@ -1137,7 +1276,7 @@ Private Sub BuildChart(ByVal dash As Object, ByVal data As Object, ByVal row As 
     isPi = (CStr(row("Axis")) = "pi")
     rowsCount = periods.Count
     If isDay Then
-        days = DaysOf(periods)
+        days = DaysBeforeAsOf(dash.Parent, periods)          ' the Cumulative Flow stops at the last day before AsOf
         rowsCount = days
         If days = 0 Then Cov "FLB63": rowsCount = 1               ' no PI with dates: one row without a day, a gap
     End If
@@ -1184,11 +1323,20 @@ Private Sub BuildChart(ByVal dash As Object, ByVal data As Object, ByVal row As 
         data.Range(data.Cells(first, 1), data.Cells(last, 1)).Value = axis
     End If
     For j = 1 To count
-        data.Cells(top + 1, 1 + j).Value = AsText(names(j - 1))
+        If names(j - 1) = BANDS_TOKEN Then                   ' the name of a band follows the team of the selector (dashboard_spec.cfd_header)
+            data.Cells(top + 1, 1 + j).Formula2 = Replace(Replace(Replace(CStr(row("Header")), "{k}", CStr(j - 1)), "{teams}", cfdTeams), "{statuses}", cfdStatusList)
+        Else
+            data.Cells(top + 1, 1 + j).Value = AsText(names(j - 1))
+        End If
     Next j
     stage = "point formulas"
     point = Replace(CStr(row("PointFormula")), "{axis}", "$A" & first)
-    If InStr(point, "{series}") > 0 Then
+    If isCfd Then
+        For j = 1 To count                                   ' the band and its header cell: Done, Backlog, or the status named there
+            data.Range(data.Cells(first, 1 + j), data.Cells(last, 1 + j)).Formula2 = _
+                Replace(Replace(point, "{series}", names(j - 1)), "{name}", data.Cells(top + 1, 1 + j).Address)
+        Next j
+    ElseIf InStr(point, "{series}") > 0 Then
         Cov "FLB25"                                          ' one formula per series: the name is part of the text
         For j = 1 To count
             data.Range(data.Cells(first, 1 + j), data.Cells(last, 1 + j)).Formula2 = Replace(point, "{series}", names(j - 1))

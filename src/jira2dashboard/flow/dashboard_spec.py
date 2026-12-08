@@ -8,14 +8,14 @@ from dataclasses import dataclass
 
 from jira2dashboard import sheet_names as S
 from jira2dashboard.flow import trace as T
+from jira2dashboard.flow.cumulative_flow import ALL_TEAMS
 from jira2dashboard.flow.flow_time_histogram import one_decimal
 from jira2dashboard.flow.formulas import BUCKETS
-from jira2dashboard.flow.model import ART
-from jira2dashboard.flow.refs import HALF, IF_
+from jira2dashboard.flow.model import ART, BACKLOG, DONE
+from jira2dashboard.flow.refs import HALF, IF_, SI
 
-ALL_TEAMS = "All teams"
 CHARTS_SHEET = "Charts"                       # the sheet of the charts and of the team selector, right of the Dashboard
-SELECTOR = "dashTeam"                         # name of the cell that picks the team of the Distribution chart
+SELECTOR = "dashTeam"                         # name of the cell that picks the team of the Distribution and Cumulative Flow charts
 SELECTOR_CELL = "B2"                          # on the sheet Charts
 STATUS = "dashStatus"                          # name of the cell where the extraction tells what it does (its headline)
 # Top left, one under the other (AL's order): the progress bar, then the three steps (AL, 2026-11-22: correct and compute again
@@ -31,20 +31,24 @@ STATUS_CELL = "A22"
 STATUS_ROWS = 20                              # rows of fields under it (A23:A42): name in A, value in B (modActions.ShowProgress)
 BUTTON_WIDTH, BUTTON_HEIGHT, BAR_HEIGHT = 190, 26, 14
 
-XL_COLUMN_CLUSTERED, XL_LINE_MARKERS, XL_COLUMN_STACKED_100, XL_LINE = 51, 65, 53, 4
+XL_COLUMN_CLUSTERED, XL_LINE_MARKERS, XL_COLUMN_STACKED_100, XL_LINE, XL_AREA_STACKED = 51, 65, 53, 4, 76
 
 TEAMS, BUCKET_SERIES, ART_SERIES = "team", "bucket", "art"     # one series per team, per work type, or ART alone
 STATUS_SERIES = "status"                       # one series per Active / Wait status of the Feature workflow (read from the sheet Workflows)
 NO_STATUS = "(no status)"                      # the one status of PIStatusTime when the Feature workflow has no Active or Wait status (modFlowBuild.NO_STATUS)
 STATUSES_TOKEN = "{statuses}"                  # the plan column SeriesNames of such a chart: modFlowBuild.BuildChart replaces it by StatusNames
 PERIOD_AXIS, DAY_AXIS, PI_AXIS = "period", "day", "pi"   # one point per PI of good dates (the rows of the table Metrics: AL, 2026-12-06,
-#                                                           every metric is per PI), per day (table DailyLoad) or per PI of PIMetrics (with those
+#                                                           every metric is per PI), per day (the Cumulative Flow) or per PI of PIMetrics (with those
 #                                                           that Features carry and the sheet lacks)
 BIN_AXIS = "bin"                               # one point per range of days of the Flow Time histogram (flow/flow_time_histogram.py)
 FEATURES_SERIES = "features"                   # one series, the Features
 FEATURES = "Features"
 # SAFe, figure 8 (AL, 2026-12-08): ranges of 5 days; the last bar counts 120 days or more (a Feature that spans a PI). A display setting.
 HISTOGRAM_WIDTH, HISTOGRAM_LAST = 5, 120
+# SAFe, figure 9 (AL, 2026-12-08): the Cumulative Flow of the team of the selector, one stacked area per state (flow/cumulative_flow.py)
+CFD_SERIES = "cfd"
+DONE_BAND, BACKLOG_BAND = "Done", "Backlog"
+BANDS_TOKEN = "{bands}"                        # SeriesNames "Done,{bands},Backlog": modFlowBuild puts one series per status in process there
 NO_PI = "(no PI in the sheet PIs)"                             # the one row of a PI chart while the sheet PIs is empty
 BAND_NAMES = ("Target band low", "Target band high")
 BAND_MARKER = -4115         # xlMarkerStyleDash: a band line has a long bar on each point, so one PI still shows it (AL)
@@ -78,8 +82,6 @@ NO_ITEM_DONE = "no item was done in these PIs, so there is nothing to measure"
 # AL, 2026-11-22: the note names every cause of a gap (WhyNotInFlowTime of the sheet MetricItems says it per ticket)
 EFFICIENCY_REASON = ("no item was done in these PIs, or every done item was left out (no start status, never in the start status, back to the backlog after it, or reopened: WhyNotInFlowTime, the sheet MetricItems_from_excel), or no status is "
                      "declared Wait (the sheet Workflows_from_user): Jira cannot say which in-progress statuses wait")
-LOAD_REASON = "the workflow of the team has no start status (no status in progress, or a start status of Config_from_user that Jira does not know), or the PI starts after the as-of date"
-DAILY_LOAD_REASON = "the day is after the as-of date, or the workflow of the team has no start status (no status in progress, or a start status of Config_from_user that Jira does not know)"
 PI_STATUS_REASON = "no Feature was released in the PI, or the PI is not in the sheet PIs_from_user"
 ZERO_NOTE = "no item was done (no bar)"
 
@@ -88,8 +90,6 @@ CHARTS = (
     # AL, 2026-12-08: the histogram of SAFe (figure 8) replaces the curves of the median and the 85th percentile (still in the table Metrics)
     ChartSpec("flow_time_histogram", f"Flow Time - Features done in the PIs, per range of {HISTOGRAM_WIDTH} days", None, XL_COLUMN_CLUSTERED,
               series=FEATURES_SERIES, axis=BIN_AXIS),
-    ChartSpec("flow_load", "Flow Load - average items in process", "FlowLoadAverage", XL_LINE_MARKERS, reason=LOAD_REASON,
-              causes=("FlowLoadCheck", "Reason")),
     ChartSpec("flow_efficiency", "Flow Efficiency - active time / (active + wait)", "FlowEfficiency",
               XL_COLUMN_CLUSTERED, "0%", reason=EFFICIENCY_REASON, causes=("FlowEfficiencyCheck", "Cause")),
     ChartSpec("flow_distribution", "Flow Distribution - items done by work type (team of the selector)", None,
@@ -105,8 +105,10 @@ CHARTS = (
     ChartSpec("pi_status_time", "Cycle time by status - share of the average cycle time of the Features released in each PI", None,
               XL_COLUMN_STACKED_100, "0%", series=STATUS_SERIES, axis=PI_AXIS,
               reason=PI_STATUS_REASON),
-    ChartSpec("flow_load_daily", "Flow Load - items in process at the end of each day", None, XL_LINE, axis=DAY_AXIS,
-              reason=DAILY_LOAD_REASON),          # last: its block has one row per day, not per PI
+    # AL, 2026-12-08: the Cumulative Flow Diagram of SAFe (figure 9) replaces the curves of the Flow Load (still in the tables Metrics and DailyLoad).
+    # Last: its block has one row per day, not per PI
+    ChartSpec("cumulative_flow", "Cumulative Flow - items in each status at the end of each day (team of the selector)", None, XL_AREA_STACKED,
+              series=CFD_SERIES, axis=DAY_AXIS),
 )
 
 COLUMNS_PER_CHART, ROWS_PER_CHART = 8, 18       # size of the area of a chart on the sheet Charts
@@ -134,13 +136,6 @@ def team_point(column: str, pi_cell: str, team_cell: str) -> str:
             "IF(ISNUMBER(v),v,NA()))")
 
 
-def day_point(day_cell: str, team_cell: str) -> str:
-    """One point of the daily Flow Load curve: the snapshot of DailyLoad for this day and team, or #N/A (no snapshot yet).
-    COUNTIFS and SUMIFS, not an array lookup: one point per day and team would scan the whole table each time."""
-    keys = f"DailyLoad[Date],{day_cell},DailyLoad[Team],{team_cell}"
-    return f'=IF(COUNTIFS({keys},DailyLoad[Load],">=0")=0,NA(),SUMIFS(DailyLoad[Load],{keys}))'
-
-
 def pi_point(pi_cell: str) -> str:
     """One point of the Feature Predictability chart (ART): the FeaturePredictability of the PI of the row in the table
     PIMetrics (formulas.PIMETRICS_COLUMNS), or #N/A when it is not computable (no Feature planned in the PI)."""
@@ -153,6 +148,59 @@ def status_point(pi_cell: str, name_cell: str) -> str:
     from the table PIStatusTime (formulas.PISTATUSTIME_COLUMNS), or #N/A when it is not computable (no Feature released in the PI)."""
     return (f"=LET(v,XLOOKUP(1,(PIStatusTime[PI]={pi_cell})*(PIStatusTime[Status]={name_cell}),PIStatusTime[Share],\"\"),"
             "IF(ISNUMBER(v),v,NA()))")
+
+
+def _cfd_count(criteria: str) -> str:
+    """The intervals of the team of the selector (every team for All teams) that hold the instant t, with more criteria."""
+    live = f'{SI}[EnteredUtc],"<="&t,{SI}[LeftEff],">"&t'
+    return f'IF({SELECTOR}="{ALL_TEAMS}",COUNTIFS({live},{criteria}),COUNTIFS({live},{SI}[Team],{SELECTOR},{criteria}))'
+
+
+def cfd_point(day_cell: str, name_cell: str, role: str) -> str:
+    """One point of the Cumulative Flow: the items of the team of the selector in a band at the end of the day (t = midnight of the next day,
+    half a second after, as load_count). `role`: DONE_BAND, BACKLOG_BAND, or a band of a status in process whose name is in the header cell
+    `name_cell` ("": an unused band, 0). A status counts only from the first start of the item (Flow Load mode A); before it, the item is in the
+    backlog. The status is an exact text in COUNTIFS (~ * ? escaped; without case, as Excel compares). A day after the as-of date, or the row
+    without a day: #N/A. Reference: flow/cumulative_flow.py."""
+    started = f'{SI}[Counted],1,{SI}[FirstStart],"<="&t'
+    exact = 'SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(h,"~","~~"),"*","~*"),"?","~?")'
+    done = _cfd_count(f'{SI}[Category],"{DONE}"')
+    backlog = f'{_cfd_count(f"{SI}[Category],\"{BACKLOG}\"")}+{_cfd_count(f"{SI}[Counted],1")}-{_cfd_count(started)}'
+    status = _cfd_count(f'{SI}[Status],"="&{exact},{started}')
+    return (f'=IF({day_cell}="",NA(),IF(ROUND(({day_cell}+1-AsOfUtc)*86400,0)>0,NA(),LET(t,{day_cell}+1+{HALF},h,{name_cell},'
+            f'IF("{role}"="{DONE_BAND}",{done},IF("{role}"="{BACKLOG_BAND}",{backlog},IF(h="",0,{status}))))))')
+
+
+def cfd_header(k: str, teams: str, statuses: str) -> str:
+    """The name of the band k above Done (1 = the last status of the flow): read in the lists of statuses per team that modFlowBuild writes in
+    ChartData (`teams`, `statuses`: their ranges), for the team of the selector; "" when the team has fewer statuses."""
+    return (f'=LET(l,FILTER({statuses},{teams}={SELECTOR},""),n,SUM(--({teams}={SELECTOR})),'
+            f'IF({k}>n,"",INDEX(l,n+1-{k})))')
+
+
+NO_CFD_DAY = "No day of the PIs ends before the as-of date: no Cumulative Flow to show"
+
+
+def cfd_note() -> str:
+    """The text under the Cumulative Flow: the bands of the last day, the last row whose Done is a number (an AsOf moved back since 3. Draw
+    makes the last rows #N/A until the next draw; no day: NO_CFD_DAY). Twin: cfd_note_text."""
+    return ('=IFERROR(LET(rw,{range},k,MAX(ISNUMBER(INDEX(rw,0,1))*SEQUENCE(ROWS(rw))),w,COLUMNS(rw),d,IF(k=0,NA(),INDEX(rw,k,1)),'
+            'b,INDEX(rw,k,w),n,SUM(INDEX(rw,k,0))-d-b,'
+            '"At the end of the last day before the as-of date: "&n&" items in process (the bands between Done and Backlog: the Flow Load of '
+            f'mode A), "&d&" done, "&b&" in the backlog"),"{NO_CFD_DAY}")')
+
+
+def cfd_note_text(in_process: int | None, done: int = 0, backlog: int = 0) -> str:
+    """The note of the Cumulative Flow as the workbook writes it (cfd_note); None: no day."""
+    if in_process is None:
+        return NO_CFD_DAY
+    return (f"At the end of the last day before the as-of date: {in_process} items in process (the bands between Done and Backlog: the Flow "
+            f"Load of mode A), {done} done, {backlog} in the backlog")
+
+
+def header_text(spec: "ChartSpec") -> str:
+    """The plan column Header: the formula of the name of a band of the Cumulative Flow ({k}, {teams}, {statuses}), or empty."""
+    return cfd_header("{k}", "{teams}", "{statuses}") if spec.series == CFD_SERIES else ""
 
 
 def bin_point(axis_cell: str) -> str:
@@ -251,4 +299,6 @@ def series_names(spec: ChartSpec) -> tuple[str, ...] | None:
         return (ART,)
     if spec.series == FEATURES_SERIES:
         return (FEATURES,)
+    if spec.series == CFD_SERIES:
+        return (DONE_BAND, BANDS_TOKEN, BACKLOG_BAND)
     return BUCKETS if spec.series == BUCKET_SERIES else None

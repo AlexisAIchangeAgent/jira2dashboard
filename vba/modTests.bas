@@ -53,7 +53,7 @@ Private Function TestNames() As Variant
         "T_HttpNetworkAndCancel", "T_RetryExhausted", "T_ChangelogChunks", "T_IssueRows", "T_WriteTable", "T_StatusIntervals", "T_IntervalsUnreadableDate", "T_StatusChangesUnreadableDate", "T_ChangelogRows", "T_UserFieldIds", "T_DateShape", "T_ParseJiraDateEpoch", "T_DateKind", "T_IsPlausibleDate", "T_FindDateKey", "T_ChangelogDateKey", "T_SkippedDatesWarning", "T_SheetName", "T_ConfigProposals", "T_TeamNames", "T_ReadStatusCatalog", "T_ReadWorkflowRules", "T_ReadLinkTypes", "T_HealthFields", "T_StatusRules", "T_JiraWorkflowNames", "T_RefreshRules", "T_WorkflowExceptions", "T_NoFeature", "T_ReconciliationFindings", "T_CellKind", "T_FitsType", "T_ShapeOfCell", "T_TypeHints", "T_TypeProblems", "T_TypeEmptyTable", "T_TypeBlocks", "T_TypeFillLines", "T_WireTypes", _
         "T_StatusChanges", "T_RetryDelay", "T_SafeAccess", "T_FilesUtf8", "T_StringifyBadObject", _
         "T_TooManyPages", "T_BackgroundExport", "T_TextNotConverted", "T_ParamsTables", "T_ParamsOnWorkbook", _
-        "T_TrimWhite", "T_ConfigSheet", "T_RequireLogin", "T_MandatoryConfig", "T_Locked", "T_PiIntervals", "T_ProxyDetect", "T_ProxyScript", "T_FeatureTypesAndFilter", "T_TypeRoles", "T_PiNames", "T_StatusNames", "T_ParseMoment", "T_ParseHttpDate", "T_SpinAsOf", "T_ExtractFlowData", "T_ExtractJob", "T_ExtractCheckFields", "T_ExtractFillsConfig", "T_FlowBuild", "T_PiSortKey", "T_PiProblem", "T_BaseUrlHttps", "T_Log", "T_LogInputsAndTimes", "T_StatusParts", "T_ErrorCodes", "T_LogHintAndOpen", "T_StepsSheet", _
+        "T_TrimWhite", "T_ConfigSheet", "T_RequireLogin", "T_MandatoryConfig", "T_Locked", "T_PiIntervals", "T_ProxyDetect", "T_ProxyScript", "T_FeatureTypesAndFilter", "T_TypeRoles", "T_PiNames", "T_StatusNames", "T_CfdStatuses", "T_ParseMoment", "T_ParseHttpDate", "T_SpinAsOf", "T_ExtractFlowData", "T_ExtractJob", "T_ExtractCheckFields", "T_ExtractFillsConfig", "T_FlowBuild", "T_PiSortKey", "T_PiProblem", "T_BaseUrlHttps", "T_Log", "T_LogInputsAndTimes", "T_StatusParts", "T_ErrorCodes", "T_LogHintAndOpen", "T_StepsSheet", _
         "T_JiraConfig", "T_AbortExtraction", "T_Utf8Oracle", "T_Utf8Invalid", "T_Base64Oracle")
 End Function
 
@@ -605,6 +605,39 @@ Public Sub T_StatusNames()
     Check "statusnames", "the selector list is right of the widest block: the statuses", "3 teams, 12 statuses", 16, SelectorColumn(3, 12)
     Check "statusnames", "the selector list starts at column 10 at least", "2 teams, 3 statuses", 10, SelectorColumn(2, 3)
 End Sub
+
+Public Sub T_CfdStatuses()
+    ' The bands of the Cumulative Flow (AL, 2026-12-08): the statuses in process (Active, Wait, Unclassified) each team visited, for All teams
+    ' and each team, by the earliest Seq then by name; two spellings that differ by case are one band (flow/cumulative_flow.band_statuses).
+    Dim wb As Object, teams As Collection
+    Set wb = StatusBook(0)
+    Set teams = TeamNames(wb, "ART")
+    Check "cfdstatuses", "All teams first, then the teams; Backlog and Done are not bands, Unclassified is (Odd)", _
+          "Seq 1 by name, then Build 2, Extra 3, Odd 6", "All teams:Review,Sub,Team,Build,Extra,Odd|ART:Review,Build,Extra,Odd|P:Sub|T:Team", _
+          CfdText(CfdStatuses(wb, teams, "All teams"))
+    PutRows wb, "StatusIntervals", Array(Array("Key", "Seq", "Status", "Category"), Array("P-1", 1, "Build", "Active"), Array("P-1", 2, "review", "Wait"), _
+        Array("P-2", 1, "build", "Active"), Array("P-2", 2, "Review", "Wait"))
+    Check "cfdstatuses", "two spellings of a status are one band, written as the first by (Seq, name in binary order)", "Build / build, review / Review", _
+          "All teams:Build,Review|ART:Build,Review", CfdText(CfdStatuses(wb, teams, "All teams"))
+    PutRows wb, "Issues", Array(Array("Key", "Type", "Project"))
+    Check "cfdstatuses", "no issue: no band, nothing raised", "empty", "", CfdText(CfdStatuses(wb, teams, "All teams"))
+    CloseBook wb
+End Sub
+
+Private Function CfdText(ByVal cfd As Collection) As String
+    ' "team:status,status|team:status" from the pairs of CfdStatuses.
+    Dim i As Long, out As String
+    For i = 1 To cfd.Count
+        If i = 1 Then
+            out = cfd(i)(0) & ":" & cfd(i)(1)
+        ElseIf cfd(i)(0) = cfd(i - 1)(0) Then
+            out = out & "," & cfd(i)(1)
+        Else
+            out = out & "|" & cfd(i)(0) & ":" & cfd(i)(1)
+        End If
+    Next i
+    CfdText = out
+End Function
 
 Private Function MovesOf(ByVal text As String) As Collection
     ' "a>b;b>c" as moves: Array(from, to) each.
@@ -1636,6 +1669,14 @@ Private Function FlowBuildError() As Long
     Err.Clear
 End Function
 
+Private Function ChartTypeOf(ByVal ch As Object) As String
+    ' The type of a chart; "?" when the chart is missing (a check never raises).
+    On Error Resume Next
+    ChartTypeOf = "?"
+    ChartTypeOf = CStr(ch.ChartType)
+    Err.Clear
+End Function
+
 Private Function SeriesCount(ByVal ch As Object) As String
     ' The number of series of a chart; "?" when the chart is missing (a check never raises).
     On Error Resume Next
@@ -1760,8 +1801,8 @@ Public Sub T_FlowBuild()
           TableRows("Metrics") & "|" & TableCell("Metrics", "PI", 1) & "|" & TableCell("Metrics", "PIStart", 1) & "|" & TableCell("Metrics", "Velocity", 1)
     Check "flowbuild", "without a PI: the check tables keep the rows of Metrics and a control Gap of 0", "VelocityCheck", teams & "|0", _
           TableRows("VelocityCheck") & "|" & ColumnSum("VelocityCheck", "Gap")
-    Check "flowbuild", "without a PI: DailyLoad has no day, the daily curve one point without a day (a gap)", "0 days", "|1", _
-          TableCell("DailyLoad", "Date", 1) & "|" & PointCount(ChartOf("flow_load_daily"))
+    Check "flowbuild", "without a PI: DailyLoad has no day, the Cumulative Flow one point without a day (a gap)", "0 days", "|1", _
+          TableCell("DailyLoad", "Date", 1) & "|" & PointCount(ChartOf("cumulative_flow"))
     Check "flowbuild", "without a PI in the sheet PIs the PI axis has one row, a gap", "no PI", "(no PI in the sheet PIs)|(no PI in the sheet PIs)", _
           AxisEnds(ChartOf("feature_predictability"), False)
     Check "flowbuild", "and the axis of the charts of Metrics too", "no PI", "(no PI in the sheet PIs)|(no PI in the sheet PIs)", _
@@ -1792,6 +1833,7 @@ Public Sub T_FlowBuild()
     Check "flowbuild", "no extracted data is refused", "empty Issues", 702, FlowBuildError()
     Check "flowbuild", "the charts need the tables: 3. Draw before 2. Compute is refused", "no Metrics", 712, ChartsBuildError()
     FlowRaw True
+    KeepAsOf ThisWorkbook, DateSerial(2026, 10, 10) + TimeSerial(12, 0, 0)   ' the Cumulative Flow stops at the last day before it: 9 days of 28
     wsPi.Range("A1").Value = "PI "
     Check "flowbuild", "a space typed after the header is read as the Python path reads it (trimmed)", "PI ", "built", _
           IIf(FlowBuildError() + vbObjectError = 0, "built", "stopped")
@@ -1805,7 +1847,7 @@ Public Sub T_FlowBuild()
           "P1|P2|P1|" & CLng(DateSerial(2026, 10, 1)) & "|" & CLng(DateSerial(2026, 10, 29)) & "|no", _
           SheetCell("Metrics", "A2") & "|" & SheetCell("Metrics", "A" & (2 + teams)) & "|" & SheetCell("VelocityCheck", "A2") & "|" & _
           CellSerial("Metrics", "B2") & "|" & CellSerial("Metrics", "C" & (2 + teams)) & "|" & IIf(wb.Worksheets(SheetName("Metrics")).Range("B2").HasFormula, "yes", "no")
-    Check "flowbuild", "nine charts, on the sheet Charts", "Charts", 9, dash.ChartObjects.Count
+    Check "flowbuild", "eight charts, on the sheet Charts", "Charts", 8, dash.ChartObjects.Count
     Check "flowbuild", "and none on the Dashboard", "Dashboard", 0, wb.Worksheets(SheetName("Dashboard")).ChartObjects.Count
     Check "flowbuild", "DataChecks: one row per check of ChecksSpec", "27 checks (DC14 and DC29 are gone)", 27, TableRows("DataChecks")
     Check "flowbuild", "DataChecks: the first check, and the check that needs a field is not computable", "DC01 / DC11", "DC01|OK|not computable", _
@@ -1856,8 +1898,21 @@ Public Sub T_FlowBuild()
           TableRows("FlowTimeCheck") & "|" & ColumnSum("FlowTimeCheck", "Counted") & "|" & ColumnSum("FlowTimeCheck", "Gap")
     Check "flowbuild", "one series per work type in the Distribution chart", "flow_distribution", 5, dash.ChartObjects("flow_distribution").Chart.SeriesCollection.Count
     Check "flowbuild", "the Predictability chart has two more series: the 80-100 % band", "Predictability", teams + 2, dash.ChartObjects("flow_predictability").Chart.SeriesCollection.Count
-    Check "flowbuild", "the daily Flow Load curve has one series per team and one point per day", "28 days", teams & "|" & 28, _
-          dash.ChartObjects("flow_load_daily").Chart.SeriesCollection.Count & "|" & PointCount(ChartOf("flow_load_daily"))
+    ' AL, 2026-12-08: the Cumulative Flow (SAFe figure 9), the last block of ChartData: top = 1 + 7 * (25 + 4) = 204, its names in row 205, its
+    ' days from row 206. One band per status in process of the widest team (AAA and All teams: En analyse), between Done and Backlog
+    Check "flowbuild", "the Cumulative Flow: stacked areas, Done, one band per status in process, Backlog; one point per day up to AsOf", _
+          "type|series|names|days", "76|3|Done|En analyse|Backlog|9", ChartTypeOf(ChartOf("cumulative_flow")) & "|" & SeriesCount(ChartOf("cumulative_flow")) & "|" & _
+          SheetCell("ChartData", "B205") & "|" & SheetCell("ChartData", "C205") & "|" & SheetCell("ChartData", "D205") & "|" & PointCount(ChartOf("cumulative_flow"))
+    Check "flowbuild", "the lists of the bands per team are in ChartData, right of the selector list: All teams, then the teams (ART has none)", _
+          "L2:M3", "All teams|En analyse|AAA|En analyse|", SheetCell("ChartData", "L2") & "|" & SheetCell("ChartData", "M2") & "|" & _
+          SheetCell("ChartData", "L3") & "|" & SheetCell("ChartData", "M3") & "|" & SheetCell("ChartData", "L4")
+    ' AAA-1 is in En analyse from 2026-10-02, its first start (TeamStartStatuses empty: the first Active status starts the flow); TTT-1 never left its backlog
+    Check "flowbuild", "the last day of the Cumulative Flow: nothing done, AAA-1 in its band, TTT-1 in the backlog", "2026-10-09: Done|En analyse|Backlog", "0|1|1", _
+          SheetCell("ChartData", "B214") & "|" & SheetCell("ChartData", "C214") & "|" & SheetCell("ChartData", "D214")
+    dash.Range("B2").Value = "ART"
+    Check "flowbuild", "the name of a band and the points follow the team of the selector: the ART has no status in process", "ART", "|0|0|1", _
+          SheetCell("ChartData", "C205") & "|" & SheetCell("ChartData", "B214") & "|" & SheetCell("ChartData", "C214") & "|" & SheetCell("ChartData", "D214")
+    dash.Range("B2").Value = "All teams"
     Check "flowbuild", "the PI axis of the charts of Metrics lists the PIs in order", "P1, P2", "P1|P2", AxisEnds(ChartOf("velocity"), False)
     Check "flowbuild", "Feature Predictability: one series, ART, and the 80-100 % band", "ART", "3|ART", _
           dash.ChartObjects("feature_predictability").Chart.SeriesCollection.Count & "|" & dash.ChartObjects("feature_predictability").Chart.SeriesCollection(1).Name
@@ -1867,8 +1922,8 @@ Public Sub T_FlowBuild()
     Check "flowbuild", "PIMetrics: one row per PI of good dates, its dates as values", "P1, P2", _
           "2|" & CLng(DateSerial(2026, 10, 15)) & "|P2|" & CLng(DateSerial(2026, 10, 29)), _
           TableRows("PIMetrics") & "|" & CellSerial("PIMetrics", "C2") & "|" & SheetCell("PIMetrics", "A3") & "|" & CellSerial("PIMetrics", "C3")
-    Check "flowbuild", "the day axis starts on the first day, one row per day", "2026-10-01, 28 days", "46296|27", _
-          AxisEnds(ChartOf("flow_load_daily"), True)
+    Check "flowbuild", "the day axis starts on the first day, one row per day up to the last before AsOf", "2026-10-01, 9 days", "46296|8", _
+          AxisEnds(ChartOf("cumulative_flow"), True)
     Check "flowbuild", "the formulas give the issue keys", "ItemFlow.Key", "TTT-1|AAA-1", _
           wb.Worksheets(SheetName("ItemFlow")).ListObjects("ItemFlow").ListColumns("Key").DataBodyRange.Cells(1, 1).Value & "|" & _
           wb.Worksheets(SheetName("ItemFlow")).ListObjects("ItemFlow").ListColumns("Key").DataBodyRange.Cells(2, 1).Value
@@ -1888,12 +1943,14 @@ Public Sub T_FlowBuild()
     Check "flowbuild", "smaller data: StatusIntervals", "1 interval", 1, TableRows("StatusIntervals")
     Check "flowbuild", "smaller data: FillRates follows the teams and the issue types", "3 x 1 x 1", 3, TableRows("FillRates")
     Check "flowbuild", "the sheets are the same", "count", sheetCount, wb.Worksheets.Count
-    Check "flowbuild", "still nine charts", "Charts", 9, dash.ChartObjects.Count
+    Check "flowbuild", "still eight charts", "Charts", 8, dash.ChartObjects.Count
+    Check "flowbuild", "smaller data: no status in process, the Cumulative Flow has Done and Backlog only", "TTT-1 in its backlog", "2|Done|Backlog", _
+          SeriesCount(ChartOf("cumulative_flow")) & "|" & SheetCell("ChartData", "B205") & "|" & SheetCell("ChartData", "C205")
     BuildTablesIn wb
     Check "flowbuild", "2. Compute: the tables made again, no chart (they read the tables)", "0 charts, Metrics", "0|yes|no", _
           dash.ChartObjects.Count & "|" & IIf(SheetExists(wb, "Metrics"), "yes", "no") & "|" & IIf(SheetExists(wb, "ChartData"), "yes", "no")
     BuildChartsIn wb
-    Check "flowbuild", "3. Draw: the nine charts again from the tables", "9 charts", "9|yes", dash.ChartObjects.Count & "|" & IIf(SheetExists(wb, "ChartData"), "yes", "no")
+    Check "flowbuild", "3. Draw: the eight charts again from the tables", "8 charts", "8|yes", dash.ChartObjects.Count & "|" & IIf(SheetExists(wb, "ChartData"), "yes", "no")
     Check "flowbuild", "an unknown team in the selector goes back to All teams", "Nowhere", "All teams", dash.Range("B2").Value
     dash.Range("B2").Value = "ART"
     wsPi.Range("A2:C3").Value = PiRows()                            ' two PIs, the later one first: the PIs come by Start
@@ -1931,6 +1988,7 @@ Public Sub T_FlowBuild()
     ' leave the workbook as it was
     dash.Range("B2").Value = "All teams"
     wsPi.Range("A2:C10").ClearContents
+    DropKeptAsOf
     ClearFlowSheets wb
     Check "flowbuild", "cleared: the derived sheets are gone", "Metrics", False, SheetExists(wb, "Metrics")
     Check "flowbuild", "cleared: the data checks and fill rates are gone too", "DataChecks", "False|False", _

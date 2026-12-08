@@ -89,7 +89,7 @@ RUN  user machine, Excel + VBA
   PIMetrics, PIStatusTime, FillRates, DataChecks, ChartData
         |
         v
-  Dashboard: buttons, status cell A22 and its rows; Charts: 9 charts
+  Dashboard: buttons, status cell A22 and its rows; Charts: 8 charts
 
 
 FALLBACK  Python, no VBA
@@ -107,7 +107,7 @@ Excel tables keep the logical names (`Config`, `Issues[Key]`); `sheet_names.py` 
 
 | Sheets | Content | Written by |
 |---|---|---|
-| `Dashboard_from_excel`, `Manual_from_excel`, `Charts_from_excel` | Progress bar and buttons stacked in `A2:A10` (the three steps: 1. Extract from Jira, 2. Compute the metrics, 3. Draw the charts; then Cancel), status `A22` and one row per field under it; user manual; the 9 charts and their team `B2` | build |
+| `Dashboard_from_excel`, `Manual_from_excel`, `Charts_from_excel` | Progress bar and buttons stacked in `A2:A10` (the three steps: 1. Extract from Jira, 2. Compute the metrics, 3. Draw the charts; then Cancel), status `A22` and one row per field under it; user manual; the 8 charts and their team `B2` | build |
 | `ErrorCodes_from_excel`, `Steps_from_excel` | The support codes (what each means and what to check); the steps of the last run | build, VBA |
 | `Config_from_user`, `PIs_from_user`, `Workflows_from_user`, `Transitions_from_user` | Parameters | build, then user |
 | `IssueTypes_from_user` | The Role of each issue type (Feature, Team, Sub-task): 1. Extract from Jira adds the types of Jira | build, then user and VBA |
@@ -287,8 +287,8 @@ Without a PI of good dates every figure is a gap and the health field says why; 
 | Metric | In short |
 |---|---|
 | Velocity | Issues done in the PI |
-| Flow Time | Median and P85 from start to done (no valid start or reopened: counted apart) |
-| Flow Load | Issues in process at the end of each UTC day, averaged (`FlowLoadMode` A or B) |
+| Flow Time | Median and P85 from start to done (no valid start or reopened: counted apart); chart: a histogram of the Features |
+| Flow Load | Issues in process at the end of each UTC day, averaged (`FlowLoadMode` A or B); chart: a Cumulative Flow Diagram |
 | Flow Efficiency | Active / (active + wait) time |
 | Flow Distribution | Share of each work type among issues done |
 | Flow Predictability | Always "not computable": Jira holds no PI objectives |

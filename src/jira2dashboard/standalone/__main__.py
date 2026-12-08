@@ -38,6 +38,8 @@ from jira2dashboard.params.model import ParamsError
 from jira2dashboard.paths import RELEASE_DIR
 from jira2dashboard.standalone import jira_api as J
 from jira2dashboard.standalone import results as R
+from jira2dashboard.flow.cumulative_flow import cumulative_flow
+from jira2dashboard.flow.load import snapshot_days
 from jira2dashboard.flow.metric_checks import NO_PERIOD
 from jira2dashboard.standalone.charts_svg import chart_pictures, flow_time_histogram
 from jira2dashboard.standalone.http_winhttp import JiraClient, WinHttp, took
@@ -101,7 +103,7 @@ def parse(argv: list[str] | None = None, command: str = "extract"):
                    help="the filled workbook whose parameter sheets are read (default out\\release\\jira2dashboard.xlsm)")
     p.add_argument("--out", default="", help=f"the file to write (default: {COMPUTE_NAME if command == 'compute' else OUT_NAME} next to the workbook)")
     p.add_argument("--team", default=D.ALL_TEAMS,
-                   help=f"the team of the Flow Distribution chart (default {D.ALL_TEAMS!r}, as the Dashboard)")
+                   help=f"the team of the Flow Distribution and Cumulative Flow charts (default {D.ALL_TEAMS!r}, as the Dashboard)")
     p.add_argument("--log", default="", help=f"the log file (default: logs\\{LOG_NAME} next to the workbook)")
     p.add_argument("--verbose", action="store_true", help="also log each call to Jira that worked")
     if command == "compute":
@@ -438,11 +440,11 @@ def finish(args, started: float, settings, extract, catalog: dict[str, str], inf
     results = R.compute(extract.flow, settings)
     span = R.period_span(settings.periods)
     no_period = [NO_PERIOD] * len(results.teams) if not settings.periods else None      # the Cause of the one row per team (formulas.dated)
-    pictures = chart_pictures(results.metrics, results.teams, [p.name for p in settings.periods] or [D.NO_PI], results.loads,
-                              R.days_of(*span) if span else [], args.team, results.predictability, results.status_time,
+    days = snapshot_days(*span, settings.as_of) if span else []                         # the days of the Cumulative Flow end at AsOf
+    pictures = chart_pictures(results.metrics, results.teams, [p.name for p in settings.periods] or [D.NO_PI],
+                              cumulative_flow(results.items, args.team, days), args.team, results.predictability, results.status_time,
                               {"FlowTimeCheck": no_period or [r.cause for r in results.flow_time_check],
-                               "FlowEfficiencyCheck": no_period or [r.cause for r in results.flow_efficiency_check],
-                               "FlowLoadCheck": no_period or [r.reason for r in results.flow_load_check]},
+                               "FlowEfficiencyCheck": no_period or [r.cause for r in results.flow_efficiency_check]},
                               flow_time_histogram(results.items, settings.periods))
     log.info("END results: %d items, %d metrics rows, %d charts%s", len(results.items), len(results.metrics), len(pictures), took(step))
     reconciliation = R.reconciliation_rows(results, extract.flow, settings)
@@ -454,7 +456,7 @@ def finish(args, started: float, settings, extract, catalog: dict[str, str], inf
         ("Status intervals", len(intervals)), ("Blocking links", len(extract.links)),
         ("Column types", raw_types.status_field(types).removeprefix(" | Column types: ") or "every column has the type of its label"),
         ("Health", "".join(health).removeprefix(" | ") or "nothing to look at"),
-        ("Retries of a call to Jira", retries), ("Flow Distribution chart", args.team),
+        ("Retries of a call to Jira", retries), ("Team of the Distribution and Cumulative Flow charts", args.team),
         ("Warnings", f"{len(collected.rows)} (sheet {ERRORS_SHEET})"), ("Log", str(Path(args.log).resolve())),
         ("Duration (s)", round(time.monotonic() - started, 1)),
     ]

@@ -1,14 +1,15 @@
 """The charts of the Dashboard as SVG, drawn by Python from the results (no Excel): those of dashboard_spec.CHARTS.
 
 One series per team (ART first, then the projects of the tickets that are not Features), or per work type for Flow Distribution (the
-team of --team, or all teams weighted by their velocity, as the selector of the Dashboard). A point that is "not
-computable" is a gap, never a 0, and the note under the chart counts the gaps as the workbook does.
+team of --team, or all teams weighted by their velocity, as the selector of the Dashboard), or per state for the Cumulative Flow (the team of
+--team, as the selector). A point that is "not computable" is a gap, never a 0, and the note under the chart counts the gaps as the workbook does.
 """
 import datetime as dt
 import math
 from xml.sax.saxutils import escape
 
 from jira2dashboard.flow import dashboard_spec as D
+from jira2dashboard.flow.cumulative_flow import Day
 from jira2dashboard.flow import flow_time_histogram as H
 from jira2dashboard.flow.flow_time_histogram import Bin
 from jira2dashboard.flow.metrics import BUCKETS, PIPredictability, TeamPeriodMetrics
@@ -21,9 +22,9 @@ LEFT, RIGHT, TOP = 58, 18, 44
 FONT = 'font-family="Segoe UI, Arial, sans-serif"'
 PALETTE = ("#2a6fb0", "#e07b00", "#3a9a4a", "#c0392b", "#7d5ba6", "#8c6d31", "#d6589f", "#5b6770", "#17a2b8",
            "#b5a300")
-COLUMNS, STACKED, LINES, LINE_ONLY = "columns", "stacked", "lines", "line"
+COLUMNS, STACKED, LINES, LINE_ONLY, AREAS = "columns", "stacked", "lines", "line", "areas"
 KINDS = {D.XL_COLUMN_CLUSTERED: COLUMNS, D.XL_COLUMN_STACKED_100: STACKED, D.XL_LINE_MARKERS: LINES,
-         D.XL_LINE: LINE_ONLY}
+         D.XL_LINE: LINE_ONLY, D.XL_AREA_STACKED: AREAS}
 
 
 def nice_top(highest: float) -> tuple[float, float]:
@@ -63,6 +64,8 @@ def draw(title: str, categories: list[str], series: dict[str, list[float | None]
     bottom = 34 + legend_height + (16 if note else 0)
     plot_w, plot_h = WIDTH - LEFT - RIGHT, HEIGHT - TOP - bottom
     values = [v for column in series.values() for v in column if v is not None]
+    if kind == AREAS:                                                   # stacked counts: the top is the highest total of a day
+        values = [sum(v or 0 for v in day) for day in zip(*series.values())] if values else []
     highest = 1.0 if kind == STACKED else max(values + ([band[1]] if band else []) + [0])
     top, step = (1.0, 0.2) if kind == STACKED or (percent and highest <= 1) else nice_top(highest)
     if not percent and kind != STACKED and step < 1 and all(float(v).is_integer() for v in values):
@@ -112,6 +115,15 @@ def draw(title: str, categories: list[str], series: dict[str, list[float | None]
                                f'width="{slot * 0.7:.1f}" height="{y(base) - y(base + value):.1f}" '
                                f'fill="{PALETTE[s % len(PALETTE)]}"/>')
                     base += value
+    elif kind == AREAS:                                                 # one band per series, the first at the bottom (as Excel stacks them)
+        base = [0.0] * len(categories)
+        for s, name in enumerate(names):
+            top_ = [b + (v or 0) for b, v in zip(base, series[name])]
+            xs = [LEFT + slot * (i + 0.5) for i in range(len(categories))]
+            points = [f"{x:.1f},{y(v):.1f}" for x, v in zip(xs, top_)] + [f"{x:.1f},{y(v):.1f}" for x, v in reversed(list(zip(xs, base)))]
+            if any(v for v in series[name]):
+                out.append(f'<polygon points="{" ".join(points)}" fill="{PALETTE[s % len(PALETTE)]}"/>')
+            base = top_
     else:
         for s, name in enumerate(names):
             color, run = PALETTE[s % len(PALETTE)], []
@@ -170,6 +182,20 @@ def distribution(metrics: list[TeamPeriodMetrics], periods: list[str], team: str
     return out
 
 
+def cumulative_flow_series(statuses: list[str], rows: list[Day]) -> dict[str, list[float]]:
+    """The stack of the workbook, from the bottom: Done, the statuses in process from the last of the flow to the first, Backlog."""
+    series = {D.DONE_BAND: [r.done for r in rows]}
+    for n in reversed(range(len(statuses))):
+        series[statuses[n]] = [r.statuses[n] for r in rows]
+    series[D.BACKLOG_BAND] = [r.backlog for r in rows]
+    return series
+
+
+def cumulative_flow_note(rows: list[Day]) -> str:
+    """The note of the Cumulative Flow: the bands of its last day (dashboard_spec.cfd_note)."""
+    return D.cfd_note_text(rows[-1].in_process, rows[-1].done, rows[-1].backlog) if rows else D.cfd_note_text(None)
+
+
 def flow_time_histogram(items, periods) -> tuple[list[Bin], str]:
     """The ranges of the Flow Time histogram and its note, from the ItemFlow rows and the PIs of good dates (as the workbook's ChartData)."""
     summary = H.summary(items, periods)
@@ -178,13 +204,14 @@ def flow_time_histogram(items, periods) -> tuple[list[Bin], str]:
 
 
 def chart_pictures(metrics: list[TeamPeriodMetrics], teams: list[str], periods: list[str],
-                   loads: dict[str, dict[dt.datetime, int]], days: list[dt.datetime],
+                   cumulative: tuple[list[str], list[Day]] = ([], []),
                    team: str = D.ALL_TEAMS, predictability: list[PIPredictability] = (),
                    status_time: list[PIStatusTime] = (), causes: dict[str, list[str]] | None = None,
                    histogram: tuple[list[Bin], str] = ((), D.histogram_note_text(0, None, None, 0))) -> list[Picture]:
     """The charts of dashboard_spec.CHARTS, in its order. `periods`: the names of the PIs of good dates (the rows of Metrics; [NO_PI] when
     there is none, every point a gap, as the workbook). `predictability`: Feature Predictability per PI (one row, a gap, when there is no PI).
-    `histogram`: the ranges of the Flow Time histogram and its note (flow_time_histogram, dashboard_spec.histogram_note_text)."""
+    `histogram`: the ranges of the Flow Time histogram and its note (flow_time_histogram, dashboard_spec.histogram_note_text). `cumulative`:
+    the statuses in process of `team` and its days up to the as-of date (cumulative_flow.cumulative_flow)."""
     by_key = {(m.period, m.team): m for m in metrics}
     attribute = {"Velocity": "velocity", "FlowTimeMedian": "flow_time_median", "FlowTimeP85": "flow_time_p85",
                  "FlowLoadAverage": "flow_load_average", "FlowEfficiency": "flow_efficiency",
@@ -192,9 +219,12 @@ def chart_pictures(metrics: list[TeamPeriodMetrics], teams: list[str], periods: 
     pictures = []
     for spec in D.CHARTS:
         title, note = spec.title, None
-        if spec.axis == D.DAY_AXIS:
-            categories = [f"{d:%m-%d}" for d in days]
-            series = {t: [loads[t].get(d) for d in days] for t in teams}
+        if spec.axis == D.DAY_AXIS:                                # the Cumulative Flow of the team of --team, one point per day up to AsOf
+            statuses, rows = cumulative
+            categories = [f"{r.day:%m-%d}" for r in rows] or [""]
+            series = cumulative_flow_series(statuses, rows) if rows else {D.DONE_BAND: [None], D.BACKLOG_BAND: [None]}
+            title = title.replace("team of the selector", team)
+            note = cumulative_flow_note(rows)
         elif spec.axis == D.BIN_AXIS:                              # one bar per range of days, the last one open (its label: "120+")
             bins, note = histogram
             categories = [f"{b.lower}+" if b.lower >= D.HISTOGRAM_LAST else str(b.lower) for b in bins]

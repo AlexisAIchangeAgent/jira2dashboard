@@ -40,25 +40,28 @@ def test_a_formula_fits_in_a_cell():
 # purpose, after checking which Excel has it (the 4th list of MetricItems was rewritten with INDEX and CHOOSE instead of TOCOL, HSTACK, CHOOSEROWS).
 ALLOWED_FUNCTIONS = {
     "ABS", "AND", "AVERAGEIFS", "CHAR", "CHOOSE", "CLEAN", "COLUMNS", "COUNT", "COUNTA", "COUNTIF", "COUNTIFS", "DATEVALUE", "EXACT", "FILTER", "FIND", "IF",
-    "IFERROR", "INDEX", "INT", "ISNUMBER", "LEFT", "LEN", "LET", "MATCH", "MAX", "MAXIFS", "MEDIAN", "MID", "MIN", "MINIFS", "MMULT", "MOD", "NA", "NOT", "OR",
+    "IFERROR", "INDEX", "INT", "ISNA", "ISNUMBER", "LEFT", "LEN", "LET", "MATCH", "MAX", "MAXIFS", "MEDIAN", "MID", "MIN", "MINIFS", "MMULT", "MOD", "NA", "NOT", "OR",
     "PERCENTILE.INC", "REPT", "ROUND", "ROW", "ROWS", "SEQUENCE", "SORT", "SORTBY", "SUBSTITUTE", "SUM", "SUMIFS", "SUMPRODUCT", "TEXTJOIN", "TEXTSPLIT",
     "TIMEVALUE", "TRANSPOSE", "TRIM", "UNIQUE", "UPPER", "VALUE", "XLOOKUP"}
 
 
 def test_the_formulas_use_only_the_excel_functions_allowed():
-    texts = [f for _t, _c, f in B.formula_rows()] + [str(r[5]) for r in B.chart_rows()]
+    texts = [f for _t, _c, f in B.formula_rows()] + [str(r[i]) for r in B.chart_rows() for i in (5, 6, 16)]   # points, notes, band names
     used = {name for text in texts for name in re.findall(r"\b([A-Z][A-Z0-9.]*)\(", text)}
     assert used - ALLOWED_FUNCTIONS == set(), sorted(used - ALLOWED_FUNCTIONS)
 
 
 def test_one_chart_row_per_chart_with_the_tokens_the_vba_replaces():
     rows = B.chart_rows()
-    assert [r[0] for r in rows] == [c.name for c in D.CHARTS] and D.CHARTS[-1].axis == D.DAY_AXIS   # the daily curve stays last
-    assert [r[13] for r in rows] == [D.CHARTS_SHEET] * 9                                             # one sheet of charts (AL, 2026-12-06)
-    for name, title, kind, axis, series, point, note, row, column, height, width, day_or_pi, band, sheet, labels, bins in rows:
+    assert [r[0] for r in rows] == [c.name for c in D.CHARTS] and D.CHARTS[-1].axis == D.DAY_AXIS   # the Cumulative Flow stays last
+    assert [r[13] for r in rows] == [D.CHARTS_SHEET] * 8                                             # one sheet of charts (AL, 2026-12-06)
+    for name, title, kind, axis, series, point, note, row, column, height, width, day_or_pi, band, sheet, labels, bins, header in rows:
         assert "{axis}" in point and ("{range}" in note) == (day_or_pi != D.BIN_AXIS)
-        assert bool(bins) == (day_or_pi == D.BIN_AXIS), name
-        if day_or_pi == D.BIN_AXIS:                   # one fixed series (the Features), its own note: the average Flow Time
+        assert bool(bins) == (day_or_pi == D.BIN_AXIS) and bool(header) == (day_or_pi == D.DAY_AXIS), name
+        if day_or_pi == D.DAY_AXIS:                   # the Cumulative Flow: Done, the bands named by a formula on the selector, Backlog
+            assert series == "Done,{bands},Backlog" and "{series}" in point and "{name}" in point and note == D.cfd_note(), name
+            assert all(token in header for token in ("{k}", "{teams}", "{statuses}")), name
+        elif day_or_pi == D.BIN_AXIS:                   # one fixed series (the Features), its own note: the average Flow Time
             assert series == D.FEATURES and "{series}" not in point and "{name}" not in point and bins == "5;120", name
             assert note == D.histogram_note()
         elif series == D.STATUSES_TOKEN:                       # one series per status, read from the sheet Workflows at the build
@@ -67,10 +70,10 @@ def test_one_chart_row_per_chart_with_the_tokens_the_vba_replaces():
             assert series == "ART" and "{series}" not in point and "{name}" not in point, name
         else:
             assert ("{series}" in point) == bool(series) and ("{name}" in point) == (not series), name
-        assert kind in (D.XL_COLUMN_CLUSTERED, D.XL_LINE_MARKERS, D.XL_COLUMN_STACKED_100, D.XL_LINE)
+        assert kind in (D.XL_COLUMN_CLUSTERED, D.XL_LINE_MARKERS, D.XL_COLUMN_STACKED_100, D.XL_AREA_STACKED)
         assert day_or_pi in (D.PERIOD_AXIS, D.DAY_AXIS, D.PI_AXIS, D.BIN_AXIS)
         assert row >= 4 and column >= 1 and height > 0 and width > 0
-    assert len(B.CHARTS_HEADER) == len(rows[0]) and B.CHARTS_HEADER[-2:] == ("Labels", "Bins")
+    assert len(B.CHARTS_HEADER) == len(rows[0]) and B.CHARTS_HEADER[-3:] == ("Labels", "Bins", "Header")
 
 
 def test_the_dashboard_settings_are_in_the_plan():

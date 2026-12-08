@@ -118,8 +118,8 @@ Part of CLAUDE.md (section Architecture), moved here on 2026-11-29 to keep CLAUD
   `tests/art_oracle.py` (`FLOW_*_CHECK`, with and without a start status); one Reconciliation control "Gap = 0" per table.
   **The note under the flow charts names the most frequent cause of its gaps (AL, 2026-11-24).** `FlowTimeCheck` and `FlowEfficiencyCheck` have a last column
   `Cause` (the Reason without its counts: `metric_checks.*.cause`, a property; for Flow Time the largest reason to leave the done items out, ties in the order of
-  the Reason); `ChartSpec.causes` = (table, column) for flow_efficiency (FlowEfficiencyCheck[Cause]) and
-  flow_load (FlowLoadCheck[Reason]). `dashboard_spec.note_formula`: `n of m points are not computable (gaps) - most often (k of r rows of <sheet>): <cause>`,
+  the Reason); `ChartSpec.causes` = (table, column) for flow_efficiency (FlowEfficiencyCheck[Cause]) (flow_load and its
+  FlowLoadCheck[Reason] went with the Flow Load curve, 2026-12-08: the Cumulative Flow has no gap but the days after AsOf). `dashboard_spec.note_formula`: `n of m points are not computable (gaps) - most often (k of r rows of <sheet>): <cause>`,
   counted with MMULT of the equalities (no COUNTIF: a criterion over 255 characters or with a wildcard), the first met when two are as frequent
   (`most_often`, SORTBY keeps the order of UNIQUE); the list of every possible reason when no row has a cause; nothing after the count when there is no gap.
   The Python twin is `charts_svg.gaps_note(..., causes, table)`.

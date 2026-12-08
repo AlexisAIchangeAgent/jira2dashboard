@@ -7,6 +7,7 @@ import pytest
 
 from jira2dashboard.flow.metrics import PIPredictability
 from jira2dashboard.flow import dashboard_spec as D
+from jira2dashboard.flow.cumulative_flow import Day
 from jira2dashboard.flow.metrics import BUCKETS, TeamPeriodMetrics
 from jira2dashboard.flow.model import NOT_COMPUTABLE
 from jira2dashboard.flow.pi_status_time import PIStatusTime
@@ -82,20 +83,27 @@ def test_the_eight_charts_of_the_dashboard():
     teams, iterations = ["ART", "Alpha"], ["I1", "I2"]
     rows = [metrics(p, t, v, median=2.5) for p in iterations for t, v in zip(teams, (2, 0))]
     days = [dt.datetime(2026, 10, 1) + dt.timedelta(days=n) for n in range(5)]
-    loads = {"ART": {d: 1 for d in days[:3]}, "Alpha": {d: 0 for d in days[:3]}}
-    pictures = C.chart_pictures(rows, teams, iterations, loads, days, "ART",
+    cumulative = (["Dev", "Test"], [Day(d, n, (1, n), 2) for n, d in enumerate(days[:3])])      # three days before the as-of date
+    pictures = C.chart_pictures(rows, teams, iterations, cumulative, "ART",
                                 [PIPredictability("PI#01-2026", 4, 1, 0.25), PIPredictability("PI#02-2026", 0, 0, NOT_COMPUTABLE)])
     assert [p.name for p in pictures] == [spec.name for spec in D.CHARTS]
     feature = next(p for p in pictures if p.name == "feature_predictability")
     assert "PI#01-2026" in texts(feature.svg) and "PI#02-2026" in texts(feature.svg)        # one bar per PI, a gap for PI 2
-    assert C.chart_pictures(rows, teams, iterations, loads, days, "ART")[-3].name == "feature_predictability"
+    assert C.chart_pictures(rows, teams, iterations, cumulative, "ART")[-3].name == "feature_predictability"
     for picture in pictures:
         ElementTree.fromstring(picture.svg)
     by_name = {p.name: p for p in pictures}
     assert "Flow Distribution - items done by work type (ART)" in texts(by_name["flow_distribution"].svg)
-    assert f"4 of 10 points are not computable (gaps) - {D.DAILY_LOAD_REASON}" in texts(
-        by_name["flow_load_daily"].svg)
-    assert any(t == "10-03" for t in texts(by_name["flow_load_daily"].svg))
+    cfd = by_name["cumulative_flow"].svg
+    assert "Cumulative Flow - items in each status at the end of each day (ART)" in texts(cfd)
+    assert D.cfd_note_text(3, 2, 2) in texts(cfd) and any(t == "10-03" for t in texts(cfd)) and "10-04" not in texts(cfd)
+    assert cfd.count("<polygon") == 4                                   # Done, Test, Dev (the last of the flow just above Done), Backlog
+    assert [t for t in texts(cfd) if t in ("Done", "Test", "Dev", "Backlog")] == ["Done", "Test", "Dev", "Backlog"]   # the legend, bottom up
+
+
+def test_the_cumulative_flow_without_a_day_before_the_as_of_date_says_so():
+    svg = next(p for p in C.chart_pictures([], ["ART"], ["I1"]) if p.name == "cumulative_flow").svg
+    assert D.NO_CFD_DAY in texts(svg) and "<polygon" not in svg
 
 
 def test_counts_get_whole_gridlines():
@@ -121,7 +129,7 @@ def test_the_cycle_time_by_status_chart_stacks_the_shares_of_each_pi_and_leaves_
     rows = [PIStatusTime("PI-1", "doing", 2, 4.0, 2.0, 0.5), PIStatusTime("PI-1", "testing", 2, 4.0, 2.0, 0.5),
             PIStatusTime("PI-2", "doing", 0, 0, NOT_COMPUTABLE, NOT_COMPUTABLE), PIStatusTime("PI-2", "testing", 0, 0, NOT_COMPUTABLE, NOT_COMPUTABLE)]
     metrics_rows = [metrics("I1", "ART", 1, median=2.5)]
-    pictures = {p.name: p for p in C.chart_pictures(metrics_rows, ["ART"], ["I1"], {"ART": {}}, [dt.datetime(2026, 10, 1)], "ART", (), rows)}
+    pictures = {p.name: p for p in C.chart_pictures(metrics_rows, ["ART"], ["I1"], ([], []), "ART", (), rows)}
     picture = pictures["pi_status_time"]
     ElementTree.fromstring(picture.svg)
     found = texts(picture.svg)
@@ -144,7 +152,7 @@ def test_the_flow_time_histogram_has_one_bar_per_range_the_last_one_open_and_its
     from jira2dashboard.flow.flow_time_histogram import Bin
     bins = [Bin(lower, 2 if lower == 5 else 1 if lower == D.HISTOGRAM_LAST else 0) for lower in range(0, D.HISTOGRAM_LAST + 1, 5)]
     note = D.histogram_note_text(3, 50.0, 8.0, 1)
-    pictures = C.chart_pictures([], ["ART"], ["I1"], {"ART": {}}, [], "ART", histogram=(bins, note))
+    pictures = C.chart_pictures([], ["ART"], ["I1"], ([], []), "ART", histogram=(bins, note))
     histogram = next(p for p in pictures if p.name == "flow_time_histogram")
     labels = texts(histogram.svg)
     assert "0" in labels and "120+" in labels and note in labels and D.FEATURES in labels

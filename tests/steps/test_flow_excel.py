@@ -22,7 +22,8 @@ from jira2dashboard.flow import blueprint, sheets
 from jira2dashboard.flow import dashboard_spec as D
 from jira2dashboard.flow.formulas import AS_OF_USED, CHANGELOG_RAW, METRICS_KEYS
 from jira2dashboard.flow.itemflow import item_flow
-from jira2dashboard.flow.load import daily_load
+from jira2dashboard.flow.cumulative_flow import band_statuses, cumulative_flow
+from jira2dashboard.flow.load import daily_load, snapshot_days
 from jira2dashboard.flow.metrics import BUCKETS, feature_predictability, flow_metrics
 from jira2dashboard.flow.model import NOT_COMPUTABLE, Period, Rules, work_type_bucket
 from jira2dashboard.flow.checks import CHECKS, IDS, PER_ISSUE, CheckSettings, Moves, fill_rates, run_checks
@@ -334,7 +335,7 @@ def _drawn(world):
     assert world["status"].startswith("Drawn | Charts: "), world["status"]
     wb = world["wb"]
     assert wb.Worksheets(S.of("ItemFlow")).ListObjects("ItemFlow").ListRows.Count == len(world["items"])
-    assert wb.Worksheets(S.of("Charts")).ChartObjects().Count == len(D.CHARTS) == 9
+    assert wb.Worksheets(S.of("Charts")).ChartObjects().Count == len(D.CHARTS) == 8
 
 
 @when("j'annule dès que la barre a avancé")
@@ -1077,18 +1078,49 @@ def pi_names(wb) -> list[str]:
     return [row["PI"] for row in table_dicts(wb, "PIMetrics")]
 
 
+def world_items(world):
+    """The ItemFlow rows of the scenario (the generated data, or the scenario art-metrics read from its fake Jira)."""
+    if world.get("items") is not None:
+        return world["items"]
+    ds = world["scenario"].dataset
+    rules = jira_rules(ds)
+    return [item_flow(i, ds.as_of, rules) for i in to_flow_issues(ds)]
+
+
+def world_dataset(world):
+    return world["dataset"] if "dataset" in world else world["scenario"].dataset
+
+
+def cfd_days(world):
+    """The rows of the Cumulative Flow: the days of the PIs whose end is not after AsOf (modFlowBuild.DaysBeforeAsOf, load.snapshot_days)."""
+    periods = world["periods"]
+    if not periods:
+        return []
+    return snapshot_days(min(p.start for p in periods), max(p.end for p in periods), world_dataset(world).as_of)
+
+
+def cfd_series_count(world):
+    """Done, one band per status in process of the team that has the most (All teams included: modFlowBuild.CfdBands), Backlog."""
+    items = world_items(world)
+    return 2 + max(len(band_statuses(items, team)) for team in {D.ALL_TEAMS} | {i.team for i in items})
+
+
 def chart_blocks(wb, world):
     """{chart name: (series names, row keys, rows of points)} read from the sheet ChartData. A row is a PI of Metrics (its one row NO_PI
-    without a PI of good dates), a PI of PIMetrics, or a day for the daily curve (one empty row without a day); the series of a band are not in
-    the names (they are checked on their own)."""
+    without a PI of good dates), a PI of PIMetrics, a range of the histogram, or a day for the Cumulative Flow (up to AsOf; one empty row without
+    a day); the series of a band are not in the names (they are checked on their own)."""
     periods = world["periods"]
     ws, rows, pis = wb.Worksheets(S.of("ChartData")), max(len(periods), 1), pi_names(wb)
-    days = (periods[-1].end - periods[0].start).days if periods else 1
+    days = len(cfd_days(world)) or 1
     stride = max(rows, len(pis), D.histogram_rows())         # a block: one row per PI of Metrics or of PIMetrics, or per range of the histogram
     blocks = {}                                              # (modFlowBuild.BuildCharts)
-    for index, spec in enumerate(D.CHARTS):                  # the order of ChartSpec (blueprint.chart_rows): the daily curve last
+    for index, spec in enumerate(D.CHARTS):                  # the order of ChartSpec (blueprint.chart_rows): the Cumulative Flow last
         n = {D.DAY_AXIS: days, D.PI_AXIS: len(pis), D.BIN_AXIS: D.histogram_rows()}.get(spec.axis, rows)
-        top, count = D.block_top(index, stride), len(D.series_names(spec) or (status_names(world) if spec.series == D.STATUS_SERIES else team_names(world["dataset"])))
+        if spec.series == D.CFD_SERIES:
+            count = cfd_series_count(world)
+        else:
+            count = len(D.series_names(spec) or (status_names(world) if spec.series == D.STATUS_SERIES else team_names(world_dataset(world))))
+        top = D.block_top(index, stride)
         grid = ws.Range(ws.Cells(top + 1, 1), ws.Cells(top + 1 + n, 1 + count + (2 if spec.band else 0))).Value2
         blocks[spec.name] = ([grid[0][c] for c in range(1, count + 1)], [grid[r][0] for r in range(1, n + 1)],
                              [list(grid[r][1:count + 1]) for r in range(1, n + 1)])
@@ -1175,7 +1207,7 @@ def _sizes(world):
     assert size["StatusIntervals"] == sum(len(item.intervals) for item in world["items"])
     assert size["DailyLoad"] == (periods[-1].end - periods[0].start).days * len(teams)
     assert size["Metrics"] == len(periods) * len(teams)
-    assert wb.Worksheets(S.of(D.CHARTS_SHEET)).ChartObjects().Count == len(D.CHARTS) == 9
+    assert wb.Worksheets(S.of(D.CHARTS_SHEET)).ChartObjects().Count == len(D.CHARTS) == 8
     assert wb.Worksheets(S.of("Dashboard")).ChartObjects().Count == 0                  # nothing hides the Dashboard
     names = [sheet.Name for sheet in wb.Worksheets]
     assert len(names) == len(set(names)), names
@@ -1206,20 +1238,20 @@ def expected_distribution(period, selected, expected, bucket):
     return rows[0].distribution_done[bucket]
 
 
-def daily_curve_differences(world, mode, block):
-    """The daily Flow Load curve against the reference: the load at the end of each day, a gap after the as-of date."""
+def cfd_differences(world, block, team):
+    """The Cumulative Flow of `team` against the reference (flow/cumulative_flow.py): the names of the bands (Done, the statuses in process from
+    the last of the flow to the first, "" for a band the team does not use, Backlog), the days up to AsOf, the count of each band each day."""
     names, days, rows = block
-    as_of, items = world["dataset"].as_of, world["items"]
-    first, end = world["periods"][0].start, world["periods"][-1].end
-    reference = {team: daily_load(items, mode, team, first, end, as_of) for team in {i.team for i in items}}
-    wrong = []
-    for serial, row in zip(days, rows):
-        day = dt.datetime(1899, 12, 30) + dt.timedelta(days=serial)
-        for team, got in zip(names, row):
-            wanted = reference.get(team, {}).get(day, 0) if day + dt.timedelta(days=1) <= as_of else NA
-            if not same_point(got, wanted):
-                wrong.append((day.date(), team, got, wanted))
-    assert any(got != NA for row in rows for got in row) and any(got == NA for row in rows for got in row)
+    statuses, reference = cumulative_flow(world_items(world), team, cfd_days(world))
+    bands = len(names) - 2
+    wanted_names = [D.DONE_BAND] + [statuses[-k] if k <= len(statuses) else "" for k in range(1, bands + 1)] + [D.BACKLOG_BAND]
+    wrong = [] if names == wanted_names else [("names", team, names, wanted_names)]
+    if [dt.datetime(1899, 12, 30) + dt.timedelta(days=serial) for serial in days] != [d.day for d in reference]:
+        wrong.append(("days", team, days[:3], [d.day for d in reference][:3]))
+    for day, row in zip(reference, rows):
+        wanted = [day.done] + [day.statuses[-k] if k <= len(statuses) else 0 for k in range(1, bands + 1)] + [day.backlog]
+        if [int(v) for v in row] != wanted:
+            wrong.append((day.day.date(), team, row, wanted))
     return wrong
 
 
@@ -1243,8 +1275,8 @@ def _chart_data(world, mode):
                     wrong.append((spec.name, label, team, got, wanted))
     assert wrong == [], wrong[:8]
     assert gaps > 10                                    # not computable figures are gaps, and they exist in this data
-    daily_wrong = daily_curve_differences(world, mode, blocks["flow_load_daily"])
-    assert daily_wrong == [], daily_wrong[:8]
+    cfd_wrong = cfd_differences(world, blocks["cumulative_flow"], D.ALL_TEAMS)     # the selector starts on All teams
+    assert cfd_wrong == [], cfd_wrong[:8]
     band = blocks["flow_predictability.band"]
     assert band[0] == list(D.BAND_NAMES) and all(row == [0.8, 1.0] for row in band[2])
     assert all(got == NA for _l, row in zip(*blocks["flow_predictability"][1:]) for got in row)
@@ -1262,7 +1294,7 @@ def _series(world):
         assert chart.ChartType == spec.chart_type or chart.SeriesCollection(1).ChartType == spec.chart_type, spec.name
         for offset, name in enumerate(names, start=1):
             series = chart.SeriesCollection(offset)
-            assert series.Name == name, (spec.name, series.Name, name)
+            assert series.Name == name or name == "", (spec.name, series.Name, name)      # "": a band of the Cumulative Flow the team does not use
             drawn = [None if row[offset - 1] == NA else row[offset - 1] for row in rows]   # a gap is read as None
             assert list(series.Values) == drawn, (spec.name, name)
         if spec.band:                                    # two constant series after the data: 80 % and 100 %
@@ -1298,6 +1330,36 @@ def _distribution(world):
         chart = dash.ChartObjects("flow_distribution").Chart
         assert list(chart.SeriesCollection(1).Values) == [None if r[0] == NA else r[0] for r in rows]   # follows B2
     assert {s for s, _na in seen} == set(teams) and any(not na for _s, na in seen)
+    dash.Range(D.SELECTOR_CELL).Value = com.as_cell(D.ALL_TEAMS)
+    wb.Application.Calculate()
+
+
+@then("le graphique Cumulative Flow suit l'équipe choisie dans la cellule B2 : Done en bas, une bande par statut en cours, Backlog en haut, comme la référence Python")
+def _cumulative_flow(world):
+    """AL, 2026-12-08: the Cumulative Flow Diagram of SAFe (figure 9) of the team of the selector: every band of every day against the reference, the
+    names of the legend and the note follow B2."""
+    from jira2dashboard.standalone.charts_svg import cumulative_flow_note
+    wb, dash = world["wb"], world["wb"].Worksheets(S.of(D.CHARTS_SHEET))
+    items = world_items(world)
+    by_team = {}
+    for i in items:
+        by_team[i.team] = by_team.get(i.team, 0) + 1
+    teams = [D.ALL_TEAMS, max((t for t in by_team if t != "ART"), key=by_team.get), "ART"]
+    assert dash.Range(D.SELECTOR_CELL).Value2 == D.ALL_TEAMS
+    in_process = set()
+    for selected in teams:
+        dash.Range(D.SELECTOR_CELL).Value = com.as_cell(selected)
+        wb.Application.Calculate()
+        block = chart_blocks(wb, world)["cumulative_flow"]
+        wrong = cfd_differences(world, block, selected)
+        assert wrong == [], (selected, wrong[:6])
+        chart = dash.ChartObjects("cumulative_flow").Chart
+        assert [chart.SeriesCollection(n).Name for n in range(1, chart.SeriesCollection().Count + 1) if block[0][n - 1]] == [n for n in block[0] if n]
+        _statuses, reference = cumulative_flow(items, selected, cfd_days(world))
+        assert chart_note(world, "cumulative_flow") == cumulative_flow_note(reference), (selected, chart_note(world, "cumulative_flow"))
+        in_process.add(reference[-1].in_process > 0)
+    assert True in in_process and len(cfd_days(world)) > 20               # the bands in process hold items, over many days
+    assert chart.ChartType == D.XL_AREA_STACKED
     dash.Range(D.SELECTOR_CELL).Value = com.as_cell(D.ALL_TEAMS)
     wb.Application.Calculate()
 
@@ -2327,13 +2389,13 @@ def _art_velocity_labels(world):
     assert (empty, empty_ttt) == (0, 2) and chart_note(world, "velocity") == f"2 of {2 * len(PIS)} points are 0 - {D.ZERO_NOTE}"   # TTT: PI-1, PI-4
 
 
-@then("le graphique Flow Efficiency a 2 trous expliqués par l'absence de ticket terminé, et la note de l'histogramme Flow Time donne la moyenne calculée à la main")
+@then("le graphique Flow Efficiency a 2 trous expliqués par l'absence de ticket terminé, les notes de l'histogramme Flow Time et du Cumulative Flow donnent les chiffres calculés à la main")
 def _art_gap_notes(world):
     """The PIs with no release: none of the ART, 2 of the team TTT (its sub-tasks are done in PI-2 and PI-3; 100 % efficient there, all Active).
     The note says it with the cause read in the check tables, typed here by hand (AL, 2026-11-24)."""
     cause = "2 of 2 rows of FlowEfficiencyCheck_from_excel): no item counted in Flow Time (see FlowTimeCheck)"
     assert chart_note(world, "flow_efficiency") == f"2 of 8 points are not computable (gaps) - most often ({cause}"
-    assert chart_note(world, "flow_load") == "0 of 8 points are not computable (gaps)"                      # every PI is measured
+    assert chart_note(world, "cumulative_flow") == D.cfd_note_text(*art.CFD_LAST_DAY)                    # All teams, the end of PI-4
     from art_oracle import FLOW_TIME_DAYS, VELOCITY                         # the histogram: every Feature took 8 days (AL, 2026-12-08)
     assert chart_note(world, "flow_time_histogram") == (f"Average Flow Time: {FLOW_TIME_DAYS}.0 days, median {FLOW_TIME_DAYS}.0, "
                                                         f"{sum(VELOCITY.values())} Features (every PI)")

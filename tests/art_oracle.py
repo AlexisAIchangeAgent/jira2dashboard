@@ -53,6 +53,9 @@ SUBTASK_FLOW_TIME_DAYS = 2           # analyzing (day -2) and doing (day -1) sta
 # Backlog status)
 ACCOUNTS = {"Done in a PI": 22, "Done outside the PIs": 0, "Removed": 0, "Open": 6}
 FLOW_TIME_DAYS = 8                                              # 7 statuses of 1 day, one of them lasting 2 days
+# the Cumulative Flow (AL, 2026-12-08) of All teams on its last day, the day before the end of PI-4: nothing in process (every Feature released
+# or deferred, the sub-tasks done), the 19 Features and 3 sub-tasks done, the 6 deferred Features back in a Backlog status: (in process, done, backlog)
+CFD_LAST_DAY = (0, 22, 6)
 FLOW_EFFICIENCY = {"PI-1": 5 / 8, "PI-2": 5 / 8, "PI-3": 5 / 8, "PI-4": 4 / 8}      # Active: analyzing, doing, testing, deploying
 
 # --- where the cycle time goes: the Features RELEASED in each PI (by release date), time in each Active / Wait status -----------------

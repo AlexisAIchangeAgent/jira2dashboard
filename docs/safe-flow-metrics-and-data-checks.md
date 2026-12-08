@@ -208,6 +208,13 @@ can click a cell and see how it is computed. VBA only writes the raw tables (`St
 | **Flow Distribution** | share of items by work type in the period: done items (and, separately, WIP at period end). Work type = the `TypeCategorie` column (**Decided**): `Feature`, `Enabler`, `Defect`, `Autre`. `Risk` and `Debt` (SAFe) do not exist in the extract; an empty or unknown value is counted as `Unmapped` | counts per type, `Unmapped` count |
 | **Flow Predictability** | `SUM(actual business value) / SUM(planned business value)` of **committed PI objectives** per team and for the ART. Uncommitted objectives add to actual, not to planned. Reliable trains operate in the **80-100 %** range (SAFe) | per objective: planned BV, actual BV, committed Y/N |
 
+**Charts (AL, 2026-12-08, SAFe Measure and Grow figures 8 and 9).** Flow Time is drawn as a histogram: the Features done in a PI and
+counted in Flow Time, every PI together, per range of 5 days (the last range: 120 days and more), with their average and median in the note.
+Flow Load is drawn as a Cumulative Flow Diagram for the team of the selector: one stacked band per status at the end of each day up to the
+as-of date, Done at the bottom, then the statuses in process from the last of the flow to the first, Backlog on top (an item not started
+yet counts in Backlog, as in mode `A`); the height of the bands between Done and Backlog is the Flow Load. The tables keep the median, P85
+and the average load per PI.
+
 **Predictability today is not computable:** there are no PI objective items in Jira, and business value is
 sometimes put on features. The workbook must show "not computable" and list what is missing (section 4).
 

@@ -41,10 +41,20 @@ Part of CLAUDE.md (section Architecture), moved here on 2026-11-29 to keep CLAUD
   Propose values from Jira: removed 2026-12-07, AL) (cells and captions in
   `dashboard_spec`, the captions also in `modActions`: a test). A
   final status is `Title | Name: value | ...`: `A22` (name `dashStatus`) shows the title and `A23:B42` one row per field (`modText.StatusParts`, `modActions.ShowProgress`; `ProgressSnapshot` rebuilds the line from the
-  cells for the tests). The 9 charts, their notes and the team selector `B2` (name `dashTeam`) are on the sheet `Charts`, made
-  at build after the Dashboard (`CHARTS_SHEET` of `modFlowBuild`/`modActions` = `dashboard_spec.CHARTS_SHEET`, a test pins it). Every chart but the daily curve and the Flow Time histogram has the PI on its
-  X axis (AL, 2026-12-06; the sheet `IterationCharts` and its 5 charts are gone); the daily curve stays last: its block of `ChartData` is the
-  longest (the helper `chart_blocks` of the Excel steps follows that order). **The Flow Time histogram** (AL, 2026-12-08, SAFe Measure and Grow
+  cells for the tests). The 8 charts, their notes and the team selector `B2` (name `dashTeam`) are on the sheet `Charts`, made
+  at build after the Dashboard (`CHARTS_SHEET` of `modFlowBuild`/`modActions` = `dashboard_spec.CHARTS_SHEET`, a test pins it). Every chart but the Cumulative Flow and the Flow Time histogram has the PI on its
+  X axis (AL, 2026-12-06; the sheet `IterationCharts` and its 5 charts are gone); the Cumulative Flow stays last: its block of `ChartData` is the
+  longest (the helper `chart_blocks` of the Excel steps follows that order). **The Cumulative Flow** (AL, 2026-12-08, SAFe figure 9; it replaced
+  the curves Flow Load per PI and per day): stacked areas (type 76) of the team of the selector `dashTeam`, one row per day of the PIs up to the
+  last day before AsOf (`DaysBeforeAsOf`: a stacked area draws #N/A as 0, so no row after AsOf), the count at the end of the day (t = day + 1 +
+  half a second) of the `StatusIntervals` that hold t. Bands from the bottom: `Done` (category Done), one per status in process (Active, Wait,
+  Unclassified) from the last of the flow to the first, `Backlog` (category Backlog, and the statuses in process of an item not started yet:
+  the rule of Flow Load mode A, so the bands between Done and Backlog sum to its load); Removed has no band. The statuses of each team (and of
+  "All teams") are written by `CfdStatuses` at the build in two lists of `ChartData` (right of the selector list, "Teams of the Cumulative Flow"
+  and "Statuses in process"), ordered by the earliest Seq then the name, two spellings of a case one status; the header of each band is a
+  formula on `dashTeam` (plan column `Header`), so the legend and the points follow the selector, a band the team does not use is "" and 0.
+  The chart has `max(statuses of a team) + 2` series. Its note gives the last day (in process, done, backlog); reference
+  `flow/cumulative_flow.py`, the Python path draws it for `--team`. The label of `Charts!A2` names both charts the selector drives. **The Flow Time histogram** (AL, 2026-12-08, SAFe Measure and Grow
   figure 8; it replaced the curves Flow Time median and p85): the Features done in a PI and counted in Flow Time, every PI together, per range of 5
   days (axis `bin`, plan column `Bins` "5;120": width; first day of the last range, which counts 120 days and more and reads "120+"; a half second
   of margin on both bounds), its note the average and median (`dashboard_spec.histogram_note`, reference `flow/flow_time_histogram.py`). Its 25 rows

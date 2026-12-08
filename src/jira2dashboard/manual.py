@@ -92,7 +92,7 @@ def manual(mandatory: tuple[str, ...]) -> list[tuple[str, str]]:
             "review), Cells in error.",
         ]),
         (f'Button "{DRAW_CAPTION}"', [
-            f"It draws the charts in {CHARTS} (cell B2: the team of the Flow Distribution chart), without calling Jira.",
+            f"It draws the charts in {CHARTS} (cell B2: the team of the Flow Distribution and Cumulative Flow charts), without calling Jira.",
             "The note under a chart counts its gaps (not computable points) and gives their most frequent cause, read in the check tables.",
         ]),
         ("Which button after a change", [
