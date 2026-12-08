@@ -138,3 +138,15 @@ def test_the_note_names_the_most_frequent_cause_of_the_check_table_and_else_ever
         "2 of 4 points are not computable (gaps) - most often (2 of 3 rows of FlowTimeCheck_from_excel): no item done in the PI")
     assert C.gaps_note(series, "why", causes=["", ""], table="FlowTimeCheck") == "2 of 4 points are not computable (gaps) - why"
     assert C.gaps_note({"ART": [1.0]}, "why", causes=causes, table="FlowTimeCheck") == ""
+
+
+def test_the_flow_time_histogram_has_one_bar_per_range_the_last_one_open_and_its_note():
+    from jira2dashboard.flow.flow_time_histogram import Bin
+    bins = [Bin(lower, 2 if lower == 5 else 1 if lower == D.HISTOGRAM_LAST else 0) for lower in range(0, D.HISTOGRAM_LAST + 1, 5)]
+    note = D.histogram_note_text(3, 50.0, 8.0, 1)
+    pictures = C.chart_pictures([], ["ART"], ["I1"], {"ART": {}}, [], "ART", histogram=(bins, note))
+    histogram = next(p for p in pictures if p.name == "flow_time_histogram")
+    labels = texts(histogram.svg)
+    assert "0" in labels and "120+" in labels and note in labels and D.FEATURES in labels
+    bars = re.findall(r'<rect x="[^"]*" y="[^"]*" width="([^"]*)" height="[^"]*" fill="#2a6fb0"/>', histogram.svg)
+    assert len([w for w in bars if w != "10"]) == 25                     # one bar per range (a 0 has no height); the other: the legend box

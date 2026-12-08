@@ -99,7 +99,7 @@ Fonctionnalité: Le scénario art-metrics du faux Jira donne, dans le classeur l
     Et le classeur à livrer rempli pour ce scénario
     Quand j'extrais et calcule
     Alors le graphique Velocity écrit la valeur au-dessus des barres de l'ART et sa note compte 2 points à 0, ceux de l'équipe TTT
-    Et les graphiques Flow Time et Flow Efficiency ont 2 trous expliqués par l'absence de ticket terminé
+    Et le graphique Flow Efficiency a 2 trous expliqués par l'absence de ticket terminé, et la note de l'histogramme Flow Time donne la moyenne calculée à la main
     Et les graphiques Velocity et Flow Time montrent pour l'ART les chiffres calculés à la main
 
   @excel

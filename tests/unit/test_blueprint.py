@@ -54,19 +54,23 @@ def test_the_formulas_use_only_the_excel_functions_allowed():
 def test_one_chart_row_per_chart_with_the_tokens_the_vba_replaces():
     rows = B.chart_rows()
     assert [r[0] for r in rows] == [c.name for c in D.CHARTS] and D.CHARTS[-1].axis == D.DAY_AXIS   # the daily curve stays last
-    assert [r[13] for r in rows] == [D.CHARTS_SHEET] * 10                                            # one sheet of charts (AL, 2026-12-06)
-    for name, title, kind, axis, series, point, note, row, column, height, width, day_or_pi, band, sheet, labels in rows:
-        assert "{axis}" in point and "{range}" in note
-        if series == D.STATUSES_TOKEN:                       # one series per status, read from the sheet Workflows at the build
+    assert [r[13] for r in rows] == [D.CHARTS_SHEET] * 9                                             # one sheet of charts (AL, 2026-12-06)
+    for name, title, kind, axis, series, point, note, row, column, height, width, day_or_pi, band, sheet, labels, bins in rows:
+        assert "{axis}" in point and ("{range}" in note) == (day_or_pi != D.BIN_AXIS)
+        assert bool(bins) == (day_or_pi == D.BIN_AXIS), name
+        if day_or_pi == D.BIN_AXIS:                   # one fixed series (the Features), its own note: the average Flow Time
+            assert series == D.FEATURES and "{series}" not in point and "{name}" not in point and bins == "5;120", name
+            assert note == D.histogram_note()
+        elif series == D.STATUSES_TOKEN:                       # one series per status, read from the sheet Workflows at the build
             assert day_or_pi == D.PI_AXIS and "{name}" in point and "{series}" not in point, name
         elif day_or_pi == D.PI_AXIS:                  # one fixed series (ART), its point names neither
             assert series == "ART" and "{series}" not in point and "{name}" not in point, name
         else:
             assert ("{series}" in point) == bool(series) and ("{name}" in point) == (not series), name
         assert kind in (D.XL_COLUMN_CLUSTERED, D.XL_LINE_MARKERS, D.XL_COLUMN_STACKED_100, D.XL_LINE)
-        assert day_or_pi in (D.PERIOD_AXIS, D.DAY_AXIS, D.PI_AXIS)
+        assert day_or_pi in (D.PERIOD_AXIS, D.DAY_AXIS, D.PI_AXIS, D.BIN_AXIS)
         assert row >= 4 and column >= 1 and height > 0 and width > 0
-    assert len(B.CHARTS_HEADER) == len(rows[0]) and B.CHARTS_HEADER[-1] == "Labels"
+    assert len(B.CHARTS_HEADER) == len(rows[0]) and B.CHARTS_HEADER[-2:] == ("Labels", "Bins")
 
 
 def test_the_dashboard_settings_are_in_the_plan():
@@ -90,8 +94,7 @@ def test_only_the_velocity_chart_asks_for_labels_and_counts_zeros_in_its_note():
 
 def test_the_charts_of_the_flow_figures_say_why_a_pi_has_a_gap():
     rows = {r[0]: r for r in B.chart_rows()}
-    for name in ("flow_time", "flow_time_p85", "flow_efficiency"):
-        assert "no item was done in these PIs" in rows[name][6], name
+    assert "no item was done in these PIs" in rows["flow_efficiency"][6]
 
 
 def test_the_labels_of_the_dates_of_the_parameters_in_force_are_the_ones_that_modflowbuild_formats():

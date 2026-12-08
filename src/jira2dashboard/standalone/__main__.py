@@ -39,7 +39,7 @@ from jira2dashboard.paths import RELEASE_DIR
 from jira2dashboard.standalone import jira_api as J
 from jira2dashboard.standalone import results as R
 from jira2dashboard.flow.metric_checks import NO_PERIOD
-from jira2dashboard.standalone.charts_svg import chart_pictures
+from jira2dashboard.standalone.charts_svg import chart_pictures, flow_time_histogram
 from jira2dashboard.standalone.http_winhttp import JiraClient, WinHttp, took
 from jira2dashboard.standalone import check as C
 from jira2dashboard.standalone import config_from_jira as A
@@ -442,7 +442,8 @@ def finish(args, started: float, settings, extract, catalog: dict[str, str], inf
                               R.days_of(*span) if span else [], args.team, results.predictability, results.status_time,
                               {"FlowTimeCheck": no_period or [r.cause for r in results.flow_time_check],
                                "FlowEfficiencyCheck": no_period or [r.cause for r in results.flow_efficiency_check],
-                               "FlowLoadCheck": no_period or [r.reason for r in results.flow_load_check]})
+                               "FlowLoadCheck": no_period or [r.reason for r in results.flow_load_check]},
+                              flow_time_histogram(results.items, settings.periods))
     log.info("END results: %d items, %d metrics rows, %d charts%s", len(results.items), len(results.metrics), len(pictures), took(step))
     reconciliation = R.reconciliation_rows(results, extract.flow, settings)
     health = log_health(extract.flow, results, settings, [row[-1] for row in reconciliation], extract.rows)

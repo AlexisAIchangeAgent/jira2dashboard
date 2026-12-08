@@ -9,6 +9,8 @@ import math
 from xml.sax.saxutils import escape
 
 from jira2dashboard.flow import dashboard_spec as D
+from jira2dashboard.flow import flow_time_histogram as H
+from jira2dashboard.flow.flow_time_histogram import Bin
 from jira2dashboard.flow.metrics import BUCKETS, PIPredictability, TeamPeriodMetrics
 from jira2dashboard.flow.model import NOT_COMPUTABLE
 from jira2dashboard.flow.pi_status_time import PIStatusTime
@@ -168,22 +170,35 @@ def distribution(metrics: list[TeamPeriodMetrics], periods: list[str], team: str
     return out
 
 
+def flow_time_histogram(items, periods) -> tuple[list[Bin], str]:
+    """The ranges of the Flow Time histogram and its note, from the ItemFlow rows and the PIs of good dates (as the workbook's ChartData)."""
+    summary = H.summary(items, periods)
+    return (H.histogram(H.feature_days(items, periods), D.HISTOGRAM_WIDTH, D.HISTOGRAM_LAST),
+            D.histogram_note_text(summary.count, summary.average, summary.median, summary.left_out))
+
+
 def chart_pictures(metrics: list[TeamPeriodMetrics], teams: list[str], periods: list[str],
                    loads: dict[str, dict[dt.datetime, int]], days: list[dt.datetime],
                    team: str = D.ALL_TEAMS, predictability: list[PIPredictability] = (),
-                   status_time: list[PIStatusTime] = (), causes: dict[str, list[str]] | None = None) -> list[Picture]:
+                   status_time: list[PIStatusTime] = (), causes: dict[str, list[str]] | None = None,
+                   histogram: tuple[list[Bin], str] = ((), D.histogram_note_text(0, None, None, 0))) -> list[Picture]:
     """The charts of dashboard_spec.CHARTS, in its order. `periods`: the names of the PIs of good dates (the rows of Metrics; [NO_PI] when
-    there is none, every point a gap, as the workbook). `predictability`: Feature Predictability per PI (one row, a gap, when there is no PI)."""
+    there is none, every point a gap, as the workbook). `predictability`: Feature Predictability per PI (one row, a gap, when there is no PI).
+    `histogram`: the ranges of the Flow Time histogram and its note (flow_time_histogram, dashboard_spec.histogram_note_text)."""
     by_key = {(m.period, m.team): m for m in metrics}
     attribute = {"Velocity": "velocity", "FlowTimeMedian": "flow_time_median", "FlowTimeP85": "flow_time_p85",
                  "FlowLoadAverage": "flow_load_average", "FlowEfficiency": "flow_efficiency",
                  "FlowPredictability": "flow_predictability"}
     pictures = []
     for spec in D.CHARTS:
-        title = spec.title
+        title, note = spec.title, None
         if spec.axis == D.DAY_AXIS:
             categories = [f"{d:%m-%d}" for d in days]
             series = {t: [loads[t].get(d) for d in days] for t in teams}
+        elif spec.axis == D.BIN_AXIS:                              # one bar per range of days, the last one open (its label: "120+")
+            bins, note = histogram
+            categories = [f"{b.lower}+" if b.lower >= D.HISTOGRAM_LAST else str(b.lower) for b in bins]
+            series = {name: [b.count for b in bins] for name in D.series_names(spec)}
         elif spec.series == D.STATUS_SERIES:                       # one bar per PI of PIStatusTime, one colour per status
             categories = list(dict.fromkeys(r.pi for r in status_time)) or [D.NO_PI]
             series = {status: [_number(r.share) for r in status_time if r.status == status]
@@ -199,8 +214,9 @@ def chart_pictures(metrics: list[TeamPeriodMetrics], teams: list[str], periods: 
             categories = periods
             series = {t: [_number(getattr(by_key[(p, t)], attribute[spec.column])) if (p, t) in by_key else None
                           for p in periods] for t in teams}
-        svg = draw(title, categories, series, KINDS[spec.chart_type], spec.axis_format == "0%", spec.band,
-                   gaps_note(series, spec.reason, spec.zeros, (causes or {}).get(spec.causes[0]) if spec.causes else None,
-                             spec.causes[0] if spec.causes else ""), spec.labels)
+        if note is None:
+            note = gaps_note(series, spec.reason, spec.zeros, (causes or {}).get(spec.causes[0]) if spec.causes else None,
+                             spec.causes[0] if spec.causes else "")
+        svg = draw(title, categories, series, KINDS[spec.chart_type], spec.axis_format == "0%", spec.band, note, spec.labels)
         pictures.append(Picture(spec.name, title, svg, WIDTH, HEIGHT))
     return pictures

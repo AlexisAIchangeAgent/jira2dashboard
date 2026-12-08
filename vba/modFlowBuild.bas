@@ -810,6 +810,13 @@ Private Function FirstDayOf(ByVal periods As Collection) As Double
     Next p
 End Function
 
+Private Function BinRows(ByVal bins As String) As Long
+    ' The ranges of a histogram from the text "width;last" of ChartSpec (dashboard_spec.bins_text): 0, width, ..., last.
+    Dim parts() As String
+    parts = Split(bins, ";")
+    BinRows = CLng(parts(1)) \ CLng(parts(0)) + 1
+End Function
+
 Private Function DaysOf(ByVal periods As Collection) As Long
     ' Whole days from the first PI start to the last PI end (end excluded); 0 without a PI with dates: DailyLoad then has no day.
     ' Python: standalone/results.period_span.
@@ -960,6 +967,12 @@ Private Sub BuildCharts(ByVal wb As Object, ByVal spec As Object, ByVal teams As
     Set dash = wb.Worksheets(SheetName(CHARTS_SHEET))               ' a sheet of their own: on the Dashboard they hid its cells
     Set data = AddSheet(wb, "ChartData")
     stride = IIf(pis.Count > periods.Count, pis.Count, periods.Count)     ' a block: one row per period of Metrics or PI of PIMetrics
+    For Each row In ReadTable(wb.Worksheets(SheetName("ChartSpec")))
+        If Len(CStr(row("Bins"))) > 0 Then                          ' or per range of days of the histogram (dashboard_spec.histogram_rows)
+            Cov "FLB65"
+            If BinRows(CStr(row("Bins"))) > stride Then stride = BinRows(CStr(row("Bins")))
+        End If
+    Next row
     LogBegin "flow sheets: charts: selector | " & teams.Count & " teams, " & periods.Count & " periods, " & pis.Count & " PIs"
     WriteSelectorList wb, dash, data, spec, teams, statuses
     LogEnd "flow sheets: charts: selector"
@@ -1106,7 +1119,7 @@ Private Sub BuildChart(ByVal dash As Object, ByVal data As Object, ByVal row As 
     Dim names() As String, count As Long, i As Long, j As Long, first As Long, last As Long, point As String
     Dim area As Object, shape As Object, ch As Object, s As Object, rng As Object
     Dim rowsCount As Long, firstDay As Double, days As Long, band() As String, isDay As Boolean, axis() As Variant
-    Dim isPi As Boolean, stage As String, num As Long, desc As String
+    Dim isPi As Boolean, stage As String, num As Long, desc As String, isBin As Boolean, bins() As String
     On Error GoTo Failed                                     ' only to say where: the error goes on, and the step stays open in the log
     stage = "plan"
     If CStr(row("SeriesNames")) = STATUSES_TOKEN Then
@@ -1129,6 +1142,8 @@ Private Sub BuildChart(ByVal dash As Object, ByVal data As Object, ByVal row As 
         If days = 0 Then Cov "FLB63": rowsCount = 1               ' no PI with dates: one row without a day, a gap
     End If
     If isPi Then rowsCount = pis.Count
+    isBin = (CStr(row("Axis")) = "bin")                      ' one row per range of days (the Flow Time histogram)
+    If isBin Then rowsCount = BinRows(CStr(row("Bins")))
     first = top + 2: last = first + rowsCount - 1
     LogBegin "flow sheets: charts: " & CStr(row("Name")) & " | " & rowsCount & " rows, " & count & " series"
     stage = "axis"
@@ -1144,6 +1159,16 @@ Private Sub BuildChart(ByVal dash As Object, ByVal data As Object, ByVal row As 
         Next i
         data.Range(data.Cells(first, 1), data.Cells(last, 1)).Value = axis
         data.Range(data.Cells(first, 1), data.Cells(last, 1)).NumberFormat = "yyyy-mm-dd"
+    ElseIf isBin Then
+        Cov "FLB66"
+        data.Cells(top + 1, 1).Value = "Days"
+        bins = Split(CStr(row("Bins")), ";")
+        For i = 1 To rowsCount
+            axis(i, 1) = (i - 1) * CLng(bins(0))             ' the first day of the range
+        Next i
+        data.Range(data.Cells(first, 1), data.Cells(last, 1)).Value = axis
+        ' the last range has no end: its label reads "120+" (an en-US number format, VBA writes it as is)
+        data.Range(data.Cells(first, 1), data.Cells(last, 1)).NumberFormat = "[>=" & bins(1) & "]""" & bins(1) & "+"";0"
     ElseIf isPi Then
         Cov "FLB38"
         data.Cells(top + 1, 1).Value = "PI"

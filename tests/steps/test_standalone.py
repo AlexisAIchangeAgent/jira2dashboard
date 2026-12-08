@@ -270,12 +270,12 @@ def _anomalies(world):
     assert found == {key: set(ids) for key, ids in world["anomalies"].items()}
 
 
-@then("la feuille Charts a les 10 graphiques du Dashboard en SVG")
+@then("la feuille Charts a les 9 graphiques du Dashboard en SVG")
 def _charts(world):
     with zipfile.ZipFile(world["out"]) as package:
         names = package.namelist()
         drawing = package.read("xl/drawings/drawing1.xml").decode("utf-8")
-    assert sum(1 for n in names if n.endswith(".svg")) == len(D.CHARTS) == 10
+    assert sum(1 for n in names if n.endswith(".svg")) == len(D.CHARTS) == 9
     assert all(f'name="{spec.name}"' in drawing for spec in D.CHARTS)
     assert [s["Item"] for s in sheets(world)["Run"]][:1] == ["Made by"]
 
@@ -333,7 +333,7 @@ def _through_proxy(world):
     assert {SEARCH, "/rest/api/3/changelog/bulkfetch"} <= paths and world["jira"].requests == []
 
 
-@then("Excel ouvre le fichier de résultats et ses 10 graphiques sont des images SVG")
+@then("Excel ouvre le fichier de résultats et ses 9 graphiques sont des images SVG")
 def _excel_opens(world):
     with com.excel_session() as app:
         app.DisplayAlerts = False

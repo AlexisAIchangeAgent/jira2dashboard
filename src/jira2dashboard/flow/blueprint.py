@@ -19,7 +19,7 @@ SHEET_CHECKS = "ChecksSpec"
 FORMULAS_HEADER = ("Table", "Column", "Formula")
 CHECKS_HEADER = C.DATACHECKS_KEYS
 CHARTS_HEADER = ("Name", "Title", "ChartType", "AxisFormat", "SeriesNames", "PointFormula", "NoteFormula",
-                 "AnchorRow", "AnchorColumn", "Rows", "Columns", "Axis", "Band", "Sheet", "Labels")
+                 "AnchorRow", "AnchorColumn", "Rows", "Columns", "Axis", "Band", "Sheet", "Labels", "Bins")
 
 CONTROL_NAMES = ("AsOfUtc", "cfg_FlowLoadMode", "cfg_TransitionsLast", "cfg_PredictabilityMode",   # the control cells (sheet Controls, column B)
                  "cfg_FeatureTypes", "cfg_SubTaskTypes")
@@ -89,10 +89,16 @@ def chart_rows() -> list[tuple]:
 
 
 def _chart_row(index: int, spec: D.ChartSpec, sheet: str) -> tuple:
-    """{axis} is the cell of the row of the block in ChartData (a PI, or a day), {name} the header cell of the series."""
+    """{axis} is the cell of the row of the block in ChartData (a PI, a day, or the first day of a range of the histogram), {name} the header
+    cell of the series."""
+    note = D.note_formula("{range}", spec.reason, spec.zeros, spec.causes)
     if spec.axis == D.DAY_AXIS:
         point = D.day_point("{axis}", "{name}")
         series = ""
+    elif spec.axis == D.BIN_AXIS:
+        point = D.bin_point("{axis}")                                # one series, the Features; {axis} = the first day of the range
+        series = ",".join(D.series_names(spec))
+        note = D.histogram_note()
     elif spec.series == D.STATUS_SERIES:
         point = D.status_point("{axis}", "{name}")                   # one series per status
         series = D.STATUSES_TOKEN                                    # the statuses come from the sheet Workflows when the charts are built
@@ -106,9 +112,9 @@ def _chart_row(index: int, spec: D.ChartSpec, sheet: str) -> tuple:
         point = D.bucket_point("{series}", "{axis}")
         series = ",".join(D.series_names(spec))
     row, column = D.chart_anchor(index)
-    return (spec.name, spec.title, spec.chart_type, spec.axis_format or "", series, point,
-            D.note_formula("{range}", spec.reason, spec.zeros, spec.causes), row, column, D.ROWS_PER_CHART, D.COLUMNS_PER_CHART,
-            spec.axis, D.band_text(spec), sheet, "yes" if spec.labels else "")        # text, not a Boolean ("Vrai" on a French PC)
+    return (spec.name, spec.title, spec.chart_type, spec.axis_format or "", series, point, note, row, column, D.ROWS_PER_CHART,
+            D.COLUMNS_PER_CHART, spec.axis, D.band_text(spec), sheet, "yes" if spec.labels else "",   # text, not a Boolean ("Vrai" on a French PC)
+            D.bins_text(spec))
 
 
 def team_names(tickets: list[tuple[str, str]], feature_types: frozenset[str]) -> list[str]:

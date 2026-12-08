@@ -18,6 +18,7 @@ Fonctionnalité: Le classeur livré extrait Jira et calcule les mêmes chiffres 
     Et la table Metrics reproduit la référence Python en mode "A"
     Et la feuille ChartData reproduit les métriques de la référence Python en mode "A", avec #N/A pour « not computable »
     Et chaque graphique a une série par équipe ou par type de travail avec les valeurs de ChartData
+    Et le graphique Flow Time compte par tranche de 5 jours les Features de la référence Python, et sa note donne leur moyenne et leur médiane
     Et le graphique Flow Distribution suit l'équipe choisie dans la cellule B2
     Et les graphiques sont exportés en PNG
     Et la feuille Changelog a une ligne par changement du faux Jira, sans auteur
@@ -53,6 +54,7 @@ Fonctionnalité: Le classeur livré extrait Jira et calcule les mêmes chiffres 
     Et la table PIMetrics et le graphique Feature Predictability donnent pour chaque PI les Features faites avant sa fin sur les Features planifiées
     Et le PI sans dates n'arrête pas le calcul : il est laissé de côté, DC18 ne juge pas ses Features et l'état le nomme
     Et la table PIStatusTime reproduit la référence Python sur les données générées
+    Et le graphique Flow Time compte par tranche de 5 jours les Features de la référence Python, et sa note donne leur moyenne et leur médiane
     Et la table VelocityCheck reproduit la référence Python sur les données générées
     Et la table FlowTimeCheck reproduit la référence Python sur les données générées
     Et la table FlowEfficiencyCheck reproduit la référence Python sur les données générées

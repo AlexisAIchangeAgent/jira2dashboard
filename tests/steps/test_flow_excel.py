@@ -334,7 +334,7 @@ def _drawn(world):
     assert world["status"].startswith("Drawn | Charts: "), world["status"]
     wb = world["wb"]
     assert wb.Worksheets(S.of("ItemFlow")).ListObjects("ItemFlow").ListRows.Count == len(world["items"])
-    assert wb.Worksheets(S.of("Charts")).ChartObjects().Count == 10
+    assert wb.Worksheets(S.of("Charts")).ChartObjects().Count == len(D.CHARTS) == 9
 
 
 @when("j'annule dès que la barre a avancé")
@@ -1084,10 +1084,10 @@ def chart_blocks(wb, world):
     periods = world["periods"]
     ws, rows, pis = wb.Worksheets(S.of("ChartData")), max(len(periods), 1), pi_names(wb)
     days = (periods[-1].end - periods[0].start).days if periods else 1
-    stride = max(rows, len(pis))                             # a block: one row per PI of Metrics or of PIMetrics (modFlowBuild.BuildCharts)
-    blocks = {}
+    stride = max(rows, len(pis), D.histogram_rows())         # a block: one row per PI of Metrics or of PIMetrics, or per range of the histogram
+    blocks = {}                                              # (modFlowBuild.BuildCharts)
     for index, spec in enumerate(D.CHARTS):                  # the order of ChartSpec (blueprint.chart_rows): the daily curve last
-        n = days if spec.axis == D.DAY_AXIS else len(pis) if spec.axis == D.PI_AXIS else rows
+        n = {D.DAY_AXIS: days, D.PI_AXIS: len(pis), D.BIN_AXIS: D.histogram_rows()}.get(spec.axis, rows)
         top, count = D.block_top(index, stride), len(D.series_names(spec) or (status_names(world) if spec.series == D.STATUS_SERIES else team_names(world["dataset"])))
         grid = ws.Range(ws.Cells(top + 1, 1), ws.Cells(top + 1 + n, 1 + count + (2 if spec.band else 0))).Value2
         blocks[spec.name] = ([grid[0][c] for c in range(1, count + 1)], [grid[r][0] for r in range(1, n + 1)],
@@ -1175,7 +1175,7 @@ def _sizes(world):
     assert size["StatusIntervals"] == sum(len(item.intervals) for item in world["items"])
     assert size["DailyLoad"] == (periods[-1].end - periods[0].start).days * len(teams)
     assert size["Metrics"] == len(periods) * len(teams)
-    assert wb.Worksheets(S.of(D.CHARTS_SHEET)).ChartObjects().Count == len(D.CHARTS) == 10
+    assert wb.Worksheets(S.of(D.CHARTS_SHEET)).ChartObjects().Count == len(D.CHARTS) == 9
     assert wb.Worksheets(S.of("Dashboard")).ChartObjects().Count == 0                  # nothing hides the Dashboard
     names = [sheet.Name for sheet in wb.Worksheets]
     assert len(names) == len(set(names)), names
@@ -1300,6 +1300,22 @@ def _distribution(world):
     assert {s for s, _na in seen} == set(teams) and any(not na for _s, na in seen)
     dash.Range(D.SELECTOR_CELL).Value = com.as_cell(D.ALL_TEAMS)
     wb.Application.Calculate()
+
+
+@then("le graphique Flow Time compte par tranche de 5 jours les Features de la référence Python, et sa note donne leur moyenne et leur médiane")
+def _histogram(world):
+    """AL, 2026-12-08: the histogram of SAFe (figure 8). The Features done in a PI and counted in Flow Time, every PI; the generated data spreads
+    them over several ranges, and the tickets of the teams (left out) took days of the same ranges."""
+    from jira2dashboard.flow import flow_time_histogram as H
+    from jira2dashboard.standalone.charts_svg import flow_time_histogram
+    names, labels, rows = chart_blocks(world["wb"], world)["flow_time_histogram"]
+    bins, note = flow_time_histogram(world["items"], world["periods"])
+    assert names == [D.FEATURES] and [int(v) for v in labels] == [b.lower for b in bins]
+    assert [int(r[0]) for r in rows] == [b.count for b in bins]
+    assert sum(1 for b in bins if b.count) >= (2 if len(world["periods"]) > 1 else 1)
+    assert chart_note(world, "flow_time_histogram") == note, (chart_note(world, "flow_time_histogram"), note)
+    assert any(i.team != "ART" and i.flow_time_days for i in world["items"])        # tickets the histogram must leave out
+    assert H.summary(world["items"], world["periods"]).count == sum(b.count for b in bins)
 
 
 @then("les graphiques sont exportés en PNG")
@@ -2311,26 +2327,29 @@ def _art_velocity_labels(world):
     assert (empty, empty_ttt) == (0, 2) and chart_note(world, "velocity") == f"2 of {2 * len(PIS)} points are 0 - {D.ZERO_NOTE}"   # TTT: PI-1, PI-4
 
 
-@then("les graphiques Flow Time et Flow Efficiency ont 2 trous expliqués par l'absence de ticket terminé")
+@then("le graphique Flow Efficiency a 2 trous expliqués par l'absence de ticket terminé, et la note de l'histogramme Flow Time donne la moyenne calculée à la main")
 def _art_gap_notes(world):
     """The PIs with no release: none of the ART, 2 of the team TTT (its sub-tasks are done in PI-2 and PI-3; 100 % efficient there, all Active).
     The note says it with the cause read in the check tables, typed here by hand (AL, 2026-11-24)."""
-    for name, cause in (("flow_time", "2 of 2 rows of FlowTimeCheck_from_excel): no item done in the PI"),
-                        ("flow_time_p85", "2 of 2 rows of FlowTimeCheck_from_excel): no item done in the PI"),
-                        ("flow_efficiency", "2 of 2 rows of FlowEfficiencyCheck_from_excel): no item counted in Flow Time (see FlowTimeCheck)")):
-        assert chart_note(world, name) == f"2 of 8 points are not computable (gaps) - most often ({cause}", name
+    cause = "2 of 2 rows of FlowEfficiencyCheck_from_excel): no item counted in Flow Time (see FlowTimeCheck)"
+    assert chart_note(world, "flow_efficiency") == f"2 of 8 points are not computable (gaps) - most often ({cause}"
     assert chart_note(world, "flow_load") == "0 of 8 points are not computable (gaps)"                      # every PI is measured
+    from art_oracle import FLOW_TIME_DAYS, VELOCITY                         # the histogram: every Feature took 8 days (AL, 2026-12-08)
+    assert chart_note(world, "flow_time_histogram") == (f"Average Flow Time: {FLOW_TIME_DAYS}.0 days, median {FLOW_TIME_DAYS}.0, "
+                                                        f"{sum(VELOCITY.values())} Features (every PI)")
 
 
 @then("les graphiques Velocity et Flow Time montrent pour l'ART les chiffres calculés à la main")
 def _art_chart_values(world):
     from art_oracle import FLOW_TIME_DAYS, VELOCITY
     ws = world["wb"].Worksheets(S.of(D.CHARTS_SHEET))
-    series = {name: ws.ChartObjects(name).Chart.SeriesCollection(1) for name in ("velocity", "flow_time")}
-    assert all(s.Name == "ART" for s in series.values())                                            # the first series: the ART
+    series = {name: ws.ChartObjects(name).Chart.SeriesCollection(1) for name in ("velocity", "flow_time_histogram")}
+    assert series["velocity"].Name == "ART" and series["flow_time_histogram"].Name == D.FEATURES   # the first series: the ART, the Features
     assert list(series["velocity"].XValues) == list(VELOCITY)                                       # one point per PI of the sheet
     assert [int(v) for v in series["velocity"].Values] == list(VELOCITY.values())
-    assert [float(v) for v in series["flow_time"].Values] == [float(FLOW_TIME_DAYS)] * len(VELOCITY)
+    bars = [int(v) for v in series["flow_time_histogram"].Values]                                    # every Feature in the range [5, 10)
+    assert [int(v) for v in series["flow_time_histogram"].XValues] == list(range(0, D.HISTOGRAM_LAST + 1, D.HISTOGRAM_WIDTH))
+    assert bars[FLOW_TIME_DAYS // D.HISTOGRAM_WIDTH] == sum(VELOCITY.values()) == sum(bars)
     from art_report import report_for_workbook
     report = report_for_workbook(world["wb"])                              # expected (by hand) / obtained, shown above the charts
     assert "figures differ" not in report and "are the ones worked out by hand" in report

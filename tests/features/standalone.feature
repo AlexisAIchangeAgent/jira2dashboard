@@ -16,7 +16,7 @@ Fonctionnalité: Extraction Python sans VBA
     Et la feuille Changelog a une ligne par changement du faux Jira, sans auteur
     Et les feuilles Metrics, PIMetrics, DailyLoad, ItemFlow, FillRates et DataChecks reproduisent la référence Python
     Et chaque anomalie connue est trouvée par les contrôles qui lui correspondent et seulement par eux
-    Et la feuille Charts a les 10 graphiques du Dashboard en SVG
+    Et la feuille Charts a les 9 graphiques du Dashboard en SVG
     Et la feuille Config des résultats masque le token
 
   Scénario: Une valeur obligatoire vide arrête l'extraction avant tout appel à Jira
@@ -55,4 +55,4 @@ Fonctionnalité: Extraction Python sans VBA
     Quand je lance l'extraction Python sur cette copie
     Alors elle se termine avec le code 0
     Et les feuilles Metrics, PIMetrics, DailyLoad, ItemFlow, FillRates et DataChecks reproduisent la référence Python
-    Et Excel ouvre le fichier de résultats et ses 10 graphiques sont des images SVG
+    Et Excel ouvre le fichier de résultats et ses 9 graphiques sont des images SVG

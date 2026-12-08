@@ -9,7 +9,7 @@ METRICS_COLUMNS = set(f.TABLES["Metrics"])
 
 
 def test_one_chart_per_flow_metric():
-    assert [c.name for c in d.CHARTS] == ["velocity", "flow_time", "flow_time_p85", "flow_load", "flow_efficiency",
+    assert [c.name for c in d.CHARTS] == ["velocity", "flow_time_histogram", "flow_load", "flow_efficiency",
                                            "flow_distribution", "flow_predictability", "feature_predictability",
                                            "pi_status_time", "flow_load_daily"]
     assert len({c.name for c in d.CHARTS}) == len(d.CHARTS)
@@ -19,6 +19,9 @@ def test_every_chart_draws_a_column_of_the_metrics_table():
     for chart in d.CHARTS:
         if chart.axis == d.DAY_AXIS:
             assert chart.column is None and {"Date", "Team", "Load"} <= set(f.TABLES["DailyLoad"])
+        elif chart.axis == d.BIN_AXIS:                        # the Flow Time histogram reads ItemFlow
+            assert chart.column is None and d.series_names(chart) == (d.FEATURES,)
+            assert {"Team", "Account", "Excluded", "FlowTimeDays"} <= set(f.TABLES["ItemFlow"])
         elif chart.series == d.STATUS_SERIES:                 # the statuses come from the sheet Workflows, the shares from PIStatusTime
             assert chart.column is None and chart.axis == d.PI_AXIS and d.series_names(chart) is None
             assert {"PI", "Status", "Share"} <= set(f.TABLES["PIStatusTime"]) and chart.chart_type == d.XL_COLUMN_STACKED_100
@@ -127,10 +130,23 @@ def test_the_note_of_a_flow_chart_names_the_most_frequent_cause_of_its_gaps():
     with a wildcard, would be wrong): MMULT of the equalities. The LET names are no R1C1 reference."""
     import re
     causes = {spec.name: spec.causes for spec in d.CHARTS if spec.causes}
-    assert causes == {"flow_time": ("FlowTimeCheck", "Cause"), "flow_time_p85": ("FlowTimeCheck", "Cause"), "flow_load": ("FlowLoadCheck", "Reason"),
-                      "flow_efficiency": ("FlowEfficiencyCheck", "Cause")}
+    assert causes == {"flow_load": ("FlowLoadCheck", "Reason"), "flow_efficiency": ("FlowEfficiencyCheck", "Cause")}
     text = d.note_formula("ChartData!$B$2:$C$4", "why", causes=("FlowTimeCheck", "Cause"))
     assert "FILTER(FlowTimeCheck[Cause],FlowTimeCheck[Cause]<>\"\")" in text and "MMULT(" in text and "COUNTIF(" not in text
     assert " rows of FlowTimeCheck_from_excel): " in text and text.endswith('IFERROR(' + text.split("IFERROR(", 1)[1])
     assert not re.search(r"[(,](r|c|R|C),", text)
     assert d.most_often(["", "b", "a", "b", "a"]) == ("b", 2, 4) and d.most_often(["", ""]) is None    # equal counts: the first met
+
+
+def test_a_bar_of_the_histogram_counts_the_features_of_the_flow_time_with_half_a_second_of_margin_on_each_bound():
+    """The margin lives in the formula and in the reference (flow_time_histogram.MARGIN): a Feature of exactly 5 days falls in [5, 10) in both."""
+    point = d.bin_point("$A5")
+    assert point.startswith('=COUNTIFS(ItemFlow[Team],"ART",ItemFlow[Account],"Done in a PI",ItemFlow[Excluded],0,')
+    assert '">="&($A5-(0.5/86400))' in point and '"<"&IF($A5>=120,9E+99,$A5+5-(0.5/86400))' in point
+
+
+def test_the_note_of_the_histogram_uses_only_allowed_functions_and_no_r1c1_name():
+    from tests.unit.test_blueprint import ALLOWED_FUNCTIONS
+    text = d.histogram_note()
+    assert {name for name in re.findall(r"\b([A-Z][A-Z0-9.]*)\(", text)} <= ALLOWED_FUNCTIONS
+    assert not re.search(r"[(,](r|c|R|C),", text) and text.count("(") == text.count(")")

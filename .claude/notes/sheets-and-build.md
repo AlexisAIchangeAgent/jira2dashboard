@@ -41,14 +41,17 @@ Part of CLAUDE.md (section Architecture), moved here on 2026-11-29 to keep CLAUD
   Propose values from Jira: removed 2026-12-07, AL) (cells and captions in
   `dashboard_spec`, the captions also in `modActions`: a test). A
   final status is `Title | Name: value | ...`: `A22` (name `dashStatus`) shows the title and `A23:B42` one row per field (`modText.StatusParts`, `modActions.ShowProgress`; `ProgressSnapshot` rebuilds the line from the
-  cells for the tests). The 10 charts, their notes and the team selector `B2` (name `dashTeam`) are on the sheet `Charts`, made
-  at build after the Dashboard (`CHARTS_SHEET` of `modFlowBuild`/`modActions` = `dashboard_spec.CHARTS_SHEET`, a test pins it). Every chart but the daily curve has the PI on its
+  cells for the tests). The 9 charts, their notes and the team selector `B2` (name `dashTeam`) are on the sheet `Charts`, made
+  at build after the Dashboard (`CHARTS_SHEET` of `modFlowBuild`/`modActions` = `dashboard_spec.CHARTS_SHEET`, a test pins it). Every chart but the daily curve and the Flow Time histogram has the PI on its
   X axis (AL, 2026-12-06; the sheet `IterationCharts` and its 5 charts are gone); the daily curve stays last: its block of `ChartData` is the
-  longest (the helper `chart_blocks` of the Excel steps follows that order). **A PI where nothing was done** (AL, 2026-11-17: every Feature deferred,
+  longest (the helper `chart_blocks` of the Excel steps follows that order). **The Flow Time histogram** (AL, 2026-12-08, SAFe Measure and Grow
+  figure 8; it replaced the curves Flow Time median and p85): the Features done in a PI and counted in Flow Time, every PI together, per range of 5
+  days (axis `bin`, plan column `Bins` "5;120": width; first day of the last range, which counts 120 days and more and reads "120+"; a half second
+  of margin on both bounds), its note the average and median (`dashboard_spec.histogram_note`, reference `flow/flow_time_histogram.py`). Its 25 rows
+  make every block of `ChartData` 25 rows high at least (`BuildCharts` takes the largest of the PIs and the ranges; `chart_blocks` the same). **A PI where nothing was done** (AL, 2026-11-17: every Feature deferred,
   say) has Velocity 0 (no bar) and Flow Time / Flow Efficiency "not computable" (a gap, never 0): `ChartSpec.labels` (plan column `Labels`,
   text "yes", `modFlowBuild` FLB49) writes the value above the bars of the first series (the ART) on the Velocity chart only, and the note
-  under the chart says why (`ChartSpec.zeros`: "N of M points are 0 - no item was done (no bar)"; `reason=NO_ITEM_DONE` under Flow Time,
-  p85 and Flow Efficiency; `charts_svg.gaps_note` is the Python twin). `-Run` and `manual-test` use `out\release`: run `build` first after a VBA change.
+  under the chart says why (`ChartSpec.zeros`: "N of M points are 0 - no item was done (no bar)"; `reason=NO_ITEM_DONE` under Flow Efficiency; `charts_svg.gaps_note` is the Python twin). `-Run` and `manual-test` use `out\release`: run `build` first after a VBA change.
 - **User manual.** `src/jira2dashboard/manual.py` (pure text) is written by `flow/sheets.write_manual` at the delivery
   build: the first steps on the Dashboard from T1, and the sheet `Manual`. Update it when a button, sheet or step changes. AL, 2026-11-24: short
   lines (a test pins at most 420 characters a line, 10 500 for the sheet, 1 300 for the first steps), one section per button in the order of the

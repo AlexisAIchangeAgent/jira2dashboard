@@ -7,9 +7,11 @@ blueprint.py writes this description into the sheet ChartSpec; modFlowBuild.bas 
 from dataclasses import dataclass
 
 from jira2dashboard import sheet_names as S
+from jira2dashboard.flow import trace as T
+from jira2dashboard.flow.flow_time_histogram import one_decimal
 from jira2dashboard.flow.formulas import BUCKETS
 from jira2dashboard.flow.model import ART
-from jira2dashboard.flow.refs import HALF
+from jira2dashboard.flow.refs import HALF, IF_
 
 ALL_TEAMS = "All teams"
 CHARTS_SHEET = "Charts"                       # the sheet of the charts and of the team selector, right of the Dashboard
@@ -38,6 +40,11 @@ STATUSES_TOKEN = "{statuses}"                  # the plan column SeriesNames of 
 PERIOD_AXIS, DAY_AXIS, PI_AXIS = "period", "day", "pi"   # one point per PI of good dates (the rows of the table Metrics: AL, 2026-12-06,
 #                                                           every metric is per PI), per day (table DailyLoad) or per PI of PIMetrics (with those
 #                                                           that Features carry and the sheet lacks)
+BIN_AXIS = "bin"                               # one point per range of days of the Flow Time histogram (flow/flow_time_histogram.py)
+FEATURES_SERIES = "features"                   # one series, the Features
+FEATURES = "Features"
+# SAFe, figure 8 (AL, 2026-12-08): ranges of 5 days; the last bar counts 120 days or more (a Feature that spans a PI). A display setting.
+HISTOGRAM_WIDTH, HISTOGRAM_LAST = 5, 120
 NO_PI = "(no PI in the sheet PIs)"                             # the one row of a PI chart while the sheet PIs is empty
 BAND_NAMES = ("Target band low", "Target band high")
 BAND_MARKER = -4115         # xlMarkerStyleDash: a band line has a long bar on each point, so one PI still shows it (AL)
@@ -68,10 +75,8 @@ STEPS_CELL = "T1"           # the first steps (manual.first_steps), right of the
 # AL, 2026-11-17: a PI where nothing was done (every Feature deferred, say) has Velocity 0 (no bar) and no Flow Time or Flow
 # Efficiency (a gap: never 0, never a guess). The value is written above the bar and the note under the chart says why.
 NO_ITEM_DONE = "no item was done in these PIs, so there is nothing to measure"
-# AL, 2026-11-22: the note names every cause of a gap, the start status first (a setting to fix; WhyNotInFlowTime of the sheet MetricItems says it per ticket)
-FLOW_TIME_REASON = ("no item was done in these PIs, or every done item was left out: no start status (no status in progress, or a start status of Config_from_user that Jira does not know), "
-                    "never in the start status, back to the backlog after it, or reopened (WhyNotInFlowTime, the sheet MetricItems_from_excel)")
-EFFICIENCY_REASON = ("no item was done in these PIs, or every done item was left out (no start status: see Flow Time), or no status is "
+# AL, 2026-11-22: the note names every cause of a gap (WhyNotInFlowTime of the sheet MetricItems says it per ticket)
+EFFICIENCY_REASON = ("no item was done in these PIs, or every done item was left out (no start status, never in the start status, back to the backlog after it, or reopened: WhyNotInFlowTime, the sheet MetricItems_from_excel), or no status is "
                      "declared Wait (the sheet Workflows_from_user): Jira cannot say which in-progress statuses wait")
 LOAD_REASON = "the workflow of the team has no start status (no status in progress, or a start status of Config_from_user that Jira does not know), or the PI starts after the as-of date"
 DAILY_LOAD_REASON = "the day is after the as-of date, or the workflow of the team has no start status (no status in progress, or a start status of Config_from_user that Jira does not know)"
@@ -80,10 +85,9 @@ ZERO_NOTE = "no item was done (no bar)"
 
 CHARTS = (
     ChartSpec("velocity", "Velocity - items done per PI", "Velocity", XL_COLUMN_CLUSTERED, labels=True, zeros=True),
-    ChartSpec("flow_time", "Flow Time - median, in days", "FlowTimeMedian", XL_LINE_MARKERS, reason=FLOW_TIME_REASON,
-              causes=("FlowTimeCheck", "Cause")),
-    ChartSpec("flow_time_p85", "Flow Time - 85th percentile, in days", "FlowTimeP85", XL_LINE_MARKERS, reason=FLOW_TIME_REASON,
-              causes=("FlowTimeCheck", "Cause")),
+    # AL, 2026-12-08: the histogram of SAFe (figure 8) replaces the curves of the median and the 85th percentile (still in the table Metrics)
+    ChartSpec("flow_time_histogram", f"Flow Time - Features done in the PIs, per range of {HISTOGRAM_WIDTH} days", None, XL_COLUMN_CLUSTERED,
+              series=FEATURES_SERIES, axis=BIN_AXIS),
     ChartSpec("flow_load", "Flow Load - average items in process", "FlowLoadAverage", XL_LINE_MARKERS, reason=LOAD_REASON,
               causes=("FlowLoadCheck", "Reason")),
     ChartSpec("flow_efficiency", "Flow Efficiency - active time / (active + wait)", "FlowEfficiency",
@@ -121,6 +125,9 @@ def chart_anchor(index: int) -> tuple[int, int]:
     return 4 + (index // CHARTS_PER_ROW) * CHART_SPACING, 1 + (index % CHARTS_PER_ROW) * (COLUMNS_PER_CHART + 1)
 
 
+_FEATURE_FLOW = f'{IF_}[Team],"{ART}",{IF_}[Account],"{T.ACCOUNT_COUNTED}",{IF_}[Excluded],0'      # the Features of the Flow Time, every PI
+
+
 def team_point(column: str, pi_cell: str, team_cell: str) -> str:
     """One point of a team series: the figure of Metrics for this PI and team, or #N/A."""
     return (f'=LET(v,XLOOKUP(1,(Metrics[PI]={pi_cell})*(Metrics[Team]={team_cell}),Metrics[{column}],""),'
@@ -146,6 +153,48 @@ def status_point(pi_cell: str, name_cell: str) -> str:
     from the table PIStatusTime (formulas.PISTATUSTIME_COLUMNS), or #N/A when it is not computable (no Feature released in the PI)."""
     return (f"=LET(v,XLOOKUP(1,(PIStatusTime[PI]={pi_cell})*(PIStatusTime[Status]={name_cell}),PIStatusTime[Share],\"\"),"
             "IF(ISNUMBER(v),v,NA()))")
+
+
+def bin_point(axis_cell: str) -> str:
+    """One bar of the Flow Time histogram: the Features (team ART) done in a PI and counted in Flow Time whose days fall in the range that starts at
+    the row's day (`axis_cell`); the last range has no end. Half a second of margin on each bound (Excel's days are a difference of two doubles)."""
+    return (f'=COUNTIFS({_FEATURE_FLOW},{IF_}[FlowTimeDays],">="&({axis_cell}-{HALF}),'
+            f'{IF_}[FlowTimeDays],"<"&IF({axis_cell}>={HISTOGRAM_LAST},9E+99,{axis_cell}+{HISTOGRAM_WIDTH}-{HALF}))')
+
+
+NO_FEATURE_DONE = "No Feature done in a PI: no Flow Time to show"
+LEFT_OUT_NOTE = "left out (WhyNotInFlowTime, the sheet MetricItems_from_excel)"
+
+
+def _decimal(value: str) -> str:
+    """The text of a number of days with one decimal and a dot, in any language of Excel (flow_time_histogram.one_decimal)."""
+    return f'LET(a,ROUND(ROUND({value},9),1),INT(a)&"."&ROUND((a-INT(a))*10,0))'
+
+
+def histogram_note() -> str:
+    """The text under the histogram (SAFe's "Average Flow Time"): average and median of its Features, their count, and the Features done in a PI
+    that Flow Time leaves out. Twin: histogram_note_text."""
+    days = f'FILTER({IF_}[FlowTimeDays],({IF_}[Team]="{ART}")*({IF_}[Account]="{T.ACCOUNT_COUNTED}")*({IF_}[Excluded]=0),"")'
+    left = f'COUNTIFS({IF_}[Team],"{ART}",{IF_}[Account],"{T.ACCOUNT_COUNTED}",{IF_}[Excluded],1)'
+    return (f'=LET(d,{days},n,COUNT(d),lo,{left},IF(n=0,"{NO_FEATURE_DONE}","Average Flow Time: "&{_decimal("SUM(d)/n")}'
+            f'&" days, median "&{_decimal("MEDIAN(d)")}&", "&n&" Features (every PI)")&IF(lo=0,"","; "&lo&" {LEFT_OUT_NOTE}"))')
+
+
+def histogram_note_text(count: int, average: float | None, median: float | None, left_out: int) -> str:
+    """The note of the histogram as the workbook writes it (histogram_note)."""
+    text = NO_FEATURE_DONE if count == 0 else (f"Average Flow Time: {one_decimal(average)} days, median {one_decimal(median)}, "
+                                               f"{count} Features (every PI)")
+    return text + (f"; {left_out} {LEFT_OUT_NOTE}" if left_out else "")
+
+
+def histogram_rows() -> int:
+    """The rows of the block of the histogram in ChartData: one per range."""
+    return HISTOGRAM_LAST // HISTOGRAM_WIDTH + 1
+
+
+def bins_text(spec: ChartSpec) -> str:
+    """The ranges of a histogram as the text that modFlowBuild reads ("5;120": width; first day of the last range), or empty."""
+    return f"{HISTOGRAM_WIDTH};{HISTOGRAM_LAST}" if spec.axis == BIN_AXIS else ""
 
 
 def band_text(spec: ChartSpec) -> str:
@@ -200,4 +249,6 @@ def series_names(spec: ChartSpec) -> tuple[str, ...] | None:
     """The fixed series names (None when they are the teams: the ART, then the projects of the tickets that are not Features)."""
     if spec.series == ART_SERIES:
         return (ART,)
+    if spec.series == FEATURES_SERIES:
+        return (FEATURES,)
     return BUCKETS if spec.series == BUCKET_SERIES else None

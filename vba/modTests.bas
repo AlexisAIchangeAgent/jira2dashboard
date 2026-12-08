@@ -1636,6 +1636,30 @@ Private Function FlowBuildError() As Long
     Err.Clear
 End Function
 
+Private Function SeriesCount(ByVal ch As Object) As String
+    ' The number of series of a chart; "?" when the chart is missing (a check never raises).
+    On Error Resume Next
+    SeriesCount = "?"
+    SeriesCount = CStr(ch.SeriesCollection.Count)
+    Err.Clear
+End Function
+
+Private Function ChartLabels(ByVal ch As Object) As String
+    ' "yes" when the first series of a chart writes its values, "no" when not; "?" when the chart is missing.
+    On Error Resume Next
+    ChartLabels = "?"
+    ChartLabels = IIf(ch.SeriesCollection(1).HasDataLabels, "yes", "no")
+    Err.Clear
+End Function
+
+Private Function ShownText(ByVal sheetKey As String, ByVal address As String) As String
+    ' A cell as Excel shows it (its number format applied); "?" when it cannot be read.
+    On Error Resume Next
+    ShownText = "?"
+    ShownText = ThisWorkbook.Worksheets(SheetName(sheetKey)).Range(address).Text
+    Err.Clear
+End Function
+
 Private Function SheetCell(ByVal sheetKey As String, ByVal address As String) As String
     ' A cell of a sheet as text; "?" when it cannot be read or holds an error (a test must never stop on a dialog).
     Dim v As Variant
@@ -1781,7 +1805,7 @@ Public Sub T_FlowBuild()
           "P1|P2|P1|" & CLng(DateSerial(2026, 10, 1)) & "|" & CLng(DateSerial(2026, 10, 29)) & "|no", _
           SheetCell("Metrics", "A2") & "|" & SheetCell("Metrics", "A" & (2 + teams)) & "|" & SheetCell("VelocityCheck", "A2") & "|" & _
           CellSerial("Metrics", "B2") & "|" & CellSerial("Metrics", "C" & (2 + teams)) & "|" & IIf(wb.Worksheets(SheetName("Metrics")).Range("B2").HasFormula, "yes", "no")
-    Check "flowbuild", "ten charts, on the sheet Charts", "Charts", 10, dash.ChartObjects.Count
+    Check "flowbuild", "nine charts, on the sheet Charts", "Charts", 9, dash.ChartObjects.Count
     Check "flowbuild", "and none on the Dashboard", "Dashboard", 0, wb.Worksheets(SheetName("Dashboard")).ChartObjects.Count
     Check "flowbuild", "DataChecks: one row per check of ChecksSpec", "27 checks (DC14 and DC29 are gone)", 27, TableRows("DataChecks")
     Check "flowbuild", "DataChecks: the first check, and the check that needs a field is not computable", "DC01 / DC11", "DC01|OK|not computable", _
@@ -1789,9 +1813,15 @@ Public Sub T_FlowBuild()
     Check "flowbuild", "FillRates: the system fields x teams x issue types (the fields not configured are left out)", "3 x 2 x 2", 12, TableRows("FillRates")
     Check "flowbuild", "IssueLinks is a table even without any link", "rows", 1, TableRows("IssueLinks")
     Check "flowbuild", "one series per team in the Velocity chart", "Velocity", teams, dash.ChartObjects("velocity").Chart.SeriesCollection.Count
-    Check "flowbuild", "the Velocity chart writes the value above the bars of its first series (a 0 has no bar), the Flow Time chart does not", "labels", "yes|no", _
+    Check "flowbuild", "the Velocity chart writes the value above the bars of its first series (a 0 has no bar), the Flow Time histogram does not", "labels", "yes|no", _
           IIf(dash.ChartObjects("velocity").Chart.SeriesCollection(1).HasDataLabels, "yes", "no") & "|" & _
-          IIf(dash.ChartObjects("flow_time").Chart.SeriesCollection(1).HasDataLabels, "yes", "no")
+          ChartLabels(ChartOf("flow_time_histogram"))
+    ' AL, 2026-12-08: the Flow Time histogram (SAFe figure 8). Its block is the second of ChartData: 25 ranges are more than the PIs, so every block
+    ' is 25 rows high (top = 1 + 1 * (25 + 4) = 30, ranges in A32:A56); the last range has no end and reads "120+".
+    Check "flowbuild", "the Flow Time histogram: one series, the Features, one bar per range of 5 days, the last one 120 days and more", _
+          "series|name|bars|ranges", "1|Features|25|0|5|115|120+", SeriesCount(ChartOf("flow_time_histogram")) & "|" & _
+          SheetCell("ChartData", "B31") & "|" & PointCount(ChartOf("flow_time_histogram")) & "|" & _
+          ShownText("ChartData", "A32") & "|" & ShownText("ChartData", "A33") & "|" & ShownText("ChartData", "A55") & "|" & ShownText("ChartData", "A56")
     Check "flowbuild", "the Cycle time chart has one series per Active or Wait status of the Feature workflow, stacked at 100 %", "series|type", _
           StatusNames(wb).Count & "|53", _
           dash.ChartObjects("pi_status_time").Chart.SeriesCollection.Count & "|" & dash.ChartObjects("pi_status_time").Chart.ChartType
@@ -1858,12 +1888,12 @@ Public Sub T_FlowBuild()
     Check "flowbuild", "smaller data: StatusIntervals", "1 interval", 1, TableRows("StatusIntervals")
     Check "flowbuild", "smaller data: FillRates follows the teams and the issue types", "3 x 1 x 1", 3, TableRows("FillRates")
     Check "flowbuild", "the sheets are the same", "count", sheetCount, wb.Worksheets.Count
-    Check "flowbuild", "still ten charts", "Charts", 10, dash.ChartObjects.Count
+    Check "flowbuild", "still nine charts", "Charts", 9, dash.ChartObjects.Count
     BuildTablesIn wb
     Check "flowbuild", "2. Compute: the tables made again, no chart (they read the tables)", "0 charts, Metrics", "0|yes|no", _
           dash.ChartObjects.Count & "|" & IIf(SheetExists(wb, "Metrics"), "yes", "no") & "|" & IIf(SheetExists(wb, "ChartData"), "yes", "no")
     BuildChartsIn wb
-    Check "flowbuild", "3. Draw: the ten charts again from the tables", "10 charts", "10|yes", dash.ChartObjects.Count & "|" & IIf(SheetExists(wb, "ChartData"), "yes", "no")
+    Check "flowbuild", "3. Draw: the nine charts again from the tables", "9 charts", "9|yes", dash.ChartObjects.Count & "|" & IIf(SheetExists(wb, "ChartData"), "yes", "no")
     Check "flowbuild", "an unknown team in the selector goes back to All teams", "Nowhere", "All teams", dash.Range("B2").Value
     dash.Range("B2").Value = "ART"
     wsPi.Range("A2:C3").Value = PiRows()                            ' two PIs, the later one first: the PIs come by Start
