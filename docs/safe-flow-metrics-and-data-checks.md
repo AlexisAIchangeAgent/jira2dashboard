@@ -267,7 +267,8 @@ saved filters (`DQ DC01 ...`) can be compared.
 
 Copilot must produce a list of what is missing to steer the train:
 
-1. **Missing objects**: PI Objective items (none today), PI calendar (the sheet `PIs`: Jira has no API for PI dates),
+1. **Missing objects**: PI Objective items (none today), PI calendar (the sheet `PIs`: Jira has no API for PI dates;
+   1. Extract from Jira adds the PI names of the Features without dates, the person types Start and End),
    active/wait status categories (statuses 2 to 7), feature types list.
 2. **Missing fields** (per team and type, with fill rate): Team, Sprint, Story points, Parent, PI,
    Target start, Target end, Business value (on objectives), Fix version, Resolution date.

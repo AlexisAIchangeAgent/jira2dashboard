@@ -86,7 +86,7 @@ For the Jira workbook (second message):
   settings (see `jira-cloud-api-vba-reference.md` section 3). Never copy a token or password from it.
 - The Jira site URL, the JQL filter of the train (Config `Filter`), the issue types of the Features (Role Feature in the sheet `IssueTypes`) and the PI dates.
 - The real field ids of Team, Sprint, story points, PI, Target start, Target end, Business Value
-  (from `GET /rest/api/3/field` or the `FieldCatalog` sheet).
+  (from `GET /rest/api/3/field` or the `FieldCatalog` sheet; 1. Extract from Jira fills the empty ones when one field fits).
 - The status categories (Active / Wait / Done / Removed / Backlog) in the `Workflows` sheet, and the allowed moves in the `Transitions` sheet. Decided for the 9 statuses; a status missing from the sheet is `Unclassified`.
 - The export folder used by option B.
 

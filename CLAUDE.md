@@ -122,7 +122,7 @@ before changing it, and update it in the same change.** The rules below are thos
 | [`sheets-and-build.md`](.claude/notes/sheets-and-build.md) | sheet names and their suffixes, Python generates / Excel computes, formulas and charts as data, parameters in the workbook, the controls of Config, Dashboard and Charts, the user manual, the COM layer |
 | [`metrics.md`](.claude/notes/metrics.md) | Feature Predictability, Cycle time by status, VelocityCheck, the ART counts Features only, Jira-first status rules, MetricItems and Reconciliation, the accounting table of each flow metric, the Python reference as oracle |
 | [`art-metrics.md`](.claude/notes/art-metrics.md) | the scenario art-metrics: a separate instance, its hand-typed oracle (`tests/art_oracle.py`), its report expected / obtained |
-| [`extraction.md`](.claude/notes/extraction.md) | AsOf empty = the clock of Jira, the VBA extraction and its three buttons, the Changelog sheet, dates and times, Config from Jira (the field ids, BlocksLinkType), the Jira configuration, the fake Jira |
+| [`extraction.md`](.claude/notes/extraction.md) | AsOf empty = the clock of Jira, the VBA extraction and its three buttons, the Changelog sheet, dates and times, Config from Jira (the field ids, BlocksLinkType), the roles of the issue types (`IssueTypes`), the PIs of the Features, the Jira configuration, the fake Jira |
 | [`python-path.md`](.claude/notes/python-path.md) | `run.ps1 extract` (Python without VBA) and `run.ps1 compute` (`--check`) |
 | [`support-and-logs.md`](.claude/notes/support-and-logs.md) | support codes `J2D-...`, the logs (VBA and python.log), the health fields after a run, the column types of the raw sheets |
 
@@ -242,7 +242,7 @@ then `mermaid.parse`), and check every `](#anchor)` link against the headings.
 - **The delivered VBA creates only `WinHttp.WinHttpRequest.5.1` and `Scripting.Dictionary`** (`tests/unit/test_delivered_vba_com_objects.py`): an endpoint
   protection reads `ADODB.Stream` (next to an HTTP client) and `MSXML2` (as a Base64 codec) as a downloader. UTF-8 and Base64 are plain VBA
   in `modText`; `modTests` keeps ADODB and MSXML only as the oracle of `T_Utf8Oracle` and `T_Base64Oracle`.
-- **Excel functions: only those of `tests/unit/test_blueprint.ALLOWED_FUNCTIONS`** (2026-11-24). The newest, TEXTSPLIT (lists of FeatureTypes since 2026-11-04),
+- **Excel functions: only those of `tests/unit/test_blueprint.ALLOWED_FUNCTIONS`** (2026-11-24). The newest, TEXTSPLIT (the lists of Config such as ParentRequiredTypes, since 2026-11-04),
   needs Excel for Microsoft 365 or Excel 2024, NOT Excel 2021 (support.microsoft.com, checked 2026-11-24); `modFlowBuild.RequireDynamicArrays` probes it
   (error 708, J2D-FLOW-005). The client runs Microsoft 365, version 2610 (AL, 2026-11-24): it has TEXTSPLIT. Every test runs on a current Microsoft 365, so a function the
   client lacks only shows there as an empty list or a control to REVIEW (the IFERROR hides the #NAME?): add one to the list on purpose, after checking which Excel has it.

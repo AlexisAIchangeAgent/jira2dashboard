@@ -53,7 +53,8 @@ fake Jira with `.\scripts\stop-mock.ps1`. Excel may crash after the last search 
 - Windows 11, Excel for Microsoft 365 or Excel 2024 (dynamic array formulas, TEXTSPLIT). Python builds and tests the
   workbook; its runtime is pywin32 + the standard library.
 - Site values (URL, account, token, proxy, filter, field ids, as-of date, calendar) stay empty in the repository and
-  are typed in the workbook. Statuses, transitions and fields are **workbook parameters**, never code.
+  are typed in the workbook (1. Extract from Jira proposes the field ids, the roles of the types and the PI names).
+  Statuses, transitions and fields are **workbook parameters**, never code.
 
 ## 3. How it works
 
@@ -223,12 +224,19 @@ Parameters are workbook sheets. Their sources are the files of `params/`, which 
 | Sheet | Source | Holds |
 |---|---|---|
 | `Config` | [`config.md`](params/config.md) | Connection, proxy, the Filter (the whole JQL), field ids, check settings, log level |
+| `IssueTypes` | [`issuetypes.md`](params/issuetypes.md) | The Role of each issue type: Feature, Team or Sub-task (a list to choose from) |
 | `PIs` | [`pis.md`](params/pis.md) | The PIs, `[Start, End[`: every metric is per PI (empty in the repo; a row whose dates cannot be read is left out, never a stop) |
 | `Workflows` | [`workflows.md`](params/workflows.md) | Exceptions to Jira: a status Wait, Removed, a Done that is no end |
 | `Transitions` | [`transitions.md`](params/transitions.md) | Allowed moves |
 
 - `Config` columns: Parameter, **Value** (the only one read), Example, Mandatory, Description. An empty value with
   Mandatory = `True` stops the extraction before any call to Jira (error 608).
+- **1. Extract from Jira fills what Jira knows** (read only, written with the raw sheets: a cancelled extraction changes
+  nothing). Each cell it writes is yellow with a note "To confirm"; a value already typed never changes:
+  - `Config`: the empty field ids and `BlocksLinkType` (two Jira fields that fit: no value, the note names them);
+  - `IssueTypes`: the types of Jira it lacks, with a proposed Role (Sub-task for a sub-type of Jira, Feature at the
+    highest level of the hierarchy, Team otherwise). A Role changed counts at the next 2. Compute the metrics;
+  - `PIs`: the PIs the Features carry or carried, without dates (Jira has no PI dates): type Start and End.
 - Controls against typing mistakes ([`params/controls.py`](src/jira2dashboard/params/controls.py)): a check box in the cell
   of each yes/no parameter, a drop-down list for the modes and `LogLevel`, a date check (2000 to 2099) on `AsOf` and on
   the dates of `PIs`, three arrows that move `AsOf` by a year, a day or an hour.

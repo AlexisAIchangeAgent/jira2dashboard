@@ -20,6 +20,9 @@ Part of CLAUDE.md (section Architecture), moved here on 2026-11-29 to keep CLAUD
   refuses to write: error 7 "Out of memory" at the write of `StatusIntervals`). Python: the same,
   every Config value but the token. Keep a new step in a `LogBegin`/`LogEnd` pair; the Excel scenarios check the shape of a run (`logged_run` in
   `tests/steps/test_flow_excel.py`). `diagnose` quotes the end of the VBA log without its `PARAM` lines (it goes into a support ticket).
+  What 1. Extract from Jira wrote into the parameter sheets (AL, 2026-12-07), counts only, the same words on both paths: `END Jira fields and link
+  types: n fields, n cells of Config_from_user from Jira`, `INFO issue types from Jira: n types, n rows of IssueTypes_from_user from Jira`,
+  `INFO PIs of the Features without a row of PIs_from_user: n` (only when the sheet PIs exists and the parameter sheets are written).
   Every Excel test (marker `excel`, all modules) leaves `out\inter\logs\excel-test_<test>.log` (fixture `keep_excel_logs` of `tests/conftest.py`,
   `testbench/keep_log.py`): result and time, its lines of each log of `out\inter\logs` (the VBA log, `vba-tests.log` of the VBA test runner), its
   `python.log`. `clean` keeps `out\inter\logs`, so a build does not delete them. `run.ps1` writes `scripts\logs\run_<command>.log` (one per command:
