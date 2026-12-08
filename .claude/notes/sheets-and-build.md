@@ -53,7 +53,9 @@ Part of CLAUDE.md (section Architecture), moved here on 2026-11-29 to keep CLAUD
   "All teams") are written by `CfdStatuses` at the build in two lists of `ChartData` (right of the selector list, "Teams of the Cumulative Flow"
   and "Statuses in process"), ordered by the earliest Seq then the name, two spellings of a case one status; the header of each band is a
   formula on `dashTeam` (plan column `Header`), so the legend and the points follow the selector, a band the team does not use is "" and 0.
-  The chart has `max(statuses of a team) + 2` series. Its note gives the last day (in process, done, backlog); reference
+  The chart has `max(statuses of a team) + 2` series. Its rows are counted at 3. Draw but its points read AsOf live (parity check,
+  2026-12-08): an AsOf moved back leaves #N/A rows at the end (drawn as 0), one moved forward adds no day, until the next Draw (the manual
+  says Compute then Draw after AsOf); so the note reads the last row whose Done is a number, not the last row. Its note gives the last day (in process, done, backlog); reference
   `flow/cumulative_flow.py`, the Python path draws it for `--team`. The label of `Charts!A2` names both charts the selector drives. **The Flow Time histogram** (AL, 2026-12-08, SAFe Measure and Grow
   figure 8; it replaced the curves Flow Time median and p85): the Features done in a PI and counted in Flow Time, every PI together, per range of 5
   days (axis `bin`, plan column `Bins` "5;120": width; first day of the last range, which counts 120 days and more and reads "120+"; a half second
