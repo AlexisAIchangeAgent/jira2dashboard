@@ -8,7 +8,9 @@ in the workbook at the build, the tests read this spec.
 - AsOf gets a date validation (2000 to 2099, empty allowed: AsOf empty = the clock of Jira) and three arrows (Form spinners) that move it by a
   year, a day or an hour (modActions.SpinAsOfYear / Day / Hour). A spinner holds at most 30 000 and a date of 2026 is about 46 350: it cannot be
   linked to the cell, so each one has no linked cell, its macro reads how far it moved from SPIN_MIDDLE and puts it back there.
-- The Start and End of the sheet PIs get the same date validation (at the typing; a wrong date pasted in only leaves its PI out).
+- The Start and End of the sheet PIs get the same date validation (at the typing; a wrong date pasted in only leaves its PI out), the ISO
+  format DATE_FORMAT (AL, 2026-12-08: a date written by a macro or pasted showed its serial, 46174, in a General cell) and a hint shown when
+  the cell is selected (DATE_HINTS: Excel for Windows has no date picker in a cell).
 - The Role of the sheet IssueTypes gets a drop-down list Feature, Team, Sub-task (AL, 2026-12-07: a menu of the roles of the types of Jira).
 """
 from jira2dashboard.params.model import ROLES
@@ -17,6 +19,11 @@ CHECKBOXES = ("ProxyWindowsAuth", "IsUserProjectAdmin", "OpenLogOnError")
 LISTS = {"FlowLoadMode": ("A", "B"), "PredictabilityMode": ("A", "B"), "LogLevel": ("Steps", "Errors")}
 DATE_PARAMETER = "AsOf"
 DATE_COLUMNS = {"PIs": ("Start", "End")}
+DATE_FORMAT = "yyyy-mm-dd"                             # ISO 8601, the date only (English codes: written with com.put_en_us)
+DATE_HINTS = {                                         # (title, message) of the input message: at most 32 and 255 characters (Excel)
+    "Start": ("Start of the PI", "The first day of the PI (included). Type it as yyyy-mm-dd, such as 2026-10-05."),
+    "End": ("End of the PI", "The day the next PI starts (excluded). Type it as yyyy-mm-dd, such as 2027-02-08."),
+}
 COLUMN_LISTS = {("IssueTypes", "Role"): ROLES}
 VALIDATED_ROWS = 500                                   # rows 2 to 500 of PIs and IssueTypes
 FIRST_DAY, AFTER_LAST_DAY = 36526, 73051               # 2000-01-01 and 2100-01-01 as Excel serials: whole numbers (a validation formula is read

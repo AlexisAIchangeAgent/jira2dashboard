@@ -31,7 +31,7 @@ def first_steps() -> list[str]:
         f"1. Sheet {CONFIG}: fill every value whose Mandatory is True. {', '.join(TYPED_AT_CLIENT)} are empty in a new workbook.",
         f"2. {CONFIG}, Filter: the JQL of the tickets to read, such as project in (ABC, DEF).",
         f'3. Click "{EXTRACT_CAPTION}" ("{CANCEL_CAPTION}" stops it). It fills from Jira the empty field ids of {CONFIG}: check the '
-        f"yellow cells, and adds to {PIS} the PIs of the Features: type their Start and End.",
+        f"yellow cells, and adds to {PIS} the PIs of the Features: type their Start and End (yyyy-mm-dd).",
         f"4. Sheet {WORKFLOWS}: type only what Jira cannot say (a status that waits, a Done status that is no delivery).",
         f'5. Click "{COMPUTE_CAPTION}", then "{DRAW_CAPTION}". After a correction, click only these two: Jira is not read again.',
         f'6. Read the charts in the sheet {CHARTS}. To check a figure: sheet {S.of(MANUAL_SHEET)}, section "{CHECK_SECTION}".',

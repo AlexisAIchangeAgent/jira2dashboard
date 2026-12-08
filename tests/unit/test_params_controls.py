@@ -45,6 +45,17 @@ def test_the_dates_run_from_2000_to_2099_as_whole_serials():
     assert 0 < C.SPIN_MIDDLE < C.SPIN_MAX <= 30000         # the most a Form spinner holds
 
 
+def test_each_date_column_has_an_iso_format_and_a_hint_that_fits_excel():
+    """AL, 2026-12-08: Start and End of PIs show 2026-06-01, not 46174, and the cell says what to type (Excel: a title of 32 characters at
+    most, a message of 255)."""
+    assert C.DATE_FORMAT == "yyyy-mm-dd"
+    for columns in C.DATE_COLUMNS.values():
+        for column in columns:
+            title, message = C.DATE_HINTS[column]
+            assert 0 < len(title) <= 32 and 0 < len(message) <= 255 and (title + message).isascii(), column
+            assert re.search(r"20\d\d-\d\d-\d\d", message), column
+
+
 def test_each_arrow_runs_a_public_macro_of_modactions():
     text = (VBA / "modActions.bas").read_text(encoding="utf-8")
     for _name, macro, unit in C.SPINNERS:

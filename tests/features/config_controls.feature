@@ -11,6 +11,7 @@ Fonctionnalité: La feuille Config évite les fautes de frappe, et AsOf vide pre
     Et FlowLoadMode et PredictabilityMode ont la liste "A, B", LogLevel la liste "Steps, Errors"
     Et la colonne Role de la feuille IssueTypes a la liste "Feature, Team, Sub-task" sur ses lignes 2 à 500
     Et AsOf et les colonnes Start et End de la feuille PIs n'acceptent qu'une date de 2000 à 2099
+    Et les colonnes Start et End de la feuille PIs montrent une date aaaa-mm-jj et une bulle d'aide
     Et AsOf a trois flèches : année, jour, heure
 
   @excel

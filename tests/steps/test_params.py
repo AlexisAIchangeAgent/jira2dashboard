@@ -104,7 +104,9 @@ def _workbook(world, built_workbook):
 def _sheet_matches_file(world, sheet, filename):
     expected = next(s for s in model.load_all() if s.name == sheet)
     assert (PARAMS_DIR / filename).is_file()
-    values = world["wb"].Worksheets(S.of(sheet)).UsedRange.Value
+    values = list(world["wb"].Worksheets(S.of(sheet)).UsedRange.Value)
+    while values and all(v is None or v == "" for v in values[-1]):     # PIs: its dates are formatted down to row 500 (AL, 2026-12-08)
+        values.pop()
     width = len(expected.header)
     actual = [tuple(_normalize(v) for v in row[:width]) for row in values]
     if sheet in EXAMPLES:      # PIs: the column Example sits next to the table, in rows the file leaves empty

@@ -239,7 +239,8 @@ Parameters are workbook sheets. Their sources are the files of `params/`, which 
   - `PIs`: the PIs the Features carry or carried, without dates (Jira has no PI dates): type Start and End.
 - Controls against typing mistakes ([`params/controls.py`](src/jira2dashboard/params/controls.py)): a check box in the cell
   of each yes/no parameter, a drop-down list for the modes and `LogLevel`, a date check (2000 to 2099) on `AsOf` and on
-  the dates of `PIs`, three arrows that move `AsOf` by a year, a day or an hour.
+  the dates of `PIs` (shown as `yyyy-mm-dd`, with a hint when the cell is selected: Excel has no date picker in a cell),
+  three arrows that move `AsOf` by a year, a day or an hour.
 - `AsOf` empty = the clock of Jira (the `Date` header of its answer to `myself`) at the extraction. The workbook keeps
   that moment in the hidden name `J2D_AsOfUsed` for the steps 2 and 3, and so does the `.xlsx` of `extract` for `compute`.
 - The flow of a ticket starts at its first status in progress (Jira category In Progress) after its last To Do one,

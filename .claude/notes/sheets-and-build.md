@@ -32,7 +32,8 @@ Part of CLAUDE.md (section Architecture), moved here on 2026-11-29 to keep CLAUD
   IsUserProjectAdmin, OpenLogOnError, whose cell holds TRUE/FALSE (`IsYes` reads "Vrai"; `ParameterText` logs True/False); **a writer of such a cell
   writes a boolean** (`mock_workbook.write_config`, `set_config` of the Excel steps): a text hides the box.
   Lists (data validation) for FlowLoadMode, PredictabilityMode, LogLevel, and the Role of `IssueTypes` rows 2-500 (Feature, Team, Sub-task); a date validation 2000-2099 on AsOf and Start/End of PIs (rows
-  2-500); three Form spinners right of AsOf (`spinAsOfYear/Day/Hour` -> `modActions.SpinAsOf*` -> `modParams.SpinAsOf`, `ShiftMoment`): a spinner
+  2-500; AL, 2026-12-08: there also the format `yyyy-mm-dd`, `controls.DATE_FORMAT` through `put_en_us`, else a date written by a macro or pasted
+  shows its serial 46174, and an input message `DATE_HINTS`, since Excel for Windows has no date picker in a cell); three Form spinners right of AsOf (`spinAsOfYear/Day/Hour` -> `modActions.SpinAsOf*` -> `modParams.SpinAsOf`, `ShiftMoment`): a spinner
   holds at most 30 000, so it has NO linked cell, its macro reads how far it moved from `SPIN_MIDDLE` and puts it back. **A validation formula is read
   in the language of Excel** (COM too): "73050.99999" is refused on the French PC, a list is joined with `Application.International[xlListSeparator]`
   (";" here): keep the bounds whole serials. Scenarios: `config_controls.feature`.

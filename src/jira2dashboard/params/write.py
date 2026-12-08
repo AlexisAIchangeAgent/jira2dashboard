@@ -88,8 +88,11 @@ def write_controls(wb) -> None:
         names = _headers(dated)
         for column in columns:
             c = names.index(column) + 1
-            _validation(dated.Range(dated.Cells(2, c), dated.Cells(C.VALIDATED_ROWS, c)), XL_VALIDATE_DATE, str(C.FIRST_DAY), str(C.AFTER_LAST_DAY),
-                        f"{column}: a date from 2000 to 2099, such as 2026-10-05.")
+            cells = dated.Range(dated.Cells(2, c), dated.Cells(C.VALIDATED_ROWS, c))
+            _validation(cells, XL_VALIDATE_DATE, str(C.FIRST_DAY), str(C.AFTER_LAST_DAY), f"{column}: a date from 2000 to 2099, such as 2026-10-05.")
+            cells.Validation.InputTitle, cells.Validation.InputMessage = C.DATE_HINTS[column]     # shown when the cell is selected
+            cells.Validation.ShowInput = True
+            R.put_en_us(cells, "NumberFormat", C.DATE_FORMAT)         # 2026-06-01, not the serial 46174 (AL, 2026-12-08)
     for (sheet, column), values in C.COLUMN_LISTS.items():
         listed = wb.Worksheets(S.of(sheet))
         c = _headers(listed).index(column) + 1

@@ -1438,11 +1438,14 @@ TYPED = ("TeamField", "customfield_99")         # an id the person typed: the ex
 
 
 def sheet_rows(wb, name):
-    """Rows of a sheet as dicts (header -> value); empty cells as ""."""
+    """Rows of a sheet as dicts (header -> value); empty cells as "". The empty rows at the end are left out: a format reaches further down
+    than the data (the dates of PIs are formatted down to row 500, AL 2026-12-08), and the used range with it."""
     values = wb.Worksheets(S.of(name)).UsedRange.Value
     if not isinstance(values, tuple):                         # an empty sheet (no header either): no row
         return []
-    header, rows = values[0], values[1:]
+    header, rows = values[0], list(values[1:])
+    while rows and all(v is None or v == "" for v in rows[-1]):
+        rows.pop()
     return [{h: ("" if v is None else v) for h, v in zip(header, row)} for row in rows]
 
 
@@ -2467,6 +2470,20 @@ def _date_rules(world):
         probe.Value2 = value
         assert probe.Validation.Value is valid, value
     probe.ClearContents()
+
+
+@then("les colonnes Start et End de la feuille PIs montrent une date aaaa-mm-jj et une bulle d'aide")
+def _pi_date_format(world):
+    """AL, 2026-12-08: an ISO date, not the serial 46174 that a macro or a paste writes into a General cell; a hint when the cell is selected
+    (Excel has no date picker in a cell)."""
+    ws = world["wb"].Worksheets(S.of("PIs"))
+    for column, letter in (("Start", "B"), ("End", "C")):
+        for row in (2, controls.VALIDATED_ROWS):
+            cell = ws.Range(f"{letter}{row}")
+            cell.Value2 = 46174                                                   # 2026-06-01
+            assert cell.Text == "2026-06-01", (cell.Address, cell.Text)
+            assert (cell.Validation.ShowInput, cell.Validation.InputTitle, cell.Validation.InputMessage) == (True, *controls.DATE_HINTS[column])
+            cell.ClearContents()
 
 
 @then("AsOf a trois flèches : année, jour, heure")
