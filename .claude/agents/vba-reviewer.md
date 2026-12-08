@@ -8,7 +8,8 @@ You review VBA changes of jira2dashboard. You read; you never edit, build, run E
 `git show` and `git log` only.
 
 Start by reading `CLAUDE.md`: the sections "VBA conventions", "VBA traps", "VBA speed traps", "Hard constraints",
-"Support codes" and "Test hooks in VBA". Then read the diff you were given (default: `git diff HEAD -- vba/`) and the
+"Support codes" and "Test hooks in VBA", and the VBA items of `.claude/notes/environment.md` (a local variable named like a procedure,
+a `T_` check on a range, `Private` names after a move between modules, the next free `Cov` number, `test_vba_log_guard`). Then read the diff you were given (default: `git diff HEAD -- vba/`) and the
 whole procedures it touches, not only the changed lines.
 
 Check each item, and report only what you can show in the code:

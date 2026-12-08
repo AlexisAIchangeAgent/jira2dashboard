@@ -24,7 +24,7 @@ refuses a mutation that does not apply exactly once.
 4. **Run and restore in the same command**, so that an interrupted turn cannot leave the module broken:
    `(timeout 600 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run.ps1 vba-tests > "$TEMP/vba_mut.log" 2>&1); .venv/Scripts/python.exe .claude/skills/vba-mutation/mutate.py restore vba/modX.bas; tail -n 12 "$TEMP/vba_mut.log"`
    For a quick run of a few tests: copy `modTests.bas`, cut `TestNames()`, run `vba-tests --offline`, restore with `cp`
-   (CLAUDE.md, "A few VBA tests only"): never commit the cut list.
+   (`.claude/notes/environment.md`, "A few VBA tests only"): never commit the cut list.
 5. **Read the result.** Expected: `KO` lines naming the tests (`KO T_Name.n | area | label | ...`), and `missed markers`
    for the branch you broke. The proof is: the tests you named fail, others stay `OK`.
    - The named test is `OK`: it does not discriminate. Fix the test (a stronger `Check`), then redo from step 3.

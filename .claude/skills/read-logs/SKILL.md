@@ -35,4 +35,4 @@ simple sentences, with the full path of each log you quote.
   file, and never paste a log into anything outside this machine.
 - The `Windows fatal exception: code 0x800706be` lines after Excel tests are teardown noise: only the test result counts.
 - An Excel crash (`RPC server unavailable`, `0x800706BE`) in `test_build_workbook` or right after the last search page
-  is the known defect of CLAUDE.md: say so, do not chase it here.
+  is the known defect (`.claude/notes/environment.md`): say so, do not chase it here.

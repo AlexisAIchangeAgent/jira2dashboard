@@ -6,7 +6,7 @@ user-invocable: false
 
 # Excel crash triage
 
-The open defect of CLAUDE.md (Excel crashes inside VBA, `0xC0000005`, "RPC server unavailable", "Excel gone?") turns a good change red now and then:
+The open defect (`.claude/notes/environment.md`: Excel crashes inside VBA, `0xC0000005`, "RPC server unavailable", "Excel gone?") turns a good change red now and then:
 "Annuler pendant l'extraction" and "second calcul" are its usual victims. This skill tells it apart from a real failure, and leaves no Excel behind.
 It goes with `excel-hygiene` (the rules of who may be stopped) and `read-logs`. Talk to AL in French, short sentences.
 
